@@ -25,5 +25,10 @@ contextBridge.exposeInMainWorld('api', {
   historyRollback: (id) => ipcRenderer.invoke('history:rollback', id),
   nativeRead: (id) => ipcRenderer.invoke('native:read', { id }),
   nativeSave: (id, content) => ipcRenderer.invoke('native:save', { id, content }),
+  scheduleGet: () => ipcRenderer.invoke('schedule:get'),
+  scheduleSave: (patch) => ipcRenderer.invoke('schedule:save', patch || {}),
+  licenseActivate: (key) => ipcRenderer.invoke('license:activate', key),
+  planGet: () => ipcRenderer.invoke('plan:get'),
+  requestExit: () => ipcRenderer.invoke('app:requestExit'),
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url)
 });

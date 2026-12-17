@@ -1,16 +1,21 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, Notification, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { scanMemories } = require('./lib/scanner');
-const { PROVIDERS, consolidateWithAI, localMerge, composeDocument } = require('./lib/merger');
+const mergerLib = require('./lib/merger');
+const { PROVIDERS, consolidateWithAI, localMerge, composeDocument } = mergerLib;
 const switcher = require('./lib/switcher');
 const cfgLib = require('./lib/config');
 const history = require('./lib/history');
 const nativeMem = require('./lib/native');
 const redactor = require('./lib/redactor');
 const secretsLib = require('./lib/secrets');
+const scheduler = require('./lib/scheduler');
+const licenseLib = require('./lib/license');
+const consolidateLib = require('./lib/consolidate');
+const exitGuard = require('./lib/exit-guard');
 
 app.setName('AgentMemoryHub');
 try {
@@ -117,50 +122,12 @@ function ctxOf(cfg) {
   return switcher.makeCtx({ home: HOME, masterPath: cfgLib.memoryPaths(cfg.memoryDir).master });
 }
 
-function summarizeScan(scan) {
-  return {
-    agents: scan.agents.map((a) => ({
-      id: a.id, name: a.name, color: a.color,
-      files: a.files.map((f) => ({ path: f.path, label: f.label, kind: f.kind, size: f.size }))
-    })),
-    totalFiles: scan.totalFiles,
-    totalChars: scan.totalChars,
-    detected: scan.detected
-  };
-}
-
-// ---------- 脱敏辅助（FR-7 ~ FR-12） ----------
-function redactOpts(cfg) {
-  const r = (cfg && cfg.redact) || {};
-  return {
-    customNames: Array.isArray(r.customNames) ? r.customNames : [],
-    customRegex: Array.isArray(r.customRegex) ? r.customRegex : []
-  };
-}
-
-function mergeCounts(a, b) {
-  const out = Object.assign({}, a || {});
-  for (const k of Object.keys(b || {})) out[k] = (out[k] || 0) + b[k];
-  return out;
-}
-
-function previewOf(report) {
-  return ((report && report.findings) || []).map((f) => ({
-    type: f.type, line: f.line, masked: f.masked, placeholder: f.placeholder
-  }));
-}
-
-// 合并「发模型前脱敏」与「落盘前兜底脱敏」两次报告，只保留类型统计与打码预览
-function combineRedactions(scanReport, finalReport) {
-  const findings = previewOf(scanReport).concat(previewOf(finalReport));
-  return {
-    redactions: {
-      total: ((scanReport && scanReport.total) || 0) + ((finalReport && finalReport.total) || 0),
-      counts: mergeCounts(scanReport && scanReport.counts, finalReport && finalReport.counts)
-    },
-    redactionPreview: findings.slice(0, 200)
-  };
-}
+// ---------- 脱敏辅助（FR-7 ~ FR-12）：复用 lib/consolidate 的纯函数 ----------
+const summarizeScan = consolidateLib.summarizeScan;
+const redactOpts = consolidateLib.redactOptsOf;
+const mergeCounts = consolidateLib.mergeCounts;
+const previewOf = consolidateLib.previewOf;
+const combineRedactions = consolidateLib.combineRedactions;
 
 function registerIpc() {
   ipcMain.handle('app:info', () => ({
@@ -340,63 +307,14 @@ function registerIpc() {
   ipcMain.handle('memory:consolidate', async (_e, opts) => {
     const o = opts || {};
     const cfg = getConfig();
-    const masterPath = cfgLib.memoryPaths(cfg.memoryDir).master;
-    const scan0 = scanMemories({ home: HOME, masterPath });
-    if (!scan0.agents.length) {
-      return { ok: false, error: '没有扫描到任何可用的 Agent 记忆文件。请先确认至少安装并使用过一个 Agent。' };
-    }
-    // 发往模型前先脱敏（FR-7 出口①）
-    const ro = redactOpts(cfg);
-    const redScan = redactor.redactScan(scan0, ro);
-    const scan = redScan.scan;
-    let body, usedAI = false, model = null, aiError = null, usage = null;
-    if (o.localOnly) {
-      const r = localMerge(scan);
-      body = r.body; model = 'local-merge';
-    } else {
-      try {
-        const r = await consolidateWithAI({ apiKey: getApiKey(cfg), baseUrl: cfg.baseUrl, model: cfg.model, scan });
-        body = r.body; usedAI = true; model = r.model; usage = r.usage;
-      } catch (e) {
-        aiError = e.message || String(e);
-        if (!o.allowFallback) {
-          return { ok: false, error: aiError, aiFailed: true, scan: summarizeScan(scan0) };
-        }
-        const r = localMerge(scan);
-        body = r.body; model = 'local-merge';
-      }
-    }
-    const composed = composeDocument(body, {
-      usedAI, model, agentCount: scan.agents.length, fileCount: scan.totalFiles
-    });
-    // 落盘前兜底脱敏（FR-7 出口②，防模型复述原文）
-    const finalRed = redactor.redactText(composed, ro);
-    const content = finalRed.text;
-    const red = combineRedactions(redScan, finalRed);
-    const meta = {
-      usedAI, model, agentCount: scan.agents.length, fileCount: scan.totalFiles,
+    const r = await getConsolidator().run({
+      cfg,
       trigger: o.trigger || 'manual',
-      redactions: red.redactions,
-      redactionPreview: red.redactionPreview
-    };
-    const masterPathNow = cfgLib.memoryPaths(cfg.memoryDir).master;
-    const snap = history.writeWithHistory({
-      memoryDir: cfg.memoryDir, masterPath: masterPathNow, content, scan, meta, keep: cfg.historyKeep
+      localOnly: !!o.localOnly,
+      allowFallback: !!o.allowFallback
     });
-    cfgLib.writeMaster(cfg.memoryDir, content, scan, meta); // 更新 sources.json 与 README.txt
-    cfg.lastConsolidatedAt = new Date().toISOString();
-    cfg.lastAgentCount = scan.agents.length;
-    cfg.lastFileCount = scan.totalFiles;
-    cfg.lastUsedAI = usedAI;
-    cfgLib.clearDirtyAgents(cfg);
-    cfgLib.saveConfig(app.getPath('userData'), cfg);
-    return {
-      ok: true, usedAI, model, aiError, usage,
-      masterPath: masterPathNow, memoryDir: cfg.memoryDir,
-      agentCount: scan.agents.length, fileCount: scan.totalFiles,
-      content, redactions: red.redactions, redactionPreview: red.redactionPreview,
-      scan: summarizeScan(scan0), version: snap.meta
-    };
+    if (r.ok) cfgLib.saveConfig(app.getPath('userData'), cfg);
+    return r;
   });
 
   ipcMain.handle('memory:read', () => {
@@ -540,9 +458,260 @@ function registerIpc() {
     return r;
   });
 
+  // ---------- 定时 / 自动整理调度（FR-16 ~ FR-20） ----------
+  ipcMain.handle('schedule:get', () => {
+    const cfg = getConfig();
+    return Object.assign({ ok: true }, scheduleStateOf(cfg));
+  });
+
+  ipcMain.handle('schedule:save', (_e, patch) => {
+    const cfg = getConfig();
+    const r = scheduler.applySchedulePatch(cfg, patch || {}, { now: Date.now() });
+    if (!r.ok) return Object.assign({ ok: false, error: r.error, code: r.code }, scheduleStateOf(cfg));
+    cfgLib.saveConfig(app.getPath('userData'), cfg);
+    applySchedulerConfig(cfg);
+    return Object.assign({ ok: true }, scheduleStateOf(cfg));
+  });
+
+  // ---------- 离线许可（FR-21 ~ FR-23） ----------
+  ipcMain.handle('license:activate', (_e, key) => {
+    const cfg = getConfig();
+    const raw = String(key == null ? '' : key).trim();
+    const a = licenseLib.activate(raw);
+    if (!a.ok) {
+      return { ok: false, reason: a.reason, plan: licenseLib.resolvePlan(cfg, { now: Date.now() }).plan };
+    }
+    cfg.plan = 'pro';
+    cfg.license = { key: raw, activatedAt: new Date().toISOString(), expiresAt: a.expiresAt };
+    cfgLib.saveConfig(app.getPath('userData'), cfg);
+    applySchedulerConfig(cfg);
+    return { ok: true, plan: 'pro', expiresAt: a.expiresAt, email: a.email || '' };
+  });
+
+  ipcMain.handle('plan:get', () => {
+    const cfg = getConfig();
+    const info = licenseLib.resolvePlan(cfg, { now: Date.now() });
+    return { plan: info.plan, expiresAt: info.expiresAt || null, reason: info.reason || null, email: info.email || '' };
+  });
+
+  // ---------- 退出确认（FR-32） ----------
+  ipcMain.handle('app:requestExit', async () => {
+    const decision = runExitFlow();
+    if (decision.action === 'cancel') return { action: 'cancel' };
+    if (decision.action === 'quit') return { action: 'quit' };
+    const r = await consolidateForExit();
+    return r.ok
+      ? { action: 'consolidate-then-quit' }
+      : { action: 'consolidate-then-quit', consolidateError: r.error || '整理失败', note: exitGuard.EXIT_CONSOLIDATE_FAIL_NOTE };
+  });
+
   ipcMain.handle('app:openExternal', (_e, url) => {
     if (typeof url === 'string' && /^https?:\/\//.test(url)) shell.openExternal(url);
   });
+}
+
+// ---------- 定时 / 托盘 / 退出流程（主进程） ----------
+let tray = null;
+let consolidator = null;
+let sched = null;
+let isQuitting = false;
+let exiting = false;
+
+function getConsolidator() {
+  if (!consolidator) {
+    consolidator = consolidateLib.createConsolidator({
+      scanMemories, home: HOME, cfgLib, history, redactor, merger: mergerLib,
+      getApiKey,
+      callAI: (args) => consolidateWithAI(args),
+      now: () => Date.now()
+    });
+  }
+  return consolidator;
+}
+
+function collectFingerprintFiles(cfg) {
+  try {
+    const masterPath = cfgLib.memoryPaths(cfg.memoryDir).master;
+    const scan = scanMemories({ home: HOME, masterPath });
+    const out = [];
+    for (const a of scan.agents) {
+      for (const f of a.files) {
+        try {
+          const st = fs.statSync(f.path);
+          out.push({ path: f.path, size: st.size, mtimeMs: st.mtimeMs });
+        } catch (e) { /* 文件消失忽略 */ }
+      }
+    }
+    return out;
+  } catch (e) { return []; }
+}
+
+function getScheduler() {
+  if (sched) return sched;
+  sched = scheduler.createScheduler({
+    pollMs: 60000,
+    debounceMs: 60000,
+    getFingerprint: () => {
+      const cfg = getConfig();
+      return scheduler.fingerprint(collectFingerprintFiles(cfg));
+    }
+  });
+  sched.onDue(() => { runAutoConsolidate('schedule'); });
+  sched.onWatch(() => { runAutoConsolidate('watch'); });
+  return sched;
+}
+
+function notifyUser(title, body) {
+  try {
+    if (Notification.isSupported()) new Notification({ title, body }).show();
+  } catch (e) { /* 通知失败不影响流程 */ }
+}
+
+async function runAutoConsolidate(trigger) {
+  const cfg = getConfig();
+  if (trigger === 'watch') {
+    const plan = licenseLib.resolvePlan(cfg, { now: Date.now() });
+    if (plan.plan !== 'pro') {
+      getScheduler().setWatch(false); // 许可过期/无效：自动整理停用（FR-22）
+      return { ok: false, error: '自动整理为 Pro 功能' };
+    }
+  }
+  const r = await getConsolidator().run({ cfg, trigger, allowFallback: false });
+  if (r.ok) {
+    if (trigger === 'schedule') cfg.lastScheduleRunAt = new Date().toISOString();
+    cfgLib.saveConfig(app.getPath('userData'), cfg);
+    notifyUser(
+      trigger === 'schedule' ? '定时整理完成' : '自动整理完成',
+      trigger === 'schedule'
+        ? '已按计划完成记忆整理并生成新版本。'
+        : '检测到记忆文件变更，已自动整理并生成新版本。'
+    );
+  } else if (!r.skipped) {
+    // EX-5：AI 失败或无网络时不写主文件、不产生新版本，保留旧版并通知
+    notifyUser('记忆整理失败', (r.error || '未知错误') + '（已保留旧版，未写入主文件）');
+  }
+  return r;
+}
+
+function applySchedulerConfig(cfg) {
+  try {
+    const s = getScheduler();
+    const plan = licenseLib.resolvePlan(cfg, { now: Date.now() });
+    const watch = plan.plan === 'pro' && !!(cfg.autoConsolidate && cfg.autoConsolidate.enabled);
+    s.start({ schedule: cfg.schedule, watch });
+  } catch (e) { /* 调度启动失败不影响主流程 */ }
+}
+
+function scheduleStateOf(cfg) {
+  const info = licenseLib.resolvePlan(cfg, { now: Date.now() });
+  const st = sched ? sched.state() : { nextRunAt: null };
+  return {
+    schedule: cfg.schedule,
+    autoConsolidate: cfg.autoConsolidate,
+    plan: info.plan,
+    planInfo: { plan: info.plan, expiresAt: info.expiresAt || null, reason: info.reason || null, email: info.email || '' },
+    nextRunAt: st.nextRunAt || null,
+    lastScheduleRunAt: cfg.lastScheduleRunAt || null,
+    locked: getConsolidator().isBusy(),
+    defaultTime: '05:00',
+    defaultFreq: 'daily'
+  };
+}
+
+function fmtLocalTime(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function showMainWindow() {
+  try { if (app.dock && typeof app.dock.show === 'function') app.dock.show(); } catch (e) { /* ignore */ }
+  if (!mainWindow) { createWindow(); return; }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function createTray() {
+  try {
+    const iconPath = path.join(__dirname, 'assets', 'icon.png');
+    let img = nativeImage.createFromPath(iconPath);
+    if (img.isEmpty()) return null;
+    img = img.resize({ width: 16, height: 16 });
+    tray = new Tray(img);
+    tray.setToolTip('AgentMemoryHub · 全局记忆管家');
+    const menu = Menu.buildFromTemplate([
+      { label: '打开主界面', click: () => showMainWindow() },
+      { label: '立即整理', click: () => { showMainWindow(); runAutoConsolidate('manual'); } },
+      { type: 'separator' },
+      { label: '退出', click: () => { app.quit(); } }
+    ]);
+    tray.setContextMenu(menu);
+    tray.on('click', () => showMainWindow());
+    tray.on('double-click', () => showMainWindow());
+  } catch (e) { tray = null; }
+  return tray;
+}
+
+function agentNameList() {
+  try {
+    const { AGENTS } = require('./lib/agents');
+    return AGENTS.map((a) => ({ id: a.id, name: a.name }));
+  } catch (e) { return []; }
+}
+
+function showMessageSync(opts) {
+  if (mainWindow && !mainWindow.isDestroyed()) return dialog.showMessageBoxSync(mainWindow, opts);
+  return dialog.showMessageBoxSync(opts);
+}
+
+// 退出确认：返回 { action: 'cancel' | 'quit' | 'consolidate-then-quit' }（不直接退出）
+function runExitFlow() {
+  const cfg = getConfig();
+  const prompt = exitGuard.buildExitPrompt(cfg, agentNameList());
+  if (!prompt.needed) return { action: 'quit' };
+  if (mainWindow && !mainWindow.isVisible()) showMainWindow();
+  const idx = showMessageSync({
+    type: 'question',
+    title: prompt.title,
+    message: prompt.message,
+    detail: prompt.detail,
+    buttons: prompt.buttons,
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true
+  });
+  return exitGuard.resolveExitChoice(prompt, idx);
+}
+
+async function consolidateForExit() {
+  const cfg = getConfig();
+  const r = await getConsolidator().run({ cfg, trigger: 'manual', allowFallback: false });
+  if (r.ok) {
+    cfgLib.saveConfig(app.getPath('userData'), cfg);
+    return r;
+  }
+  exitGuard.afterConsolidateFail(cfg); // EX-14：失败保留 dirtyAgents 标记
+  cfgLib.saveConfig(app.getPath('userData'), cfg);
+  return r;
+}
+
+function checkMissedSchedule() {
+  try {
+    const cfg = getConfig();
+    const missed = scheduler.missedRun(new Date(), cfg.schedule, cfg.lastScheduleRunAt);
+    if (!missed) return;
+    if (mainWindow && !mainWindow.isVisible()) showMainWindow();
+    const idx = showMessageSync({
+      type: 'question',
+      title: '定时整理',
+      message: '上次定时整理已错过（' + fmtLocalTime(missed) + '），是否立即补跑？',
+      buttons: ['立即补跑', '暂不'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true
+    });
+    if (idx === 0) runAutoConsolidate('schedule');
+  } catch (e) { /* 忽略 */ }
 }
 
 function createWindow() {
@@ -562,6 +731,16 @@ function createWindow() {
       nodeIntegration: false
     }
   });
+  // 关闭窗口最小化到托盘（不退出；退出走托盘 / 菜单的退出流程）
+  mainWindow.on('close', (e) => {
+    if (isQuitting) return;
+    e.preventDefault();
+    mainWindow.hide();
+    if (process.platform === 'darwin') {
+      try { if (app.dock && typeof app.dock.hide === 'function') app.dock.hide(); } catch (err) { /* ignore */ }
+    }
+  });
+  mainWindow.on('closed', () => { mainWindow = null; });
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
@@ -575,7 +754,11 @@ async function smoke() {
     appDir: APP_DIR, defaultMemoryDir: DEFAULT_MEM_DIR, memoryDir: cfg.memoryDir,
     detected: scan.detected, files: scan.totalFiles, chars: scan.totalChars,
     agents: scan.agents.map((a) => ({ id: a.id, files: a.files.length })),
-    switch: switcher.listStatus(ctx).map((s) => ({ id: s.id, mode: s.mode }))
+    switch: switcher.listStatus(ctx).map((s) => ({ id: s.id, mode: s.mode })),
+    schedule: cfg.schedule,
+    autoConsolidate: cfg.autoConsolidate,
+    plan: licenseLib.resolvePlan(cfg, { now: Date.now() }).plan,
+    secretsBackend: secrets ? secrets.backend : 'unavailable'
   }, null, 2));
   app.quit();
 }
@@ -607,7 +790,44 @@ app.whenReady().then(async () => {
     return;
   }
   createWindow();
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+  createTray();
+  applySchedulerConfig(getConfig());
+  checkMissedSchedule();
+  app.on('activate', () => { showMainWindow(); });
 });
 
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+// 退出拦截（FR-32 / AC-22）：有待整理变更或定时/自动整理启用时弹确认框
+app.on('before-quit', (e) => {
+  if (isQuitting || process.argv.includes('--smoke') || process.argv.some((a) => a.startsWith('--shot='))) return;
+  e.preventDefault();
+  if (exiting) return;
+  exiting = true;
+  const decision = runExitFlow();
+  if (decision.action === 'cancel') { exiting = false; return; }
+  if (decision.action === 'quit') { isQuitting = true; exiting = false; app.quit(); return; }
+  // 立即整理并退出：失败按 EX-14 提示后仍退出
+  (async () => {
+    const r = await consolidateForExit();
+    if (!r.ok) {
+      try {
+        showMessageSync({
+          type: 'warning',
+          title: 'AgentMemoryHub',
+          message: exitGuard.EXIT_CONSOLIDATE_FAIL_NOTE,
+          detail: r.error || '',
+          buttons: ['退出'],
+          defaultId: 0,
+          noLink: true
+        });
+      } catch (err) { /* ignore */ }
+    }
+    isQuitting = true;
+    exiting = false;
+    app.quit();
+  })();
+});
+
+app.on('window-all-closed', () => {
+  // 有托盘时常驻后台；无托盘（极端环境）按平台习惯处理
+  if (!tray && process.platform !== 'darwin') app.quit();
+});

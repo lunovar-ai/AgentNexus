@@ -404,4 +404,261 @@ console.log('== AC-23 Agent 目录自检 ==');
   ok('AC-23 Zcode 全局记忆为 ~/.zcode/AGENTS.md', zcode.read.some((f) => f.spec === '~/.zcode/AGENTS.md'));
 }
 
-console.log(`\n全部通过：${passed} 项`);
+// ---------- 假时钟 / 假定时器（AC-12 ~ AC-14、AC-15、AC-22） ----------
+function makeClock(startMs) {
+  let t = startMs;
+  let seq = 1;
+  const timers = new Map();
+  const now = () => t;
+  const setTimer = (fn, ms) => {
+    const id = seq++;
+    timers.set(id, { id, fn, due: t + Math.max(0, ms || 0) });
+    return id;
+  };
+  const clearTimer = (id) => { timers.delete(id); };
+  const advance = (ms) => {
+    const target = t + ms;
+    let guard = 0;
+    for (;;) {
+      let next = null;
+      for (const tm of timers.values()) {
+        if (tm.due <= target && (!next || tm.due < next.due || (tm.due === next.due && tm.id < next.id))) next = tm;
+      }
+      if (!next) break;
+      if (++guard > 2000) throw new Error('timer loop');
+      t = next.due;
+      timers.delete(next.id);
+      next.fn();
+    }
+    t = target;
+  };
+  return { now, setTimer, clearTimer, advance, timers };
+}
+
+// ---------- AC-12 定时必须先选时间 ----------
+console.log('== AC-12 定时必须先选时间 ==');
+{
+  const scheduler = require('../lib/scheduler');
+  ok('AC-12 默认 schedule 未启用且 time 为空、freq=daily',
+    cfgLib.DEFAULTS.schedule && cfgLib.DEFAULTS.schedule.enabled === false && cfgLib.DEFAULTS.schedule.time === null && cfgLib.DEFAULTS.schedule.freq === 'daily',
+    JSON.stringify(cfgLib.DEFAULTS.schedule));
+  const cfg = Object.assign({}, cfgLib.DEFAULTS, { schedule: { enabled: false, time: null, freq: 'daily' }, plan: 'free' });
+  let r = scheduler.applySchedulePatch(cfg, { schedule: { enabled: true, time: null, freq: 'daily' } }, {});
+  ok('AC-12 未选时间启用被拒绝并提示「请先选择时间」', r.ok === false && r.error.includes('请先选择时间') && cfg.schedule.enabled === false, JSON.stringify(r));
+  r = scheduler.applySchedulePatch(cfg, { schedule: { enabled: true, time: '25:99', freq: 'daily' } }, {});
+  ok('AC-12 非法时间被拒绝', r.ok === false && /时间/.test(r.error) && cfg.schedule.enabled === false, JSON.stringify(r));
+  r = scheduler.applySchedulePatch(cfg, { schedule: { enabled: true, time: '05:00', freq: 'weekly' } }, {});
+  ok('AC-12 选择时间后可保存并启用（支持每天/每周）', r.ok === true && cfg.schedule.enabled === true && cfg.schedule.time === '05:00' && cfg.schedule.freq === 'weekly', JSON.stringify(cfg.schedule));
+  r = scheduler.applySchedulePatch(cfg, { schedule: { enabled: true, time: '05:00', freq: 'monthly' } }, {});
+  ok('AC-12 非法频率被拒绝', r.ok === false && /频率/.test(r.error), JSON.stringify(r));
+
+  const d = (y, mo, day, h, mi) => new Date(y, mo - 1, day, h, mi, 0, 0);
+  ok('AC-12 nextRunAt 当天未到点返回当天', scheduler.nextRunAt(d(2026, 12, 17, 4, 0), { time: '05:00', freq: 'daily' }).getTime() === d(2026, 12, 17, 5, 0).getTime());
+  ok('AC-12 nextRunAt 当天已过点顺延次日', scheduler.nextRunAt(d(2026, 12, 17, 6, 0), { time: '05:00', freq: 'daily' }).getTime() === d(2026, 12, 18, 5, 0).getTime());
+  ok('AC-12 nextRunAt 每周：当天未到点返回当天、已过点顺延 7 天',
+    scheduler.nextRunAt(d(2026, 12, 17, 4, 0), { time: '05:00', freq: 'weekly' }).getTime() === d(2026, 12, 17, 5, 0).getTime()
+    && scheduler.nextRunAt(d(2026, 12, 17, 6, 0), { time: '05:00', freq: 'weekly' }).getTime() === d(2026, 12, 24, 5, 0).getTime());
+  ok('AC-12 nextRunAt 无时间返回 null', scheduler.nextRunAt(d(2026, 12, 17, 4, 0), { time: null, freq: 'daily' }) === null);
+}
+
+// ---------- AC-13 定时到点自动整理 ----------
+console.log('== AC-13 定时到点自动整理 ==');
+{
+  const scheduler = require('../lib/scheduler');
+  const clock = makeClock(new Date(2026, 11, 17, 4, 59, 0).getTime());
+  const s = scheduler.createScheduler({ now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, pollMs: 60000, debounceMs: 60000 });
+  const home = mkHome();
+  const { memoryDir, masterPath } = mkMaster(home);
+  const fired = [];
+  const notes = [];
+  s.onDue(() => {
+    fired.push(clock.now());
+    history.writeWithHistory({ memoryDir, masterPath, content: doc('定时版'), scan: { agents: [] }, meta: baseMeta({ trigger: 'schedule', usedAI: false, model: 'local-merge' }) });
+    notes.push('定时整理完成');
+  });
+  s.start({ schedule: { enabled: true, time: '05:00', freq: 'daily' }, watch: false });
+  ok('AC-13 启动后 nextRunAt 指向当天 05:00', s.state().nextRunAt === new Date(2026, 11, 17, 5, 0, 0).getTime(), JSON.stringify(s.state()));
+  clock.advance(59 * 1000);
+  ok('AC-13 到点前不触发', fired.length === 0);
+  clock.advance(61 * 1000);
+  ok('AC-13 到 05:00 触发一次', fired.length === 1 && fired[0] === new Date(2026, 11, 17, 5, 0, 0).getTime(), JSON.stringify(fired));
+  const v = history.listVersions(memoryDir)[0];
+  ok('AC-13 产生 trigger=schedule 的新版本并发出通知', !!v && v.trigger === 'schedule' && notes.length === 1, JSON.stringify(v));
+  ok('AC-13 下次运行顺延到次日 05:00', s.state().nextRunAt === new Date(2026, 11, 18, 5, 0, 0).getTime(), JSON.stringify(s.state()));
+  s.stop();
+  clock.advance(24 * 3600 * 1000);
+  ok('AC-13 stop 后不再触发', fired.length === 1);
+  fs.rmSync(home, { recursive: true, force: true });
+}
+
+// ---------- AC-14 自动整理仅 Pro + 去抖触发 ----------
+console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
+{
+  const scheduler = require('../lib/scheduler');
+  const license = require('../lib/license');
+  const crypto = require('crypto');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const pubPem = publicKey.export({ type: 'spki', format: 'pem' });
+  const signWith = (priv, payload) => {
+    const p = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const sig = crypto.sign(null, Buffer.from(p), priv).toString('base64url');
+    return p + '.' + sig;
+  };
+  const nowMs = new Date(2026, 11, 17, 12, 0, 0).getTime();
+  const goodKey = signWith(privateKey, { plan: 'pro', email: 'buyer@example.com', expiresAt: new Date(nowMs + 86400000 * 30).toISOString() });
+  const cfgFree = Object.assign({}, cfgLib.DEFAULTS, { plan: 'free', license: { key: '', activatedAt: null, expiresAt: null } });
+  let r = scheduler.applySchedulePatch(cfgFree, { autoConsolidate: { enabled: true } }, { now: nowMs, publicKey: pubPem });
+  ok('AC-14 free 用户不可启用自动整理并提示升级 Pro', r.ok === false && r.code === 'PRO_REQUIRED' && /Pro/.test(r.error) && cfgFree.autoConsolidate.enabled === false, JSON.stringify(r));
+  const act = license.activate(goodKey, { publicKey: pubPem, now: nowMs });
+  ok('AC-14 有效激活码激活 Pro', act.ok === true && act.plan === 'pro', JSON.stringify(act));
+  const cfgPro = Object.assign({}, cfgLib.DEFAULTS, { plan: 'pro', license: { key: goodKey, activatedAt: new Date(nowMs).toISOString(), expiresAt: act.expiresAt } });
+  r = scheduler.applySchedulePatch(cfgPro, { autoConsolidate: { enabled: true } }, { now: nowMs, publicKey: pubPem });
+  ok('AC-14 激活 Pro 后可启用自动整理', r.ok === true && cfgPro.autoConsolidate.enabled === true, JSON.stringify(r));
+  const later = nowMs + 86400000 * 31;
+  ok('AC-14 许可过期后回落 free', license.resolvePlan(cfgPro, { now: later, publicKey: pubPem }).plan === 'free');
+  r = scheduler.applySchedulePatch(cfgPro, { autoConsolidate: { enabled: true } }, { now: later, publicKey: pubPem });
+  ok('AC-14 许可过期后不可启用自动整理', r.ok === false && r.code === 'PRO_REQUIRED');
+
+  const clock = makeClock(nowMs);
+  const s = scheduler.createScheduler({ now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, pollMs: 60000, debounceMs: 60000 });
+  const watches = [];
+  s.onWatch(() => watches.push(clock.now()));
+  s.start({ schedule: { enabled: false, time: null, freq: 'daily' }, watch: true });
+  s.notifyChange('fp-A');
+  ok('AC-14 首次指纹只记录基线不触发', watches.length === 0);
+  clock.advance(60000);
+  s.notifyChange('fp-B');
+  clock.advance(30000);
+  ok('AC-14 去抖期内未触发', watches.length === 0);
+  s.notifyChange('fp-C');
+  clock.advance(30000);
+  ok('AC-14 再次变化重置去抖计时', watches.length === 0);
+  clock.advance(31000);
+  ok('AC-14 去抖结束后触发一次', watches.length === 1, JSON.stringify(watches));
+  clock.advance(120000);
+  s.notifyChange('fp-C');
+  ok('AC-14 指纹未再变化不重复触发', watches.length === 1);
+  s.stop();
+
+  const f1 = scheduler.fingerprint([{ path: '/a', size: 1, mtimeMs: 10 }, { path: '/b', size: 2, mtimeMs: 20 }]);
+  const f2 = scheduler.fingerprint([{ path: '/b', size: 2, mtimeMs: 20 }, { path: '/a', size: 1, mtimeMs: 10 }]);
+  const f3 = scheduler.fingerprint([{ path: '/a', size: 1, mtimeMs: 11 }, { path: '/b', size: 2, mtimeMs: 20 }]);
+  ok('AC-14 fingerprint 与顺序无关且变化可感知', f1 === f2 && f1 !== f3);
+}
+
+// ---------- AC-15 互斥锁与失败不写盘（异步） ----------
+// ---------- AC-16 激活码校验 ----------
+// ---------- AC-22 退出提醒 ----------
+(async () => {
+  console.log('== AC-15 互斥锁与失败不写盘 ==');
+  {
+    const consolidateLib = require('../lib/consolidate');
+    const merger = require('../lib/merger');
+    const home = mkHome();
+    const { memoryDir, masterPath } = mkMaster(home, doc('旧版 U'));
+    history.writeWithHistory({ memoryDir, masterPath, content: doc('旧版 U'), scan: { agents: [] }, meta: baseMeta({ trigger: 'first' }) });
+    const cfg = Object.assign({}, cfgLib.DEFAULTS, { memoryDir, apiKey: 'k' });
+    const scanFn = () => ({
+      agents: [{ id: 'claude', name: 'Claude Code', color: '#000', files: [{ path: path.join(home, '.claude', 'CLAUDE.md'), label: '用户级 CLAUDE.md', kind: 'global', size: 10, content: '# 记忆\n- 喜欢先结论后原因\n' }] }],
+      totalFiles: 1, totalChars: 10, detected: ['claude']
+    });
+    let release; let calls = 0;
+    const runner = consolidateLib.createConsolidator({
+      scanMemories: scanFn, home, cfgLib, history, redactor, merger,
+      getApiKey: () => 'k',
+      callAI: async () => { calls++; await new Promise((r) => { release = r; }); return { body: '## 偏好\n- 喜欢先结论后原因', usage: null, model: 'mock-model' }; }
+    });
+    const p1 = runner.run({ cfg, trigger: 'schedule', allowFallback: false });
+    const r2 = await runner.run({ cfg, trigger: 'manual', allowFallback: false });
+    ok('AC-15 整理进行中再次触发被跳过并提示「已有整理在进行中」', r2.ok === false && r2.skipped === true && r2.error.includes('已有整理在进行中'), JSON.stringify(r2));
+    release();
+    const r1 = await p1;
+    ok('AC-15 第一个整理正常完成并产生 trigger=schedule 版本', r1.ok === true && r1.version && r1.version.trigger === 'schedule' && calls === 1, JSON.stringify(r1.ok ? r1.version : r1));
+    ok('AC-15 锁释放后可再次整理', runner.isBusy() === false);
+    const countBefore = history.listVersions(memoryDir).length;
+    const masterBefore = fs.readFileSync(masterPath, 'utf8');
+    const failRunner = consolidateLib.createConsolidator({
+      scanMemories: scanFn, home, cfgLib, history, redactor, merger,
+      getApiKey: () => 'k',
+      callAI: async () => { throw new Error('网络请求失败：mock'); }
+    });
+    const rf = await failRunner.run({ cfg, trigger: 'schedule', allowFallback: false });
+    ok('AC-15 AI 失败返回错误且不写主文件、不产生新版本',
+      rf.ok === false && /网络请求失败/.test(rf.error) && history.listVersions(memoryDir).length === countBefore && fs.readFileSync(masterPath, 'utf8') === masterBefore,
+      JSON.stringify(rf));
+    // 脱敏仍生效（模型只看到占位符）
+    let seenPrompt = '';
+    const spyRunner = consolidateLib.createConsolidator({
+      scanMemories: () => ({ agents: [{ id: 'claude', name: 'Claude Code', color: '#000', files: [{ path: path.join(home, '.claude', 'CLAUDE.md'), label: '用户级 CLAUDE.md', kind: 'global', size: 10, content: '邮箱 ' + SECRETS.EMAIL + ' 电话 ' + SECRETS.PHONE + '\n' }] }], totalFiles: 1, totalChars: 20, detected: ['claude'] }),
+      home, cfgLib, history, redactor, merger,
+      getApiKey: () => 'k',
+      callAI: async ({ scan }) => { seenPrompt = merger.buildMessages(scan).user; return { body: '## 联系\n- 邮箱 <EMAIL_1>', usage: null, model: 'mock-model' }; }
+    });
+    const rs = await spyRunner.run({ cfg, trigger: 'watch', allowFallback: false });
+    ok('AC-15 整理链路仍先脱敏再发模型并写入占位符', rs.ok === true && !seenPrompt.includes(SECRETS.EMAIL) && !seenPrompt.includes(SECRETS.PHONE) && seenPrompt.includes('<EMAIL_1>') && rs.version.trigger === 'watch' && rs.version.redactions.total >= 2, JSON.stringify(rs.version));
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-16 激活码校验 ==');
+  {
+    const license = require('../lib/license');
+    const crypto = require('crypto');
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+    const pubPem = publicKey.export({ type: 'spki', format: 'pem' });
+    const nowMs = new Date(2026, 11, 17, 12, 0, 0).getTime();
+    const signWith = (priv, payload) => {
+      const p = Buffer.from(JSON.stringify(payload)).toString('base64url');
+      const sig = crypto.sign(null, Buffer.from(p), priv).toString('base64url');
+      return p + '.' + sig;
+    };
+    const valid = signWith(privateKey, { plan: 'pro', email: 'buyer@example.com', expiresAt: new Date(nowMs + 86400000 * 30).toISOString() });
+    const expired = signWith(privateKey, { plan: 'pro', email: 'buyer@example.com', expiresAt: new Date(nowMs - 86400000).toISOString() });
+    const forged = signWith(crypto.generateKeyPairSync('ed25519').privateKey, { plan: 'pro', email: 'x@example.com', expiresAt: new Date(nowMs + 86400000 * 30).toISOString() });
+    const tampered = (() => {
+      const [p, sig] = valid.split('.');
+      const obj = JSON.parse(Buffer.from(p, 'base64url').toString());
+      obj.expiresAt = new Date(nowMs + 86400000 * 999).toISOString();
+      return Buffer.from(JSON.stringify(obj)).toString('base64url') + '.' + sig;
+    })();
+    const a = license.activate(valid, { publicKey: pubPem, now: nowMs });
+    ok('AC-16 有效激活码返回 Pro 与到期时间', a.ok === true && a.plan === 'pro' && a.expiresAt === new Date(nowMs + 86400000 * 30).toISOString(), JSON.stringify(a));
+    const e = license.activate(expired, { publicKey: pubPem, now: nowMs });
+    ok('AC-16 过期激活码被拒绝', e.ok === false && /过期/.test(e.reason), JSON.stringify(e));
+    const f = license.activate(forged, { publicKey: pubPem, now: nowMs });
+    ok('AC-16 伪造激活码被拒绝', f.ok === false && /签名|无效/.test(f.reason), JSON.stringify(f));
+    const t = license.activate(tampered, { publicKey: pubPem, now: nowMs });
+    ok('AC-16 篡改载荷被拒绝', t.ok === false, JSON.stringify(t));
+    const g = license.activate('not-a-license', { publicKey: pubPem, now: nowMs });
+    ok('AC-16 乱码被拒绝', g.ok === false);
+    ok('AC-16 内置公钥存在且未激活/有效许可的 resolvePlan 正确',
+      typeof license.BUILTIN_PUBLIC_KEY === 'string' && license.BUILTIN_PUBLIC_KEY.includes('BEGIN PUBLIC KEY')
+      && license.resolvePlan({ license: { key: '' } }, { now: nowMs, publicKey: pubPem }).plan === 'free'
+      && license.resolvePlan({ license: { key: valid } }, { now: nowMs, publicKey: pubPem }).plan === 'pro');
+  }
+
+  console.log('== AC-22 退出提醒 ==');
+  {
+    const exitGuard = require('../lib/exit-guard');
+    const agents = [{ id: 'claude', name: 'Claude Code' }, { id: 'qoder', name: 'Qoder' }];
+    const quiet = exitGuard.buildExitPrompt(Object.assign({}, cfgLib.DEFAULTS), agents);
+    ok('AC-22 无待整理且无定时/自动整理时不弹框', quiet.needed === false);
+    const withDirty = Object.assign({}, cfgLib.DEFAULTS, { dirtyAgents: [{ id: 'claude', updatedAt: '2026-12-17T01:00:00Z' }] });
+    const p1 = exitGuard.buildExitPrompt(withDirty, agents);
+    ok('AC-22 有待整理变更时弹框并列出 Agent 名称与未合并提示',
+      p1.needed === true && p1.message.includes('Claude Code') && p1.message.includes('尚未合并进通用版') && p1.actions.join(',') === 'cancel,consolidate-then-quit,quit' && p1.buttons.length === 3,
+      JSON.stringify(p1));
+    const withSched = Object.assign({}, cfgLib.DEFAULTS, { schedule: { enabled: true, time: '05:00', freq: 'daily' } });
+    const p2 = exitGuard.buildExitPrompt(withSched, agents);
+    ok('AC-22 仅启用定时整理也弹框并提示退出后定时整理将停止', p2.needed === true && /定时整理/.test(p2.detail) && /停止/.test(p2.detail), JSON.stringify(p2));
+    const withAuto = Object.assign({}, cfgLib.DEFAULTS, { autoConsolidate: { enabled: true } });
+    const p3 = exitGuard.buildExitPrompt(withAuto, agents);
+    ok('AC-22 仅启用自动整理也弹框', p3.needed === true && /自动整理/.test(p3.detail));
+    const r0 = exitGuard.resolveExitChoice(p1, 0), r1 = exitGuard.resolveExitChoice(p1, 1), r2 = exitGuard.resolveExitChoice(p1, 2);
+    ok('AC-22 取消不退出 / 立即整理并退出 / 直接退出', r0.action === 'cancel' && r1.action === 'consolidate-then-quit' && r2.action === 'quit', JSON.stringify([r0, r1, r2]));
+    ok('AC-22 立即整理失败时保留待整理标记并提示 EX-14 文案',
+      exitGuard.EXIT_CONSOLIDATE_FAIL_NOTE.includes('整理失败') && exitGuard.EXIT_CONSOLIDATE_FAIL_NOTE.includes('已保留待整理标记')
+      && exitGuard.afterConsolidateFail(withDirty).dirtyAgents.length === 1);
+  }
+
+  console.log(`\n全部通过：${passed} 项`);
+})();

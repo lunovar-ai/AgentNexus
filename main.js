@@ -10,6 +10,7 @@ const cfgLib = require('./lib/config');
 const history = require('./lib/history');
 const nativeMem = require('./lib/native');
 const redactor = require('./lib/redactor');
+const secretsLib = require('./lib/secrets');
 
 app.setName('AgentMemoryHub');
 try {
@@ -43,9 +44,72 @@ const DEFAULT_MEM_DIR = cfgLib.defaultMemoryDir({
   projectDir: PROJECT_DIR
 });
 
+// ---------- 密钥安全存储（FR-13 ~ FR-15） ----------
+let secrets = null;
+let sessionApiKey = ''; // 系统安全存储不可用时的会话内存 Key（不写 config.json）
+let keyMigrationError = null;
+
+function initSecrets() {
+  let adapter = { isAvailable: () => false, backend: 'unavailable' };
+  try {
+    const { safeStorage } = require('electron');
+    adapter = {
+      backend: process.platform === 'darwin' ? 'Keychain' : (process.platform === 'win32' ? 'DPAPI' : 'safeStorage'),
+      isAvailable: () => { try { return safeStorage.isEncryptionAvailable(); } catch (e) { return false; } },
+      encrypt: (s) => safeStorage.encryptString(s),
+      decrypt: (buf) => safeStorage.decryptString(buf)
+    };
+  } catch (e) { /* 非 Electron 环境：不可用 */ }
+  secrets = secretsLib.createSecrets(adapter);
+  return secrets;
+}
+
+// 从配置解析出明文 Key（仅主进程内存使用，绝不返回给渲染进程）
+function getApiKey(cfg) {
+  if (cfg && cfg.apiKeyEnc && secrets && secrets.available) {
+    try { return secrets.unseal(cfg.apiKeyEnc); } catch (e) { return sessionApiKey || ''; }
+  }
+  if (cfg && typeof cfg.apiKey === 'string' && cfg.apiKey) return cfg.apiKey; // 迁移失败时保留的明文（仅内存）
+  return sessionApiKey || '';
+}
+
+// 把明文 Key 安全写入配置对象：优先密文；安全存储不可用时只留在会话内存，不写明文（EX-8）
+function storeApiKey(cfg, plain) {
+  const key = String(plain == null ? '' : plain).trim();
+  if (!key) return { stored: false };
+  if (secrets && secrets.available) {
+    try {
+      cfg.apiKeyEnc = secrets.seal(key);
+      delete cfg.apiKey;
+      sessionApiKey = key;
+      return { stored: true, encrypted: true };
+    } catch (e) {
+      sessionApiKey = key;
+      delete cfg.apiKey;
+      delete cfg.apiKeyEnc;
+      return { stored: true, encrypted: false, error: '加密失败，API Key 仅保留在本次会话内存中：' + ((e && e.message) || String(e)) };
+    }
+  }
+  sessionApiKey = key;
+  delete cfg.apiKey;
+  delete cfg.apiKeyEnc;
+  return { stored: true, encrypted: false, error: '系统安全存储不可用，API Key 仅保留在本次会话内存中（不会写入明文配置）' };
+}
+
 function getConfig() {
   const cfg = cfgLib.loadConfig(app.getPath('userData'));
   if (!cfg.memoryDir) cfg.memoryDir = DEFAULT_MEM_DIR;
+  if (!secrets) initSecrets();
+  // 启动时迁移旧明文 apiKey（FR-14）：成功才落盘删除明文；失败保留原字段并提示，不丢 Key
+  if (typeof cfg.apiKey === 'string' && cfg.apiKey.trim()) {
+    const mig = secretsLib.migratePlaintextKey(cfg, secrets);
+    if (mig.migrated) {
+      keyMigrationError = null;
+      try { cfgLib.saveConfig(app.getPath('userData'), cfg); } catch (e) { /* 下次再保存 */ }
+    } else if (mig.error) {
+      keyMigrationError = mig.error;
+    }
+  }
   return cfg;
 }
 
@@ -115,13 +179,24 @@ function registerIpc() {
     const mp = cfgLib.memoryPaths(cfg.memoryDir);
     let masterSize = 0, exists = false;
     try { masterSize = fs.statSync(mp.master).size; exists = true; } catch (e) { /* none */ }
-    return { cfg, masterPath: mp.master, masterExists: exists, masterSize };
+    // 只返回 hasApiKey 与末 4 位打码，不返回明文 Key 与密文（FR-15）
+    return {
+      cfg: secretsLib.publicConfig(cfg, getApiKey(cfg)),
+      masterPath: mp.master, masterExists: exists, masterSize,
+      keyMigrationError: keyMigrationError || null,
+      secretsBackend: secrets ? secrets.backend : 'unavailable'
+    };
   });
 
   ipcMain.handle('settings:save', (_e, patch) => {
     const cfg = getConfig();
-    for (const k of ['provider', 'apiKey', 'baseUrl', 'model']) {
+    for (const k of ['provider', 'baseUrl', 'model']) {
       if (patch && typeof patch[k] === 'string') cfg[k] = patch[k].trim();
+    }
+    let keyNote = null;
+    if (patch && typeof patch.apiKey === 'string' && patch.apiKey.trim()) {
+      const st = storeApiKey(cfg, patch.apiKey);
+      if (st.error) keyNote = st.error;
     }
     if (patch && patch.redact && typeof patch.redact === 'object') {
       const cur = redactOpts(cfg);
@@ -134,21 +209,25 @@ function registerIpc() {
       };
     }
     cfgLib.saveConfig(app.getPath('userData'), cfg);
-    return { ok: true, cfg };
+    return { ok: true, cfg: secretsLib.publicConfig(cfg, getApiKey(cfg)), keyNote };
   });
 
   ipcMain.handle('onboarding:finish', (_e, patch) => {
     const cfg = getConfig();
     Object.assign(cfg, {
       provider: (patch.provider || cfg.provider || 'deepseek'),
-      apiKey: (patch.apiKey || cfg.apiKey || '').trim(),
       baseUrl: (patch.baseUrl || cfg.baseUrl || '').trim(),
       model: (patch.model || cfg.model || '').trim(),
       memoryDir: (patch.memoryDir || cfg.memoryDir || DEFAULT_MEM_DIR),
       initialized: true
     });
+    let keyNote = null;
+    if (typeof patch.apiKey === 'string' && patch.apiKey.trim()) {
+      const st = storeApiKey(cfg, patch.apiKey);
+      if (st.error) keyNote = st.error;
+    }
     cfgLib.saveConfig(app.getPath('userData'), cfg);
-    return { ok: true, cfg };
+    return { ok: true, cfg: secretsLib.publicConfig(cfg, getApiKey(cfg)), keyNote };
   });
 
   ipcMain.handle('dialog:chooseDir', async () => {
@@ -183,7 +262,7 @@ function registerIpc() {
     const ro = redactOpts(cfg);
     const redScan = redactor.redactScan(scan0, ro);
     const scan = redScan.scan;
-    const apiKey = o.apiKey !== undefined ? o.apiKey : cfg.apiKey;
+    const apiKey = o.apiKey !== undefined ? o.apiKey : getApiKey(cfg);
     const baseUrl = o.baseUrl !== undefined ? o.baseUrl : cfg.baseUrl;
     const model = o.model !== undefined ? o.model : cfg.model;
     let body, usedAI = false, modelUsed = null, aiError = null, usage = null;
@@ -276,7 +355,7 @@ function registerIpc() {
       body = r.body; model = 'local-merge';
     } else {
       try {
-        const r = await consolidateWithAI({ apiKey: cfg.apiKey, baseUrl: cfg.baseUrl, model: cfg.model, scan });
+        const r = await consolidateWithAI({ apiKey: getApiKey(cfg), baseUrl: cfg.baseUrl, model: cfg.model, scan });
         body = r.body; usedAI = true; model = r.model; usage = r.usage;
       } catch (e) {
         aiError = e.message || String(e);

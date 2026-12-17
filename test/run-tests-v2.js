@@ -295,4 +295,113 @@ console.log('== AC-20 自定义脱敏 ==');
   ok('AC-20 自定义正则替换为 <CUSTOM_1>', r.text.includes('<CUSTOM_1>') && !r.text.includes('20241234') && r.counts.CUSTOM === 1 && r.counts.NAME === 2, r.text);
 }
 
+// ---------- AC-10 明文 Key 迁移 ----------
+console.log('== AC-10 明文 Key 迁移 ==');
+{
+  const secretsLib = require('../lib/secrets');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-cfg-'));
+  const KEY = 'sk-' + 'migrate1234567890abcd';
+  cfgLib.saveConfig(dir, Object.assign({}, cfgLib.DEFAULTS, { apiKey: KEY }));
+  const cfg = cfgLib.loadConfig(dir);
+  const fake = {
+    isAvailable: () => true,
+    encrypt: (s) => Buffer.from('FAKE:' + s, 'utf8'),
+    decrypt: (b) => { const t = b.toString('utf8'); if (!t.startsWith('FAKE:')) throw new Error('bad'); return t.slice(5); }
+  };
+  const sec = secretsLib.createSecrets(fake);
+  ok('AC-10 假 adapter 可用且 backend 有值', sec.available === true && typeof sec.backend === 'string' && sec.backend.length > 0);
+  const r = secretsLib.migratePlaintextKey(cfg, sec);
+  ok('AC-10 迁移成功', r.migrated === true && !!cfg.apiKeyEnc && !('apiKey' in cfg), JSON.stringify(r));
+  cfgLib.saveConfig(dir, cfg);
+  const raw = fs.readFileSync(cfgLib.configPath(dir), 'utf8');
+  ok('AC-10 config.json 不再含明文 apiKey、出现 apiKeyEnc', !raw.includes(KEY) && !/"apiKey"\s*:/.test(raw) && raw.includes('"apiKeyEnc"') && raw.includes('enc:v1:'), raw.slice(0, 200));
+  ok('AC-10 内存中可解出原 Key', sec.unseal(JSON.parse(raw).apiKeyEnc) === KEY);
+
+  // 安全存储不可用：拒绝 seal、保留原字段并返回错误，不丢 Key（EX-8 / FR-14）
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-cfg2-'));
+  cfgLib.saveConfig(dir2, Object.assign({}, cfgLib.DEFAULTS, { apiKey: KEY }));
+  const cfg2 = cfgLib.loadConfig(dir2);
+  const secNo = secretsLib.createSecrets({ isAvailable: () => false, encrypt: () => { throw new Error('x'); }, decrypt: () => { throw new Error('x'); } });
+  ok('AC-10 安全存储不可用时 available=false', secNo.available === false);
+  let sealThrew = false;
+  try { secNo.seal(KEY); } catch (e) { sealThrew = true; }
+  const r2 = secretsLib.migratePlaintextKey(cfg2, secNo);
+  ok('AC-10 不可用时拒绝 seal 且保留原字段并返回错误', sealThrew && r2.migrated === false && !!r2.error && cfg2.apiKey === KEY && !cfg2.apiKeyEnc, JSON.stringify(r2));
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir2, { recursive: true, force: true });
+}
+
+// ---------- AC-11 渲染进程返回值不泄露 Key ----------
+console.log('== AC-11 Key 不外泄 ==');
+{
+  const secretsLib = require('../lib/secrets');
+  const KEY = 'sk-' + 'public1234567890wxyz';
+  const cfg = Object.assign({}, cfgLib.DEFAULTS, { apiKeyEnc: 'enc:v1:AAAA' });
+  const pub = secretsLib.publicConfig(cfg, KEY);
+  const pubJson = JSON.stringify(pub);
+  ok('AC-11 publicConfig 不含明文 Key 与密文', !pubJson.includes(KEY) && !pubJson.includes('apiKeyEnc') && !('apiKey' in pub), pubJson.slice(0, 200));
+  ok('AC-11 publicConfig 返回 hasApiKey 与末 4 位打码', pub.hasApiKey === true && pub.apiKeyMasked === '****wxyz' && pub.apiKeyMasked !== KEY);
+  const none = secretsLib.publicConfig(cfg, '');
+  ok('AC-11 无 Key 时 hasApiKey=false', none.hasApiKey === false && none.apiKeyMasked === '');
+  ok('AC-11 maskKey 短 Key 不泄露', secretsLib.maskKey('abc') === '****' && secretsLib.maskKey('') === '');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-cfg3-'));
+  const fake = { isAvailable: () => true, encrypt: (s) => Buffer.from('FAKE:' + s), decrypt: (b) => b.toString().slice(5) };
+  const sec = secretsLib.createSecrets(fake);
+  const cfg3 = cfgLib.loadConfig(dir);
+  cfg3.apiKeyEnc = sec.seal(KEY);
+  cfgLib.saveConfig(dir, cfg3);
+  const raw = fs.readFileSync(cfgLib.configPath(dir), 'utf8');
+  ok('AC-11 落盘 config 不含明文 Key', !raw.includes(KEY) && raw.includes('enc:v1:'));
+  ok('AC-11 解出后返回给渲染层仍为打码', secretsLib.publicConfig(cfg3, sec.unseal(cfg3.apiKeyEnc)).apiKeyMasked === '****wxyz');
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// ---------- AC-17 国产模型预设 ----------
+console.log('== AC-17 国产模型预设 ==');
+{
+  const { PROVIDERS, migrateModel } = require('../lib/merger');
+  const ids = ['qwen', 'moonshot', 'zhipu', 'doubao', 'minimax', 'siliconflow'];
+  for (const id of ids) {
+    const p = PROVIDERS[id];
+    ok('AC-17 ' + id + ' 预设完整', !!p && p.id === id && /^https:\/\//.test(p.baseUrl) && /^https:\/\//.test(p.keyUrl) && Array.isArray(p.models) && p.models.length >= 1, JSON.stringify(p && { baseUrl: p.baseUrl, keyUrl: p.keyUrl }));
+    ok('AC-17 ' + id + ' 默认模型在列表中', !!p && p.models.some((m) => m.id === p.model));
+  }
+  ok('AC-17 默认仍为 deepseek', cfgLib.DEFAULTS.provider === 'deepseek' && PROVIDERS.deepseek.model === 'deepseek-flash');
+  const legacy = [
+    ['qwen', 'qwen-turbo', 'qwen-flash'],
+    ['qwen', 'qwen3.5-plus', 'qwen3.8-flash'],
+    ['moonshot', 'moonshot-v1-8k', 'kimi-k3.1-pro'],
+    ['moonshot', 'kimi-k2-0905-preview', 'kimi-k3.1-pro'],
+    ['zhipu', 'glm-4-flash', 'glm-5.3-flash'],
+    ['zhipu', 'glm-4-plus', 'glm-5.4'],
+    ['doubao', 'doubao-1-5-pro-32k-250115', 'doubao-seed-2-1-turbo-260628'],
+    ['minimax', 'abab6.5s-chat', 'MiniMax-M3'],
+    ['minimax', 'MiniMax-M2.5', 'MiniMax-M3'],
+    ['siliconflow', 'deepseek-ai/DeepSeek-V4-Pro', 'deepseek-ai/DeepSeek-V4-Pro-0813']
+  ];
+  ok('AC-17 migrateModel 迁移旧模型名到可用模型', legacy.every(([pv, oldM, expect]) => {
+    const got = migrateModel(pv, oldM);
+    return got === expect && PROVIDERS[pv].models.some((m) => m.id === got);
+  }), JSON.stringify(legacy.map(([pv, oldM]) => migrateModel(pv, oldM))));
+  ok('AC-17 migrateModel 空模型名回落到默认模型', ids.every((id) => migrateModel(id, '') === PROVIDERS[id].model));
+}
+
+// ---------- AC-23 Agent 目录自检 ----------
+console.log('== AC-23 Agent 目录自检 ==');
+{
+  const { AGENTS } = require('../lib/agents');
+  const ids = AGENTS.map((a) => a.id);
+  ok('AC-23 共 14 个 Agent', AGENTS.length === 14, ids.join(','));
+  const must = ['zcode', 'trae', 'qoder', 'codebuddy', 'workbuddy-ai', 'workbuddy', 'iflow', 'qwen'];
+  ok('AC-23 含全部国内主流 Agent', must.every((id) => ids.includes(id)), must.filter((id) => !ids.includes(id)).join(','));
+  ok('AC-23 不含 DeepSeek Harness 条目', !AGENTS.some((a) => /deepseek\s*harness|dsh/i.test(a.id + ' ' + a.name)), ids.join(','));
+  ok('AC-23 每个 Agent 都有全局记忆入口与切换定义', AGENTS.every((a) => a.read.some((f) => f.kind === 'global') && a.sw && (a.sw.target || a.sw.aux)));
+  const trae = AGENTS.find((a) => a.id === 'trae');
+  ok('AC-23 Trae 全局记忆含 ~/.trae-cn/memory/user_profile.md', trae.read.some((f) => f.spec === '~/.trae-cn/memory/user_profile.md'));
+  const qoder = AGENTS.find((a) => a.id === 'qoder');
+  ok('AC-23 Qoder 全局记忆为 ~/.qoder-cn/AGENTS.md', qoder.read.some((f) => f.spec === '~/.qoder-cn/AGENTS.md') && qoder.sw.target === '~/.qoder-cn/AGENTS.md');
+  const zcode = AGENTS.find((a) => a.id === 'zcode');
+  ok('AC-23 Zcode 全局记忆为 ~/.zcode/AGENTS.md', zcode.read.some((f) => f.spec === '~/.zcode/AGENTS.md'));
+}
+
 console.log(`\n全部通过：${passed} 项`);

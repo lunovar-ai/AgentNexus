@@ -4,7 +4,7 @@
 
 ## 功能
 
-- **首次使用向导**：4 步完成 —— ① 配置 API Key（DeepSeek / OpenAI / 任意 OpenAI 兼容接口；模型为**下拉框**，只列官方当前支持并标注推荐的模型）② 选择存放位置（默认系统「文档」下的 AgentMemoryHub 文件夹）③ 扫描并整理（展示检测到的 Agent 与记忆文件清单；**点击任意文件可弹窗查看内容**，也可用系统默认应用打开；顶部提供「全部展开 / 全部折叠」；只生成预览，**点「下一步」才写入 AGENTS.md**）④ 询问是否切换为全局通用记忆
+- **首次使用向导**：4 步完成 —— ① 配置 API Key（DeepSeek / 通义千问 / Kimi / 智谱 GLM / 豆包 / MiniMax / 硅基流动 / OpenAI / 任意 OpenAI 兼容接口；模型为**下拉框**，只列官方当前支持并标注推荐的模型）② 选择存放位置（默认系统「文档」下的 AgentMemoryHub 文件夹）③ 扫描并整理（展示检测到的 Agent 与记忆文件清单；**点击任意文件可弹窗查看内容**，也可用系统默认应用打开；顶部提供「全部展开 / 全部折叠」；只生成预览，**点「下一步」才写入 AGENTS.md**）④ 询问是否切换为全局通用记忆
 - **步骤条可点击任意跳转**：4 个步骤随时可点；但第 4 步「切换启用」必须前 3 步全部完成（已填 Key 或选本地拼接、已确认存放位置、已点「下一步：生成文件」写入），否则会弹出提示说明还缺哪一步
 - **界面**：复古像素印刷风（奶油纸底 + 墨紫描边 + 硬投影 + 点阵背景），与像素复古图标统一；全应用悬浮反馈统一为上浮 1px + 硬投影加深（同一时长与缓动）；使用系统标准标题栏，内容不会与窗口边框重叠
 - **自动扫描**：按官方文档固定路径读取 14 个主流 Agent 的全局记忆（见下表），跳过空文件与通用记忆本身，自动去重
@@ -35,7 +35,7 @@
 
 文件夹内只保留一个 `AGENTS.md`（通用全局记忆主文件，可直接编辑），以及 `sources.json`（来源清单）和 `README.txt`；不会生成多余的备份文件。
 
-配置（含 API Key）保存在系统用户数据目录：macOS `~/Library/Application Support/AgentMemoryHub/config.json`，Windows `%APPDATA%\AgentMemoryHub\config.json`（仅本机）。设置弹窗与向导每次打开都不会回显已保存的 Key，留空保存则保持原 Key 不变。
+配置保存在系统用户数据目录：macOS `~/Library/Application Support/AgentMemoryHub/config.json`，Windows `%APPDATA%\AgentMemoryHub\config.json`（仅本机）。API Key 经系统安全存储（macOS Keychain / Windows DPAPI）加密后以 `apiKeyEnc` 保存，不写明文；旧版明文 `apiKey` 会在启动时自动迁移。设置弹窗与向导每次打开都不会回显已保存的 Key（只显示末 4 位打码），留空保存则保持原 Key 不变。
 
 ## 支持的 Agent 与官方全局记忆路径
 
@@ -56,7 +56,7 @@
 | Qwen Code | `~/.qwen/QWEN.md` | 直接软链/复制 |
 | iFlow CLI | `~/.iflow/IFLOW.md` | 直接软链/复制 |
 
-> 说明：ChatGPT 网页版记忆存于云端账号、没有本地文件，无法纳入；DeepSeek Harness 无全局记忆文件。
+> 说明：ChatGPT 网页版记忆存于云端账号、没有本地文件，无法纳入；DeepSeek Harness（DSH）暂不支持文件级接管（本期暂缓，不引入 MCP/hook 注入方案）。
 > 各 Agent 的路径以官方文档为准，集中在 `lib/agents.js`，新增 Agent 只需在目录里加一条。
 
 ## 跨平台切换策略

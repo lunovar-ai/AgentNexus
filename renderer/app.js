@@ -45,10 +45,38 @@ function fmtSize(n) {
   return (n / 1024).toFixed(1) + ' KB';
 }
 
+// 按 app:info 返回的 PROVIDERS 动态生成服务商按钮（含国产模型预设）
+function renderProviderButtons() {
+  const provs = (S.info && S.info.providers) || {};
+  const order = ['deepseek', 'qwen', 'moonshot', 'zhipu', 'doubao', 'minimax', 'siliconflow', 'openai', 'custom'];
+  const ids = order.filter((id) => provs[id]).concat(Object.keys(provs).filter((id) => !order.includes(id)));
+  const shortNames = {
+    deepseek: 'DeepSeek', qwen: '通义千问', moonshot: 'Kimi', zhipu: '智谱 GLM',
+    doubao: '豆包', minimax: 'MiniMax', siliconflow: '硅基流动', openai: 'OpenAI', custom: '自定义'
+  };
+  const label = (id) => shortNames[id] || (provs[id] && provs[id].name) || id;
+  const seg = $('#providerSeg');
+  if (seg) {
+    seg.innerHTML = ids.map((id) => `<button type="button" data-provider="${esc(id)}">${esc(label(id))}</button>`).join('');
+    $$('#providerSeg button').forEach((b) => b.addEventListener('click', () => applyProvider(b.dataset.provider, true)));
+  }
+  const sseg = $('#setProviderSeg');
+  if (sseg) {
+    sseg.innerHTML = ids.map((id) => `<button type="button" data-provider="${esc(id)}">${esc(label(id))}</button>`).join('');
+    $$('#setProviderSeg button').forEach((b) => b.addEventListener('click', () => {
+      $$('#setProviderSeg button').forEach((x) => x.classList.toggle('active', x === b));
+      const prov = providerOf(b.dataset.provider);
+      if (prov.baseUrl) $('#setBaseUrl').value = prov.baseUrl;
+      fillModelControl('#setModel', '#setModelCustom', b.dataset.provider, prov.model || '');
+    }));
+  }
+}
+
 /* ===================== 启动 ===================== */
 async function init() {
   S.info = await window.api.info();
   document.body.classList.add('platform-' + S.info.platform);
+  renderProviderButtons();
   const c = await window.api.getConfig();
   S.cfg = c.cfg; S.masterPath = c.masterPath; S.masterExists = c.masterExists; S.masterSize = c.masterSize;
   if (!S.cfg.initialized) startWizard();
@@ -162,7 +190,7 @@ function startWizard() {
     '）：在访达 / 资源管理器里直接可见，方便随时打开和编辑，也会被系统备份。也可以点「更改位置…」改成任意文件夹。';
   $('#dirPath').textContent = S.wiz.memoryDir;
   $('#step4Path').textContent = S.wiz.memoryDir;
-  $('#cfgPathHint').textContent = '用户数据目录/config.json（仅本机）';
+  $('#cfgPathHint').textContent = '经系统安全存储加密（Keychain / DPAPI），不写明文';
   $$('.wiz-step').forEach((el) => el.classList.toggle('hidden', Number(el.dataset.step) !== 1));
   renderPills();
 }
@@ -583,7 +611,7 @@ function openSettings() {
   const provider = S.cfg.provider || 'deepseek';
   // 安全起见每次打开都清空 Key 输入框，不回显已保存的 Key；留空保存则保持原 Key 不变
   $('#setApiKey').value = '';
-  $('#setApiKey').placeholder = S.cfg.apiKey ? '已保存 Key（留空保持不变，输入新 Key 可替换）' : 'sk-...';
+  $('#setApiKey').placeholder = S.cfg.hasApiKey ? ('已保存 Key' + (S.cfg.apiKeyMasked ? ' ' + S.cfg.apiKeyMasked : '') + '（留空保持不变，输入新 Key 可替换）') : 'sk-...';
   $('#setBaseUrl').value = S.cfg.baseUrl || '';
   fillModelControl('#setModel', '#setModelCustom', provider, S.cfg.model || '');
   $$('#setProviderSeg button').forEach((b) => b.classList.toggle('active', b.dataset.provider === provider));
@@ -637,16 +665,17 @@ function bindDash() {
   $('#btnSettingsSave').addEventListener('click', async () => {
     const active = $('#setProviderSeg button.active');
     const newKey = $('#setApiKey').value.trim();
-    await window.api.saveSettings({
+    const sr = await window.api.saveSettings({
       provider: active ? active.dataset.provider : S.cfg.provider,
-      apiKey: newKey || S.cfg.apiKey || '',
+      apiKey: newKey, // 留空表示保持原 Key 不变
       baseUrl: $('#setBaseUrl').value.trim(),
       model: readModel('#setModel', '#setModelCustom')
     });
     await refreshConfig();
     $('#modalSettings').classList.add('hidden');
     renderDash();
-    toast('设置已保存');
+    if (sr && sr.keyNote) toast(sr.keyNote, true);
+    else toast('设置已保存');
   });
   $('#btnSetChangeDir').addEventListener('click', () => changeDirFlow((cr) => { $('#setDirPath').textContent = cr.memoryDir; }));
 

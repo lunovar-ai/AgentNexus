@@ -14,7 +14,12 @@ const S = {
   wiz: {
     step: 1, provider: 'deepseek', apiKey: '', localOnly: false, memoryDir: '',
     scan: null, preview: null, busy: false, runId: 0, committed: false
-  }
+  },
+  plan: { plan: 'free' },
+  schedule: null,
+  schedTimeChosen: false,
+  native: { id: null, name: '', path: '', mode: '', confirm: false },
+  history: { versions: [], fromId: null, toId: null }
 };
 
 let toastTimer = null;
@@ -353,6 +358,12 @@ async function runPreview(localOnly, runArg) {
       : '已用本地拼接生成通用全局记忆（目前仅预览，尚未写入文件）。';
     $('#s3Ok').textContent = `预览已生成：${res.agentCount} 个 Agent · ${res.fileCount} 个记忆文件 · ${(res.content.length / 1000).toFixed(1)}k 字符 · ${res.usedAI ? '模型 ' + (res.model || 'AI') : '本地拼接'}`;
     $('#s3Preview').textContent = res.content.slice(0, 3000) + (res.content.length > 3000 ? '\n\n…（已截断，完整内容在写入文件后可查看）' : '');
+    const rbox = $('#s3Redact');
+    const rhtml = redactBoxHtml(res.redactions, res.redactionPreview);
+    if (rbox) {
+      rbox.innerHTML = rhtml ? ('<div class="rt-head">整理前脱敏预览（原文不会发往模型，也不会写入通用版）</div>' + rhtml.replace(/^<div class="rt-head">.*?<\/div>/, '')) : '';
+      rbox.classList.toggle('hidden', !rhtml);
+    }
     $('#s3TargetPath').textContent = res.masterPath;
     $('#s3Result').classList.remove('hidden');
     $('#btnStep3Next').disabled = false;
@@ -382,6 +393,7 @@ async function commitAndNext() {
     const r = await window.api.commitMaster({
       content: p.content, usedAI: p.usedAI, model: p.model,
       agentCount: p.agentCount, fileCount: p.fileCount,
+      redactions: p.redactions, redactionPreview: p.redactionPreview,
       memoryDir: S.wiz.memoryDir
     });
     btn.textContent = oldText;
@@ -522,12 +534,38 @@ async function showDash() {
   $('#wizard').classList.add('hidden');
   $('#dash').classList.remove('hidden');
   await refreshConfig();
+  await refreshPlan();
   await refreshStatus();
   renderDash();
 }
 
 function renderDash() {
   $('#dashMasterPath').textContent = S.masterPath;
+  // 许可徽标
+  const pb = $('#planBadge');
+  if (pb) {
+    const isPro = S.plan && S.plan.plan === 'pro';
+    pb.textContent = isPro ? ('Pro' + (S.plan.expiresAt ? ' · 至 ' + S.plan.expiresAt.slice(0, 10) : '')) : 'Free';
+    pb.className = 'badge ' + (isPro ? 'green' : 'gray');
+    pb.title = isPro ? 'Pro 已激活' : '当前为免费版（定时整理可用；自动整理需 Pro）';
+  }
+  // 待整理横幅（FR-31）
+  const dirty = Array.isArray(S.cfg.dirtyAgents) ? S.cfg.dirtyAgents : [];
+  const dirtySet = new Set(dirty.map((d) => (d && d.id) || d));
+  const banner = $('#dirtyBanner');
+  if (banner) {
+    if (dirty.length) {
+      const names = dirty.map((d) => {
+        const id = (d && d.id) || d;
+        const a = S.status.find((x) => x.id === id);
+        return (a && a.name) || id;
+      });
+      $('#dirtyBannerText').textContent = `有 ${dirty.length} 个 Agent 记忆已更新，尚未整理进通用版：${names.join('、')}`;
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+  }
   const badge = $('#dashStateBadge');
   if (S.masterExists) {
     badge.textContent = '已就绪';
@@ -558,13 +596,16 @@ function renderDash() {
     else note = a.original === 'present' ? '正在使用自带全局记忆' : a.original === 'own' ? '原文件待还原' : '原本没有自带全局记忆';
     return `<div class="agent">
       <div class="row1">
-        <div class="name"><span class="dot" style="background:${esc(a.color)}"></span>${esc(a.name)}</div>
+        <div class="name"><span class="dot" style="background:${esc(a.color)}"></span>${esc(a.name)}${dirtySet.has(a.id) ? ' <span class="badge amber" title="该 Agent 的自带记忆已编辑，尚未整理进通用版">待整理</span>' : ''}</div>
         <span class="badge ${isG ? 'green' : 'gray'}">${isG ? '通用版' : '自带'}</span>
       </div>
       <div class="target">${esc(a.target)}</div>
       <div class="row2">
         <span class="note">${esc(note)}</span>
-        <button class="btn sm ${isG ? '' : 'primary'}" data-agent="${esc(a.id)}" data-mode="${isG ? 'native' : 'global'}">${isG ? '切回自带' : '切为通用版'}</button>
+        <span style="display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+          <button class="btn sm" data-native="${esc(a.id)}" type="button" title="只改该 Agent 自己的记忆文件，不改通用版">编辑自带记忆</button>
+          <button class="btn sm ${isG ? '' : 'primary'}" data-agent="${esc(a.id)}" data-mode="${isG ? 'native' : 'global'}" type="button">${isG ? '切回自带' : '切为通用版'}</button>
+        </span>
       </div>
     </div>`;
   }).join('');
@@ -586,6 +627,9 @@ async function reconsolidate() {
     await refreshConfig();
     await refreshStatus();
     renderDash();
+    if (res.redactions && res.redactions.total > 0) {
+      showRedactReport('已脱敏', `已脱敏 ${res.redactions.total} 处敏感信息，原文未发往模型、也未写入通用版。`, res.redactions, res.redactionPreview);
+    }
     if (res.aiError) toast('AI 调用失败，已改用本地拼接：' + res.aiError, true);
     else toast(res.usedAI ? `整理完成，共 ${res.agentCount} 个 Agent / ${res.fileCount} 个文件` : '已用本地拼接完成整理');
   } catch (e) {
@@ -607,7 +651,7 @@ async function changeDirFlow(onDone) {
   toast('存放位置已更换' + (cr.repointed && cr.repointed.length ? '，各 Agent 入口已重新指向新位置' : ''));
 }
 
-function openSettings() {
+async function openSettings() {
   const provider = S.cfg.provider || 'deepseek';
   // 安全起见每次打开都清空 Key 输入框，不回显已保存的 Key；留空保存则保持原 Key 不变
   $('#setApiKey').value = '';
@@ -616,11 +660,58 @@ function openSettings() {
   fillModelControl('#setModel', '#setModelCustom', provider, S.cfg.model || '');
   $$('#setProviderSeg button').forEach((b) => b.classList.toggle('active', b.dataset.provider === provider));
   $('#setDirPath').textContent = S.cfg.memoryDir || S.masterPath;
+  // 定时 / 自动整理 / 许可
+  try {
+    S.schedule = await window.api.scheduleGet();
+    await refreshPlan();
+  } catch (e) { /* ignore */ }
+  const sg = S.schedule || {};
+  const sch = sg.schedule || S.cfg.schedule || { enabled: false, time: null, freq: 'daily' };
+  S.schedTimeChosen = !!sch.time;
+  $('#setSchedTime').value = sch.time || sg.defaultTime || '05:00';
+  $('#setSchedFreq').value = sch.freq || 'daily';
+  $('#setSchedEnabled').checked = !!sch.enabled;
+  $('#setAutoEnabled').checked = !!(sg.autoConsolidate && sg.autoConsolidate.enabled);
+  $('#setLicenseKey').value = '';
+  updateSchedUi();
+  updatePlanUi();
   $('#modalSettings').classList.remove('hidden');
+}
+
+// 定时整理控件状态（未选时间时禁用开关，FR-17）
+function updateSchedUi() {
+  const time = $('#setSchedTime').value || '';
+  const chosen = !!S.schedTimeChosen && /^\d{2}:\d{2}$/.test(time);
+  const cb = $('#setSchedEnabled');
+  cb.disabled = !chosen;
+  if (!chosen) cb.checked = false;
+  const freqLabel = $('#setSchedFreq').value === 'weekly' ? '每周' : '每天';
+  $('#schedHint').textContent = chosen
+    ? (cb.checked ? `已启用：${freqLabel} ${time} 自动整理（免费版可用；应用需保持后台常驻）。` : '选择时间后可勾选启用；默认每天早上 05:00。')
+    : '请先选择时间，再启用定时整理。';
+}
+
+// 许可与自动整理控件状态（free 下自动整理禁用并提示升级，FR-21）
+function updatePlanUi() {
+  const isPro = S.plan && S.plan.plan === 'pro';
+  const auto = $('#setAutoEnabled');
+  auto.disabled = !isPro;
+  if (!isPro) auto.checked = false;
+  $('#autoHint').textContent = isPro
+    ? 'Pro 已激活：每 60 秒检查各 Agent 记忆文件变化，去抖 60 秒后自动整理。'
+    : '自动整理为 Pro 功能（免费版仅提供定时整理），请先在下方激活 Pro。';
+  let txt = isPro
+    ? `当前版本：Pro（到期：${(S.plan.expiresAt || '').slice(0, 10) || '长期'}${S.plan.email ? ' · ' + S.plan.email : ''}）`
+    : '当前版本：Free（定时整理免费可用；自动整理需 Pro）';
+  const info = S.schedule && S.schedule.planInfo;
+  if (!isPro && info && info.reason && info.reason !== '未激活') txt += ` · 许可状态：${info.reason}`;
+  $('#licenseStatus').textContent = txt;
 }
 
 function bindDash() {
   $('#agentGrid').addEventListener('click', async (e) => {
+    const nb = e.target.closest('button[data-native]');
+    if (nb) { await openNativeEditor(nb.dataset.native); return; }
     const btn = e.target.closest('button[data-agent]');
     if (!btn) return;
     const id = btn.dataset.agent, mode = btn.dataset.mode;
@@ -671,7 +762,23 @@ function bindDash() {
       baseUrl: $('#setBaseUrl').value.trim(),
       model: readModel('#setModel', '#setModelCustom')
     });
+    // 定时整理 / 自动整理（主进程校验：未选时间不可启用、自动整理需 Pro）
+    const timeVal = $('#setSchedTime').value || '';
+    const schedPatch = {
+      schedule: {
+        enabled: !!$('#setSchedEnabled').checked && !!timeVal,
+        time: S.schedTimeChosen ? timeVal : null,
+        freq: $('#setSchedFreq').value
+      },
+      autoConsolidate: { enabled: !!$('#setAutoEnabled').checked }
+    };
+    const sres = await window.api.scheduleSave(schedPatch);
+    if (!sres || !sres.ok) {
+      toast((sres && sres.error) || '定时设置保存失败', true);
+      return;
+    }
     await refreshConfig();
+    await refreshPlan();
     $('#modalSettings').classList.add('hidden');
     renderDash();
     if (sr && sr.keyNote) toast(sr.keyNote, true);
@@ -685,10 +792,230 @@ function bindDash() {
   $('#btnPreviewOpenFile').addEventListener('click', async () => { await window.api.openFile(); });
 }
 
+/* ===================== v2：版本历史 / 两屏 diff / 回滚（FR-3 ~ FR-5） ===================== */
+const TRIGGER_LABEL = { first: '首次整理', manual: '手动整理', schedule: '定时整理', watch: '自动整理', rollback: '回滚', snapshot: '快照' };
+
+async function openHistory() {
+  $('#modalHistory').classList.remove('hidden');
+  await loadHistory();
+}
+
+async function loadHistory() {
+  const r = await window.api.historyList();
+  if (!r.ok) { toast(r.error || '读取历史失败', true); return; }
+  S.history.versions = r.versions || [];
+  renderHistory();
+  await computeDiff();
+}
+
+function renderHistory() {
+  const list = S.history.versions || [];
+  $('#historyCount').textContent = `${list.length} 个版本`;
+  const selFrom = $('#diffFrom'), selTo = $('#diffTo');
+  if (!list.length) {
+    selFrom.innerHTML = ''; selTo.innerHTML = '';
+    $('#historyList').innerHTML = '<div class="small" style="color:var(--muted)">还没有版本记录，先整理一次记忆吧。</div>';
+    $('#diffPane').innerHTML = '<div class="diff-empty">暂无历史版本</div>';
+    $('#diffStats').textContent = '';
+    return;
+  }
+  const optHtml = (selected) => list.map((v) => `<option value="${esc(v.id)}" ${v.id === selected ? 'selected' : ''}>${esc(fmtTime(v.createdAt))} · ${esc(TRIGGER_LABEL[v.trigger] || v.trigger)}</option>`).join('');
+  // 默认：旧版 = 第二新，新版 = 最新
+  if (!S.history.fromId || !list.some((v) => v.id === S.history.fromId)) S.history.fromId = (list[1] || list[0]).id;
+  if (!S.history.toId || !list.some((v) => v.id === S.history.toId)) S.history.toId = list[0].id;
+  selFrom.innerHTML = optHtml(S.history.fromId);
+  selTo.innerHTML = optHtml(S.history.toId);
+
+  $('#historyList').innerHTML = list.map((v, i) => {
+    const active = v.id === S.history.fromId || v.id === S.history.toId;
+    const red = v.redactions && v.redactions.total ? ` · 脱敏 ${v.redactions.total} 处` : '';
+    const meta = `${v.usedAI ? 'AI 整理 · ' + (v.model || '模型') : '本地拼接'} · ${v.agentCount || 0} Agent / ${v.fileCount || 0} 文件${red}`;
+    return `<div class="tl-item ${active ? 'active' : ''}" data-id="${esc(v.id)}">
+      <div class="tl-top"><span>${i === 0 ? '最新 · ' : ''}${esc(TRIGGER_LABEL[v.trigger] || v.trigger)}</span>${v.pinned ? '<span class="badge amber">置顶</span>' : ''}</div>
+      <div class="tl-time">${esc(fmtTime(v.createdAt))}</div>
+      <div class="tl-meta">${esc(meta)}</div>
+      ${v.note ? `<div class="tl-note">${esc(v.note)}</div>` : ''}
+      <div class="tl-actions">
+        <button class="btn sm" data-set-from="${esc(v.id)}" type="button">设为旧版</button>
+        <button class="btn sm" data-set-to="${esc(v.id)}" type="button">设为新版</button>
+        <button class="btn sm" data-rollback="${esc(v.id)}" type="button">回滚到此版本</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function computeDiff() {
+  if (!S.history.fromId || !S.history.toId) return;
+  const r = await window.api.historyDiff(S.history.fromId, S.history.toId);
+  if (!r.ok) { $('#diffPane').innerHTML = `<div class="diff-empty">${esc(r.error || '对比失败')}</div>`; return; }
+  const rows = r.rows || [];
+  const shown = rows.slice(0, 3000);
+  $('#diffStats').textContent = `新增 ${r.stats.add} · 删除 ${r.stats.del} · 修改 ${r.stats.mod} · 相同 ${r.stats.equal}${rows.length > 3000 ? ' · 仅显示前 3000 行' : ''}`;
+  if (!shown.length) { $('#diffPane').innerHTML = '<div class="diff-empty">两个版本内容相同</div>'; return; }
+  const cell = (t) => (t == null ? '' : (esc(t) || '&nbsp;'));
+  $('#diffPane').innerHTML = `<table class="diff-table"><tbody>${shown.map((row) => {
+    const oldCls = row.oldText == null ? 'empty' : '';
+    const newCls = row.newText == null ? 'empty' : '';
+    return `<tr class="row-${row.type}"><td class="ln old">${row.oldNo == null ? '' : row.oldNo}</td><td class="txt old ${oldCls}">${cell(row.oldText)}</td><td class="spacer"></td><td class="ln new">${row.newNo == null ? '' : row.newNo}</td><td class="txt new ${newCls}">${cell(row.newText)}</td></tr>`;
+  }).join('')}</tbody></table>`;
+}
+
+async function rollbackToVersion(id) {
+  const v = (S.history.versions || []).find((x) => x.id === id);
+  const label = v ? `${fmtTime(v.createdAt)} · ${TRIGGER_LABEL[v.trigger] || v.trigger}` : id;
+  const ok = window.confirm(`确定回滚到「${label}」吗？\n回滚会生成一个新版本，不会删除任何历史版本；处于通用模式的 Agent 入口会重新指向回滚后的内容。`);
+  if (!ok) return;
+  const r = await window.api.historyRollback(id);
+  if (!r.ok) { toast(r.error || '回滚失败', true); return; }
+  toast('已回滚，并生成新版本');
+  await refreshConfig();
+  await refreshStatus();
+  renderDash();
+  await loadHistory();
+}
+
+/* ===================== v2：单 Agent 自带记忆编辑（FR-30 / FR-31） ===================== */
+function redactBoxHtml(red, preview) {
+  const counts = (red && red.counts) || {};
+  const types = Object.keys(counts);
+  const total = (red && red.total) || 0;
+  if (!total) return '';
+  const head = `将自动脱敏 ${total} 处（${types.map((t) => `${t}×${counts[t]}`).join('，')}）：`;
+  const items = (preview || []).slice(0, 30).map((f) => `<li>第 ${f.line} 行 · ${esc(f.type)} · ${esc(f.masked)} → ${esc(f.placeholder)}</li>`).join('');
+  return `<div class="rt-head">${esc(head)}</div><ul>${items}</ul>`;
+}
+
+async function openNativeEditor(id) {
+  const a = S.status.find((x) => x.id === id) || { id, name: id };
+  const r = await window.api.nativeRead(id);
+  if (!r.ok) { toast(r.error || '读取失败', true); return; }
+  S.native = { id, name: a.name, path: r.path, mode: r.mode, confirm: false };
+  $('#nativeTitle').textContent = `编辑「${a.name}」自带全局记忆`;
+  $('#nativePath').textContent = r.path + (r.mode === 'global'
+    ? '（当前为通用模式：实际编辑的是该 Agent 的 .own 备份，切回自带版后生效）'
+    : '（当前为自带模式：直接编辑该 Agent 的原生文件）');
+  $('#nativeBody').value = r.content || '';
+  const box = $('#nativeRedact');
+  box.innerHTML = '';
+  box.classList.add('hidden');
+  const btn = $('#btnNativeSave');
+  btn.textContent = '保存';
+  btn.dataset.confirm = '';
+  $('#modalNative').classList.remove('hidden');
+}
+
+async function saveNativeEditor() {
+  const btn = $('#btnNativeSave');
+  const content = $('#nativeBody').value;
+  if (!content.trim()) { toast('内容不能为空', true); return; }
+  if (!S.native.confirm) {
+    const dry = await window.api.nativeSave(S.native.id, content, { dryRun: true });
+    if (!dry.ok) { toast(dry.error || '脱敏检查失败', true); return; }
+    const total = (dry.redactions && dry.redactions.total) || 0;
+    if (total > 0) {
+      const box = $('#nativeRedact');
+      box.innerHTML = redactBoxHtml(dry.redactions, dry.redactionPreview);
+      box.classList.remove('hidden');
+      S.native.confirm = true;
+      btn.textContent = `确认保存（将脱敏 ${total} 处）`;
+      return;
+    }
+  }
+  const r = await window.api.nativeSave(S.native.id, content);
+  if (!r.ok) { toast(r.error || '保存失败', true); return; }
+  $('#modalNative').classList.add('hidden');
+  await refreshConfig();
+  await refreshStatus();
+  renderDash();
+  toast(`已保存到「${S.native.name}」自己的记忆，通用版未改动；该 Agent 已标记为待整理`);
+}
+
+/* ===================== v2：脱敏报告 / 许可与定时辅助 ===================== */
+function showRedactReport(title, lead, redactions, preview) {
+  $('#redactTitle').textContent = title || '脱敏报告';
+  const counts = (redactions && redactions.counts) || {};
+  const total = (redactions && redactions.total) || 0;
+  $('#redactLead').textContent = total
+    ? (lead || `已脱敏 ${total} 处敏感信息，原文未发往模型、也未写入通用版。`)
+    : '本次未检测到需要脱敏的敏感信息。';
+  const typeRows = Object.keys(counts).map((k) => `<tr><td style="width:160px"><b>${esc(k)}</b></td><td>${counts[k]}</td></tr>`).join('');
+  const items = (preview || []).map((f) => `<li>第 ${f.line} 行 · ${esc(f.type)} · ${esc(f.masked)} → ${esc(f.placeholder)}</li>`).join('');
+  $('#redactBody').innerHTML = (typeRows ? `<table class="diff-table" style="table-layout:auto"><tbody>${typeRows}</tbody></table>` : '')
+    + (items ? `<div class="redact-box"><div class="rt-head">明细（打码预览，不含原文）</div><ul>${items}</ul></div>` : '');
+  $('#modalRedact').classList.remove('hidden');
+}
+
+async function refreshPlan() {
+  try { S.plan = await window.api.planGet(); } catch (e) { S.plan = { plan: 'free' }; }
+}
+
+function bindV2() {
+  // 版本历史
+  $('#btnHistory').addEventListener('click', openHistory);
+  $('#btnHistoryClose').addEventListener('click', () => $('#modalHistory').classList.add('hidden'));
+  $('#modalHistory').addEventListener('click', (e) => { if (e.target.id === 'modalHistory') $('#modalHistory').classList.add('hidden'); });
+  $('#btnHistoryRefresh').addEventListener('click', loadHistory);
+  $('#historyList').addEventListener('click', async (e) => {
+    const rb = e.target.closest('[data-rollback]');
+    if (rb) { await rollbackToVersion(rb.dataset.rollback); return; }
+    const sf = e.target.closest('[data-set-from]');
+    if (sf) { S.history.fromId = sf.dataset.setFrom; renderHistory(); await computeDiff(); return; }
+    const st = e.target.closest('[data-set-to]');
+    if (st) { S.history.toId = st.dataset.setTo; renderHistory(); await computeDiff(); return; }
+  });
+  $('#diffFrom').addEventListener('change', async () => { S.history.fromId = $('#diffFrom').value; renderHistory(); await computeDiff(); });
+  $('#diffTo').addEventListener('change', async () => { S.history.toId = $('#diffTo').value; renderHistory(); await computeDiff(); });
+
+  // 单 Agent 自带记忆编辑
+  $('#btnNativeCancel').addEventListener('click', () => $('#modalNative').classList.add('hidden'));
+  $('#modalNative').addEventListener('click', (e) => { if (e.target.id === 'modalNative') $('#modalNative').classList.add('hidden'); });
+  $('#btnNativeSave').addEventListener('click', saveNativeEditor);
+  $('#nativeBody').addEventListener('input', () => {
+    // 内容改动后需要重新确认脱敏
+    if (S.native.confirm) {
+      S.native.confirm = false;
+      $('#btnNativeSave').textContent = '保存';
+      $('#nativeRedact').classList.add('hidden');
+    }
+  });
+
+  // 脱敏报告
+  $('#btnRedactClose').addEventListener('click', () => $('#modalRedact').classList.add('hidden'));
+  $('#modalRedact').addEventListener('click', (e) => { if (e.target.id === 'modalRedact') $('#modalRedact').classList.add('hidden'); });
+
+  // 待整理横幅：立即整理
+  $('#btnDirtyConsolidate').addEventListener('click', reconsolidate);
+
+  // 设置：定时整理 / 自动整理 / 激活 Pro
+  $('#setSchedTime').addEventListener('change', () => { S.schedTimeChosen = !!$('#setSchedTime').value; updateSchedUi(); });
+  $('#setSchedTime').addEventListener('input', () => { S.schedTimeChosen = !!$('#setSchedTime').value; updateSchedUi(); });
+  $('#setSchedFreq').addEventListener('change', updateSchedUi);
+  $('#setSchedEnabled').addEventListener('change', updateSchedUi);
+  $('#setAutoEnabled').addEventListener('change', () => {
+    if (!(S.plan && S.plan.plan === 'pro')) {
+      $('#setAutoEnabled').checked = false;
+      toast('自动整理为 Pro 功能，请先激活 Pro', true);
+    }
+  });
+  $('#btnActivateLicense').addEventListener('click', async () => {
+    const key = $('#setLicenseKey').value.trim();
+    if (!key) { toast('请粘贴激活码', true); return; }
+    const r = await window.api.licenseActivate(key);
+    if (!r.ok) { toast('激活失败：' + (r.reason || '无效激活码'), true); return; }
+    toast('Pro 已激活' + (r.expiresAt ? '，到期 ' + r.expiresAt.slice(0, 10) : ''));
+    $('#setLicenseKey').value = '';
+    try { S.schedule = await window.api.scheduleGet(); } catch (e) { /* ignore */ }
+    await refreshPlan();
+    updatePlanUi();
+    renderDash();
+  });
+}
+
 /* ===================== 启动 ===================== */
 window.addEventListener('DOMContentLoaded', async () => {
   bindWizard();
   bindDash();
+  bindV2();
   try { await init(); }
   catch (e) { toast('初始化失败：' + ((e && e.message) || e), true); }
 });

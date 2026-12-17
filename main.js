@@ -16,6 +16,7 @@ const scheduler = require('./lib/scheduler');
 const licenseLib = require('./lib/license');
 const consolidateLib = require('./lib/consolidate');
 const exitGuard = require('./lib/exit-guard');
+const diffLib = require('./lib/diff');
 
 app.setName('AgentMemoryHub');
 try {
@@ -433,22 +434,47 @@ function registerIpc() {
     return { ok: true, version: r.version, repointed: r.repointed, masterPath: ctx.masterPath, agents: switcher.listStatus(ctx) };
   });
 
+  // 两版本行级 diff（FR-4）：fromId 为旧版本，toId 为新版本
+  ipcMain.handle('history:diff', (_e, opts) => {
+    const o = opts || {};
+    const cfg = getConfig();
+    const from = history.readVersion(cfg.memoryDir, o.fromId);
+    const to = history.readVersion(cfg.memoryDir, o.toId);
+    if (!from || !to) return { ok: false, error: '版本不存在，无法对比' };
+    const rows = diffLib.diffLines(from.content, to.content);
+    return {
+      ok: true,
+      from: from.meta, to: to.meta,
+      rows, stats: diffLib.diffStats(rows),
+      truncated: rows.length > 4000
+    };
+  });
+
   // ---------- 单 Agent 自带全局记忆读写（绝不改通用版 AGENTS.md） ----------
   ipcMain.handle('native:read', (_e, { id }) => {
     const cfg = getConfig();
     return nativeMem.readNativeMemory(id, ctxOf(cfg));
   });
 
-  ipcMain.handle('native:save', (_e, { id, content }) => {
+  ipcMain.handle('native:save', (_e, { id, content, dryRun }) => {
     const cfg = getConfig();
     if (typeof content !== 'string') return { ok: false, error: '内容无效' };
     // 保存前脱敏（FR-31）：只写该 Agent 自己的文件，绝不改通用版
     const fin = redactor.redactText(content, redactOpts(cfg));
+    const summary = combineRedactions(null, fin);
+    if (dryRun) {
+      // 仅返回脱敏报告供 UI 在保存前确认，不写任何文件
+      return {
+        ok: true, dryRun: true,
+        redactions: summary.redactions,
+        redactionPreview: summary.redactionPreview,
+        content: fin.text
+      };
+    }
     const r = nativeMem.writeNativeMemory(id, ctxOf(cfg), fin.text);
     if (r.ok) {
       cfgLib.markDirtyAgent(cfg, id);
       cfgLib.saveConfig(app.getPath('userData'), cfg);
-      const summary = combineRedactions(null, fin);
       return Object.assign({}, r, {
         content: fin.text,
         redactions: summary.redactions,

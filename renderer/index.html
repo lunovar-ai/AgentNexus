@@ -122,6 +122,7 @@
 
     <div id="s3Result" class="hidden">
       <div class="ok-box" id="s3Ok"></div>
+      <div class="redact-box hidden" id="s3Redact"></div>
       <div class="field" style="margin-top:12px">
         <label>整理结果预览（前 3000 字）</label>
         <div class="preview" id="s3Preview"></div>
@@ -171,8 +172,15 @@
       </div>
     </div>
     <div class="top-actions">
+      <span class="badge gray" id="planBadge" title="当前许可">Free</span>
+      <button class="btn sm" id="btnHistory" type="button">版本历史</button>
       <button class="btn sm" id="btnOpenSettings" type="button">设置</button>
     </div>
+  </div>
+
+  <div class="banner hidden" id="dirtyBanner">
+    <span id="dirtyBannerText"></span>
+    <button class="btn sm primary" id="btnDirtyConsolidate" type="button">立即整理</button>
   </div>
 
   <div class="card mem-card">
@@ -238,9 +246,101 @@
         <button class="btn sm" id="btnSetChangeDir" type="button">更改位置…</button>
       </div>
     </div>
+
+    <div class="divider"></div>
+    <div class="field">
+      <label>定时整理（免费）</label>
+      <div class="inline-row">
+        <label class="check"><input type="checkbox" id="setSchedEnabled" disabled> 启用定时整理</label>
+        <input class="input mono" id="setSchedTime" type="time" value="05:00" step="60">
+        <select class="input" id="setSchedFreq">
+          <option value="daily">每天</option>
+          <option value="weekly">每周</option>
+        </select>
+      </div>
+      <div class="hint" id="schedHint">请先选择时间，再启用定时整理（默认 05:00）。</div>
+    </div>
+
+    <div class="field">
+      <label>自动整理（Pro）</label>
+      <div class="inline-row">
+        <label class="check"><input type="checkbox" id="setAutoEnabled" disabled> 记忆文件变化时自动整理</label>
+      </div>
+      <div class="hint" id="autoHint">自动整理为 Pro 功能，激活 Pro 后可用。</div>
+    </div>
+
+    <div class="field">
+      <label>激活 Pro</label>
+      <div class="inline-row">
+        <input class="input mono" id="setLicenseKey" placeholder="粘贴激活码" spellcheck="false" autocomplete="off">
+        <button class="btn sm primary" id="btnActivateLicense" type="button">激活</button>
+      </div>
+      <div class="hint" id="licenseStatus">当前版本：Free</div>
+    </div>
+
     <div class="close-row">
       <button class="btn" id="btnSettingsCancel" type="button">取消</button>
       <button class="btn primary" id="btnSettingsSave" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 版本历史 / 左右两屏 diff 弹窗 -->
+<div class="overlay hidden" id="modalHistory">
+  <div class="modal modal-xwide">
+    <h2>版本历史</h2>
+    <p class="lead">每次整理 / 回滚都会生成一个新版本，全部保存在本机 <span class="mono">.history/</span>，不会上传云端。选择任意两个版本可左右对比（新增绿 / 删除红 / 修改黄）。</p>
+    <div class="history-layout">
+      <div class="history-side">
+        <div class="history-tools">
+          <span class="small" id="historyCount"></span>
+          <button class="btn sm" id="btnHistoryRefresh" type="button">刷新</button>
+        </div>
+        <div class="timeline" id="historyList"></div>
+      </div>
+      <div class="history-main">
+        <div class="diff-bar">
+          <label>对比：</label>
+          <select class="input mono" id="diffFrom"></select>
+          <span>→</span>
+          <select class="input mono" id="diffTo"></select>
+          <span class="small" id="diffStats"></span>
+        </div>
+        <div class="diff-wrap" id="diffPane"><div class="diff-empty">选择两个版本后显示差异</div></div>
+        <div class="close-row">
+          <button class="btn" id="btnHistoryClose" type="button">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 单 Agent 自带记忆编辑弹窗 -->
+<div class="overlay hidden" id="modalNative">
+  <div class="modal modal-wide">
+    <h2 id="nativeTitle">编辑自带全局记忆</h2>
+    <p class="lead mono" id="nativePath"></p>
+    <div class="warn-note" style="margin-top:0;margin-bottom:10px">只改该 Agent 自己的记忆文件，<b>不会修改通用版 AGENTS.md</b>，也不改变切换状态。保存前会自动脱敏并展示报告；保存后该 Agent 标记为「待整理」，下次整理才会合并进通用版。</div>
+    <div class="field">
+      <label>内容</label>
+      <textarea class="input mono native-area" id="nativeBody" spellcheck="false" rows="14"></textarea>
+    </div>
+    <div class="redact-box hidden" id="nativeRedact"></div>
+    <div class="close-row">
+      <button class="btn" id="btnNativeCancel" type="button">取消</button>
+      <button class="btn primary" id="btnNativeSave" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 脱敏报告弹窗 -->
+<div class="overlay hidden" id="modalRedact">
+  <div class="modal modal-wide">
+    <h2 id="redactTitle">脱敏报告</h2>
+    <p class="lead" id="redactLead"></p>
+    <div id="redactBody"></div>
+    <div class="close-row">
+      <button class="btn primary" id="btnRedactClose" type="button">知道了</button>
     </div>
   </div>
 </div>

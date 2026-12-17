@@ -2,26 +2,61 @@
 
 跨平台（macOS / Windows）桌面应用：**扫描各 AI Agent 的全局记忆 → 用你的 API Key 让模型合并精简成一份「全局记忆（通用版）」→ 一键在所有 Agent 之间切换使用**。原各自全局记忆始终保留，可随时切回。
 
+v2.0 起补齐「可审计、可回滚、可自动、可脱敏、可收费」：本地版本历史与左右两屏 diff、敏感信息脱敏、API Key 进系统安全存储、定时整理（免费）与文件变更自动整理（Pro）、离线许可激活、单 Agent 自带记忆编辑、托盘常驻与退出提醒。
+
 ## 功能
 
-- **首次使用向导**：4 步完成 —— ① 配置 API Key（DeepSeek / 通义千问 / Kimi / 智谱 GLM / 豆包 / MiniMax / 硅基流动 / OpenAI / 任意 OpenAI 兼容接口；模型为**下拉框**，只列官方当前支持并标注推荐的模型）② 选择存放位置（默认系统「文档」下的 AgentMemoryHub 文件夹）③ 扫描并整理（展示检测到的 Agent 与记忆文件清单；**点击任意文件可弹窗查看内容**，也可用系统默认应用打开；顶部提供「全部展开 / 全部折叠」；只生成预览，**点「下一步」才写入 AGENTS.md**）④ 询问是否切换为全局通用记忆
-- **步骤条可点击任意跳转**：4 个步骤随时可点；但第 4 步「切换启用」必须前 3 步全部完成（已填 Key 或选本地拼接、已确认存放位置、已点「下一步：生成文件」写入），否则会弹出提示说明还缺哪一步
-- **界面**：复古像素印刷风（奶油纸底 + 墨紫描边 + 硬投影 + 点阵背景），与像素复古图标统一；全应用悬浮反馈统一为上浮 1px + 硬投影加深（同一时长与缓动）；使用系统标准标题栏，内容不会与窗口边框重叠
+- **首次使用向导**：4 步完成 —— ① 配置 API Key（DeepSeek / 通义千问 / Kimi / 智谱 GLM / 豆包 / MiniMax / 硅基流动 / OpenAI / 任意 OpenAI 兼容接口；模型为**下拉框**，只列官方当前支持并标注推荐的模型）② 选择存放位置（默认系统「文档」下的 AgentMemoryHub 文件夹）③ 扫描并整理（展示检测到的 Agent 与记忆文件清单；**点击任意文件可弹窗查看内容**，也可用系统默认应用打开；只生成预览，**点「下一步」才写入 AGENTS.md**）④ 询问是否切换为全局通用记忆
+- **步骤条可点击任意跳转**：4 个步骤随时可点；但第 4 步「切换启用」必须前 3 步全部完成，否则会弹出提示说明还缺哪一步
+- **界面**：复古像素印刷风（奶油纸底 + 墨紫描边 + 硬投影 + 点阵背景），与像素复古图标统一；全应用悬浮反馈统一为上浮 1px + 硬投影加深
 - **自动扫描**：按官方文档固定路径读取 14 个主流 Agent 的全局记忆（见下表），跳过空文件与通用记忆本身，自动去重
 - **AI 整理**：调用大模型合并、去重、精简为一份通用全局记忆 `AGENTS.md`；AI 失败时可一键降级为「本地拼接」
 - **一键切换**：全部切为通用版 / 全部切回自带 / 单独切换某个 Agent；实时显示每个 Agent 的状态
 - **存储位置可自定义**：默认位置可一键更改，更改后自动把各 Agent 入口重新指向新位置
 - **原文件不丢**：切换时原文件就地保留（`.own`）或根本不动（Codex 用官方 `AGENTS.override.md`、Grok 用 `~/.grok/rules/` 附加规则）
 
+### v2.0 新增
+
+- **版本历史（本地）**：每次整理 / 回滚都生成新版本，存于 `<memoryDir>/.history/`，不上传云端；根目录仍只保留 `AGENTS.md` 一个主文件，不产生 `.bak`。默认保留最近 30 个未置顶版本 + 全部置顶版本。
+- **左右两屏 diff**：任选两个版本对比，行级高亮（新增绿 / 删除红 / 修改黄），两屏行号对齐；可随时「回滚到此版本」（回滚会生成新版本，不删除任何历史）。
+- **敏感信息脱敏**：发往模型前与写入通用版前都会脱敏 —— 手机号（含 +86 与国际号码）、座机、邮箱、身份证（18 位校验位 / 15 位）、银行卡（Luhn 校验）、API Key / Token（`sk-`、`ghp_`、`AKIA`、`Bearer`、私钥块、`password=` 等赋值）、姓名、学校、公司；占位符 `<TYPE_n>`（同一原文复用同一占位符）。**本机路径不脱敏**（供 Agent 执行任务使用）。整理前展示「将脱敏 N 处」清单（类型 / 行号 / 打码预览），完成后展示脱敏报告；`meta.json` 只存类型统计与打码预览，不存原文。支持在设置里自定义敏感姓名 / 正则（`config.redact.customNames` / `customRegex`），命中即自动替换。
+- **API Key 安全存储**：经系统安全存储（macOS Keychain / Windows DPAPI）加密为 `apiKeyEnc`，不再明文写入 `config.json`；旧版明文 `apiKey` 启动时自动迁移；界面只显示末 4 位打码。
+- **定时整理（免费）**：默认每天早上 05:00，可选每天 / 每周；**必须先选择时间才能启用**；应用关闭窗口后最小化到托盘继续后台运行。
+- **自动整理（Pro）**：每 60 秒比对各 Agent 记忆文件指纹（路径 + 大小 + mtime），有变化且去抖 60 秒后自动整理一次。
+- **离线许可（Pro）**：激活码为 Ed25519 签名载荷（含 plan、email、expiresAt），公钥内置、校验不联网；过期后 Pro 能力停用，已有数据与历史只读可用。
+- **单 Agent 自带记忆编辑**：每个 Agent 卡片提供「编辑自带记忆」——只改该 Agent 自己的文件（通用模式下即 `.own` 备份），**绝不修改通用版 `AGENTS.md`**，不改软链与切换状态；保存前展示脱敏报告，保存后该 Agent 标记「待整理」，顶部横幅提醒「有 N 个 Agent 记忆已更新，尚未整理进通用版」，下次整理后清除。
+- **退出提醒**：退出时若存在待整理变更或定时 / 自动整理启用，弹出确认框（取消 / 立即整理并退出 / 直接退出），并提醒退出后定时整理 / 自动整理将停止。
+- **安全与开源**：每次提交前运行 `npm run check:public`，确保 SDD 文档、用户记忆、`sources.json`、`config.json`、明文 Key 与本机路径不进入公开仓库。
+
+## 免费版与 Pro 版
+
+| 能力 | 免费版 | Pro 版 |
+|---|---|---|
+| 多 Agent 全局记忆扫描 / 整理 / 一键切换 | ✓ | ✓ |
+| 版本历史、左右两屏 diff、回滚 | ✓ | ✓ |
+| 敏感信息脱敏与脱敏报告 | ✓ | ✓ |
+| 单 Agent 自带记忆编辑 + 待整理提醒 | ✓ | ✓ |
+| 定时整理（每天 / 每周，默认 05:00） | ✓ | ✓ |
+| 文件变更自动整理（每 60 秒轮询 + 去抖） | — | ✓ |
+| 许可 | 离线激活码（Ed25519），本期不对接支付平台 | |
+
+> 自动整理在免费版下开关禁用并提示升级；激活 Pro 后即可启用。许可到期后自动回落免费版，历史数据仍可查看与回滚。
+
 ## 模型选择（2026-12 官方支持列表）
 
-| 服务商 | 下拉框可选模型（默认选推荐项） |
-|---|---|
-| DeepSeek | `deepseek-flash`（V4.1 · 推荐）、`deepseek-v4-pro`（V4 Pro） |
-| OpenAI | `gpt-6.2-sol`（推荐 · 均衡首选）、`gpt-6.3-astra`（旗舰）、`gpt-6.1-terra`（快速均衡）、`gpt-6-luna`（轻量省钱） |
-| 自定义（OpenAI 兼容） | 文本输入模型名 |
+| 服务商 | 默认模型 | 其余可选模型 |
+|---|---|---|
+| DeepSeek（默认） | `deepseek-flash` | `deepseek-v4-pro` |
+| 通义千问（阿里云百炼） | `qwen-plus` | `qwen3.8-flash`、`qwen4-max`、`qwen3.8-max`、`qwen-flash`、`qwen-max`、`qwen-long` |
+| Kimi（Moonshot） | `kimi-k3.1-pro` | `kimi-k3` |
+| 智谱 GLM | `glm-5.4` | `glm-5.3-flash`、`glm-5.2`、`glm-5` |
+| 豆包（火山方舟） | `doubao-seed-2-1-turbo-260628` | `doubao-seed-2-1-pro-260915`、`doubao-seed-2-1-lite-260915`、`doubao-seed-evolving` |
+| MiniMax（国内站） | `MiniMax-M3` | `MiniMax-M3.1-Flash`、`MiniMax-M2.5` |
+| 硅基流动 SiliconFlow | `deepseek-ai/DeepSeek-V4-Pro-0813` | `deepseek-ai/DeepSeek-V4-Flash`、`deepseek-ai/DeepSeek-V3.2`、`Qwen/Qwen3.6-27B` |
+| OpenAI | `gpt-6.2-sol` | `gpt-6.3-astra`、`gpt-6.1-terra`、`gpt-6-luna` |
+| 自定义（OpenAI 兼容） | 文本输入模型名 | — |
 
-> 已停用的旧模型名（如 `deepseek-chat` / `deepseek-reasoner` / `gpt-4o-mini` 等）在读取旧配置时会自动迁移到当前可用模型（见 `lib/merger.js` 的 `migrateModel`）。模型列表集中在 `lib/merger.js` 的 `PROVIDERS`，官方更新后改这里即可。
+> 已停用的旧模型名（如 `deepseek-chat` / `deepseek-reasoner` / `gpt-4o-mini` / `qwen-turbo` / `qwen3.5-plus` / `moonshot-v1-*` / `kimi-k2*` / `glm-4*` / `doubao-1-5-*` / `abab*` 等）在读取旧配置时会自动迁移到当前可用模型（见 `lib/merger.js` 的 `migrateModel`）。模型列表集中在 `lib/merger.js` 的 `PROVIDERS`，官方更新后改这里即可。
 
 ## 默认存放位置（系统「文档」目录）
 
@@ -33,7 +68,7 @@
 
 可在首次向导或「设置 → 更改位置…」改为任意文件夹；更改后自动把各 Agent 入口重新指向新位置。
 
-文件夹内只保留一个 `AGENTS.md`（通用全局记忆主文件，可直接编辑），以及 `sources.json`（来源清单）和 `README.txt`；不会生成多余的备份文件。
+文件夹内只保留一个 `AGENTS.md`（通用全局记忆主文件，可直接编辑），以及 `sources.json`（来源清单）、`README.txt` 与本地历史目录 `.history/`；不会生成多余的 `.bak` 备份文件。
 
 配置保存在系统用户数据目录：macOS `~/Library/Application Support/AgentMemoryHub/config.json`，Windows `%APPDATA%\AgentMemoryHub\config.json`（仅本机）。API Key 经系统安全存储（macOS Keychain / Windows DPAPI）加密后以 `apiKeyEnc` 保存，不写明文；旧版明文 `apiKey` 会在启动时自动迁移。设置弹窗与向导每次打开都不会回显已保存的 Key（只显示末 4 位打码），留空保存则保持原 Key 不变。
 
@@ -56,7 +91,7 @@
 | Qwen Code | `~/.qwen/QWEN.md` | 直接软链/复制 |
 | iFlow CLI | `~/.iflow/IFLOW.md` | 直接软链/复制 |
 
-> 说明：ChatGPT 网页版记忆存于云端账号、没有本地文件，无法纳入；DeepSeek Harness（DSH）暂不支持文件级接管（本期暂缓，不引入 MCP/hook 注入方案）。
+> 说明：ChatGPT 网页版记忆存于云端账号、没有本地文件，无法纳入；DeepSeek Harness（DSH）**暂不支持文件级接管**（本期暂缓，不引入 MCP/hook 注入方案）。
 > 各 Agent 的路径以官方文档为准，集中在 `lib/agents.js`，新增 Agent 只需在目录里加一条。
 
 ## 跨平台切换策略
@@ -69,8 +104,20 @@
 ```bash
 npm install          # 安装 Electron（国内可设 ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/）
 npm start            # 开发运行
-npm test             # 核心库单元测试（扫描 / 合并 / 切换，macOS 软链模式 + Windows 复制模式）
+npm test             # 全部单元测试（v1 核心库 + v2 历史/脱敏/密钥/调度/许可/退出/diff）
+npm run check:public # 公开仓库检查（SDD / 记忆 / 配置 / 明文 Key / 本机路径不得入库）
 ```
+
+离线签发 Pro 激活码（私钥保存在仓库外，不要提交）：
+
+```bash
+node scripts/issue-license.js --key ../AgentMemoryHub-license-private.pem --email buyer@example.com --days 365
+```
+
+## 开源协议
+
+- 本项目使用 [MIT License](LICENSE) 开源。
+- 公开仓库**不包含** SDD 规格文档（`docs/sdd/`）、用户记忆（`memory/`）、`sources.json`、`config.json` 与任何密钥；这些路径已写入 `.gitignore` 并由 `npm run check:public` 在提交前校验。
 
 ## 打包
 
@@ -85,15 +132,27 @@ npx @electron/packager . AgentMemoryHub --platform=win32 --arch=x64 --icon=asset
 
 ```
 AgentMemoryHub/
-├── main.js              Electron 主进程（窗口、IPC、调用核心库）
+├── main.js              Electron 主进程（窗口、托盘、IPC、退出流程）
 ├── preload.js           contextBridge 安全桥
-├── renderer/            界面（向导 + 主面板）
+├── renderer/            界面（向导 + 主面板 + 版本历史/diff/脱敏报告/原生编辑弹窗）
 ├── lib/
 │   ├── agents.js        Agent 目录与官方路径、通配展开
 │   ├── scanner.js       扫描各 Agent 记忆（只读、去重、跳过通用版）
-│   ├── merger.js        AI 合并（OpenAI 兼容接口）+ 本地拼接降级
+│   ├── merger.js        AI 合并（OpenAI 兼容接口）+ 国产模型预设 + 本地拼接降级
+│   ├── redactor.js      脱敏规则引擎（占位符复用、打码预览）
+│   ├── secrets.js       API Key 加解密封装（注入系统安全存储）
+│   ├── history.js       本地版本历史（.history/ 快照、列表、回滚、清理）
+│   ├── diff.js          行级 diff（两屏对齐）
+│   ├── native.js        单 Agent 自带记忆读写（不碰通用版）
+│   ├── consolidate.js   整理编排（脱敏 → AI/本地 → 写版本 → 清待整理标记 + 互斥锁）
+│   ├── scheduler.js     定时 / 变更调度与设置校验
+│   ├── license.js       Ed25519 离线许可校验
+│   ├── exit-guard.js    退出提醒文案与动作映射
 │   ├── switcher.js      跨平台切换引擎（软链 / 复制、原位保留）
 │   └── config.js        配置与默认存放位置、写主文件
+├── scripts/
+│   ├── check-public.js  公开仓库敏感内容检查
+│   └── issue-license.js 离线签发 Pro 激活码（需外部私钥）
 ├── assets/              图标（png / icns / ico）
-└── test/run-tests.js    单元测试
+└── test/                单元测试（run-tests.js + run-tests-v2.js）
 ```

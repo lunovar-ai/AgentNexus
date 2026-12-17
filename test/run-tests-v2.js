@@ -660,5 +660,34 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
       && exitGuard.afterConsolidateFail(withDirty).dirtyAgents.length === 1);
   }
 
+  console.log('== AC-3 行级 diff ==');
+  {
+    const { diffLines } = require('../lib/diff');
+    const oldText = ['# 标题', '- 喜欢先结论后原因', '- 常用 Vue 3', '- 旧条目 X'].join('\n') + '\n';
+    const newText = ['# 标题', '- 喜欢先结论后原因', '- 常用 Vue 3 与 Python', '- 新条目 Y', '- 新条目 Z'].join('\n') + '\n';
+    const rows = diffLines(oldText, newText);
+    const types = rows.map((r) => r.type).join(',');
+    ok('AC-3 返回 equal / mod / add 行级序列', types === 'equal,equal,mod,mod,add', types);
+    ok('AC-3 每行含 type/oldNo/newNo/oldText/newText 字段', rows.every((r) => ['equal', 'add', 'del', 'mod'].includes(r.type) && 'oldNo' in r && 'newNo' in r && 'oldText' in r && 'newText' in r));
+    ok('AC-3 两屏行号对齐（空位为 null）',
+      rows[2].type === 'mod' && rows[2].oldNo === 3 && rows[2].newNo === 3
+      && rows[3].type === 'mod' && rows[3].oldNo === 4 && rows[3].newNo === 4
+      && rows[4].type === 'add' && rows[4].oldNo === null && rows[4].newNo === 5 && rows[4].oldText === null,
+      JSON.stringify(rows));
+    // 左屏行号连续（跳过 null）、右屏行号连续（跳过 null）
+    const oldNos = rows.map((r) => r.oldNo).filter((n) => n !== null);
+    const newNos = rows.map((r) => r.newNo).filter((n) => n !== null);
+    ok('AC-3 左右两屏行号各自连续递增', oldNos.join(',') === '1,2,3,4' && newNos.join(',') === '1,2,3,4,5', oldNos.join(',') + ' | ' + newNos.join(','));
+    ok('AC-3 两屏文本可还原原文', oldNos.length === 4 && rows.filter((r) => r.oldText !== null).map((r) => r.oldText).join('\n') === ['# 标题', '- 喜欢先结论后原因', '- 常用 Vue 3', '- 旧条目 X'].join('\n'));
+    const del = diffLines('A\nB\nC', 'A\nC');
+    ok('AC-3 删除行 newNo 为 null、oldText 保留', del.length === 3 && del[1].type === 'del' && del[1].oldNo === 2 && del[1].newNo === null && del[1].oldText === 'B' && del[1].newText === null, JSON.stringify(del));
+    const same = diffLines('X\nY', 'X\nY');
+    ok('AC-3 完全相同全部为 equal', same.every((r) => r.type === 'equal' && r.oldText === r.newText) && same.length === 2);
+    const fromEmpty = diffLines('', 'A\nB');
+    ok('AC-3 旧文为空时全部为 add', fromEmpty.length === 2 && fromEmpty.every((r) => r.type === 'add' && r.oldNo === null));
+    const toEmpty = diffLines('A\nB', '');
+    ok('AC-3 新文为空时全部为 del', toEmpty.length === 2 && toEmpty.every((r) => r.type === 'del' && r.newNo === null));
+  }
+
   console.log(`\n全部通过：${passed} 项`);
 })();

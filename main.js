@@ -1,0 +1,454 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { scanMemories } = require('./lib/scanner');
+const { PROVIDERS, consolidateWithAI, localMerge, composeDocument } = require('./lib/merger');
+const switcher = require('./lib/switcher');
+const cfgLib = require('./lib/config');
+const history = require('./lib/history');
+const nativeMem = require('./lib/native');
+
+app.setName('AgentMemoryHub');
+try {
+  const ud = process.env.AMH_USER_DATA || path.join(app.getPath('appData'), 'AgentMemoryHub');
+  app.setPath('userData', ud);
+} catch (e) { /* ignore */ }
+
+const HOME = os.homedir();
+const PROJECT_DIR = __dirname;
+if (process.argv.some((a) => a.startsWith('--shot='))) app.disableHardwareAcceleration();
+let mainWindow = null;
+
+function resolveAppDir() {
+  if (!app.isPackaged) return PROJECT_DIR;
+  const exec = process.execPath;
+  if (process.platform === 'darwin') {
+    const idx = exec.indexOf('.app/');
+    if (idx !== -1) return path.dirname(exec.slice(0, idx + 4));
+  }
+  return path.dirname(exec);
+}
+
+const APP_DIR = resolveAppDir();
+let DOCS_DIR = path.join(HOME, 'Documents');
+try { DOCS_DIR = app.getPath('documents') || DOCS_DIR; } catch (e) { /* fallback */ }
+const DEFAULT_MEM_DIR = cfgLib.defaultMemoryDir({
+  platform: process.platform,
+  home: HOME,
+  documentsDir: DOCS_DIR,
+  isPackaged: app.isPackaged,
+  projectDir: PROJECT_DIR
+});
+
+function getConfig() {
+  const cfg = cfgLib.loadConfig(app.getPath('userData'));
+  if (!cfg.memoryDir) cfg.memoryDir = DEFAULT_MEM_DIR;
+  return cfg;
+}
+
+function ctxOf(cfg) {
+  return switcher.makeCtx({ home: HOME, masterPath: cfgLib.memoryPaths(cfg.memoryDir).master });
+}
+
+function summarizeScan(scan) {
+  return {
+    agents: scan.agents.map((a) => ({
+      id: a.id, name: a.name, color: a.color,
+      files: a.files.map((f) => ({ path: f.path, label: f.label, kind: f.kind, size: f.size }))
+    })),
+    totalFiles: scan.totalFiles,
+    totalChars: scan.totalChars,
+    detected: scan.detected
+  };
+}
+
+function registerIpc() {
+  ipcMain.handle('app:info', () => ({
+    platform: process.platform,
+    version: app.getVersion(),
+    isPackaged: app.isPackaged,
+    appDir: APP_DIR,
+    documentsDir: DOCS_DIR,
+    home: HOME,
+    defaultMemoryDir: DEFAULT_MEM_DIR,
+    providers: PROVIDERS
+  }));
+
+  ipcMain.handle('config:get', () => {
+    const cfg = getConfig();
+    const mp = cfgLib.memoryPaths(cfg.memoryDir);
+    let masterSize = 0, exists = false;
+    try { masterSize = fs.statSync(mp.master).size; exists = true; } catch (e) { /* none */ }
+    return { cfg, masterPath: mp.master, masterExists: exists, masterSize };
+  });
+
+  ipcMain.handle('settings:save', (_e, patch) => {
+    const cfg = getConfig();
+    for (const k of ['provider', 'apiKey', 'baseUrl', 'model']) {
+      if (patch && typeof patch[k] === 'string') cfg[k] = patch[k].trim();
+    }
+    cfgLib.saveConfig(app.getPath('userData'), cfg);
+    return { ok: true, cfg };
+  });
+
+  ipcMain.handle('onboarding:finish', (_e, patch) => {
+    const cfg = getConfig();
+    Object.assign(cfg, {
+      provider: (patch.provider || cfg.provider || 'deepseek'),
+      apiKey: (patch.apiKey || cfg.apiKey || '').trim(),
+      baseUrl: (patch.baseUrl || cfg.baseUrl || '').trim(),
+      model: (patch.model || cfg.model || '').trim(),
+      memoryDir: (patch.memoryDir || cfg.memoryDir || DEFAULT_MEM_DIR),
+      initialized: true
+    });
+    cfgLib.saveConfig(app.getPath('userData'), cfg);
+    return { ok: true, cfg };
+  });
+
+  ipcMain.handle('dialog:chooseDir', async () => {
+    const cfg = getConfig();
+    const r = await dialog.showOpenDialog(mainWindow, {
+      title: '选择通用全局记忆的存放文件夹',
+      defaultPath: cfg.memoryDir,
+      properties: ['openDirectory', 'createDirectory']
+    });
+    if (r.canceled || !r.filePaths.length) return { ok: false };
+    return { ok: true, dir: r.filePaths[0] };
+  });
+
+  ipcMain.handle('memory:scan', (_e, opts) => {
+    const cfg = getConfig();
+    const dir = (opts && opts.memoryDir) || cfg.memoryDir;
+    const scan = scanMemories({ home: HOME, masterPath: cfgLib.memoryPaths(dir).master });
+    return summarizeScan(scan);
+  });
+
+  // 只扫描 + 调 AI 生成预览，不写任何文件（向导第 3 步用）
+  ipcMain.handle('memory:preview', async (_e, opts) => {
+    const o = opts || {};
+    const cfg = getConfig();
+    const dir = o.memoryDir || cfg.memoryDir;
+    const masterPath = cfgLib.memoryPaths(dir).master;
+    const scan = scanMemories({ home: HOME, masterPath });
+    if (!scan.agents.length) {
+      return { ok: false, error: '没有扫描到任何可用的 Agent 记忆文件。请先确认至少安装并使用过一个 Agent。' };
+    }
+    const apiKey = o.apiKey !== undefined ? o.apiKey : cfg.apiKey;
+    const baseUrl = o.baseUrl !== undefined ? o.baseUrl : cfg.baseUrl;
+    const model = o.model !== undefined ? o.model : cfg.model;
+    let body, usedAI = false, modelUsed = null, aiError = null, usage = null;
+    if (o.localOnly) {
+      const r = localMerge(scan);
+      body = r.body; modelUsed = 'local-merge';
+    } else {
+      try {
+        const r = await consolidateWithAI({ apiKey, baseUrl, model, scan });
+        body = r.body; usedAI = true; modelUsed = r.model; usage = r.usage;
+      } catch (e) {
+        aiError = e.message || String(e);
+        if (!o.allowFallback) return { ok: false, error: aiError, aiFailed: true, scan: summarizeScan(scan) };
+        const r = localMerge(scan);
+        body = r.body; modelUsed = 'local-merge';
+      }
+    }
+    const content = composeDocument(body, { usedAI, model: modelUsed, agentCount: scan.agents.length, fileCount: scan.totalFiles });
+    return {
+      ok: true, usedAI, model: modelUsed, aiError, usage,
+      content, memoryDir: dir, masterPath,
+      agentCount: scan.agents.length, fileCount: scan.totalFiles,
+      scan: summarizeScan(scan)
+    };
+  });
+
+  // 用户确认后才真正写入 AGENTS.md（向导点「下一步」时调用）
+  ipcMain.handle('memory:commit', (_e, opts) => {
+    const o = opts || {};
+    const cfg = getConfig();
+    const dir = o.memoryDir || cfg.memoryDir;
+    if (!o.content || typeof o.content !== 'string') return { ok: false, error: '没有可写入的内容' };
+    try {
+      const masterPath = cfgLib.memoryPaths(dir).master;
+      const scan = scanMemories({ home: HOME, masterPath });
+      const meta = {
+        usedAI: !!o.usedAI, model: o.model || null,
+        agentCount: o.agentCount || scan.agents.length, fileCount: o.fileCount || scan.totalFiles,
+        trigger: o.trigger || 'manual',
+        redactions: o.redactions || { total: 0, counts: {} },
+        redactionPreview: o.redactionPreview || []
+      };
+      // 先写版本快照（.history/）再写主文件；失败则中止，主文件保持原样
+      const snap = history.writeWithHistory({
+        memoryDir: dir, masterPath, content: o.content, scan, meta, keep: cfg.historyKeep
+      });
+      cfgLib.writeMaster(dir, o.content, scan, meta); // 更新 sources.json 与 README.txt
+      cfg.memoryDir = dir;
+      cfg.lastConsolidatedAt = new Date().toISOString();
+      cfg.lastAgentCount = meta.agentCount;
+      cfg.lastFileCount = meta.fileCount;
+      cfg.lastUsedAI = meta.usedAI;
+      cfgLib.clearDirtyAgents(cfg); // 整理成功后清空待整理标记
+      cfgLib.saveConfig(app.getPath('userData'), cfg);
+      return { ok: true, masterPath, memoryDir: dir, version: snap.meta };
+    } catch (e) {
+      return { ok: false, error: '写入失败：' + (e.message || String(e)) };
+    }
+  });
+
+  ipcMain.handle('memory:consolidate', async (_e, opts) => {
+    const o = opts || {};
+    const cfg = getConfig();
+    const masterPath = cfgLib.memoryPaths(cfg.memoryDir).master;
+    const scan = scanMemories({ home: HOME, masterPath });
+    if (!scan.agents.length) {
+      return { ok: false, error: '没有扫描到任何可用的 Agent 记忆文件。请先确认至少安装并使用过一个 Agent。' };
+    }
+    let body, usedAI = false, model = null, aiError = null, usage = null;
+    if (o.localOnly) {
+      const r = localMerge(scan);
+      body = r.body; model = 'local-merge';
+    } else {
+      try {
+        const r = await consolidateWithAI({ apiKey: cfg.apiKey, baseUrl: cfg.baseUrl, model: cfg.model, scan });
+        body = r.body; usedAI = true; model = r.model; usage = r.usage;
+      } catch (e) {
+        aiError = e.message || String(e);
+        if (!o.allowFallback) {
+          return { ok: false, error: aiError, aiFailed: true, scan: summarizeScan(scan) };
+        }
+        const r = localMerge(scan);
+        body = r.body; model = 'local-merge';
+      }
+    }
+    const content = composeDocument(body, {
+      usedAI, model, agentCount: scan.agents.length, fileCount: scan.totalFiles
+    });
+    const meta = {
+      usedAI, model, agentCount: scan.agents.length, fileCount: scan.totalFiles,
+      trigger: o.trigger || 'manual',
+      redactions: o.redactions || { total: 0, counts: {} },
+      redactionPreview: o.redactionPreview || []
+    };
+    const masterPathNow = cfgLib.memoryPaths(cfg.memoryDir).master;
+    const snap = history.writeWithHistory({
+      memoryDir: cfg.memoryDir, masterPath: masterPathNow, content, scan, meta, keep: cfg.historyKeep
+    });
+    cfgLib.writeMaster(cfg.memoryDir, content, scan, meta); // 更新 sources.json 与 README.txt
+    cfg.lastConsolidatedAt = new Date().toISOString();
+    cfg.lastAgentCount = scan.agents.length;
+    cfg.lastFileCount = scan.totalFiles;
+    cfg.lastUsedAI = usedAI;
+    cfgLib.clearDirtyAgents(cfg);
+    cfgLib.saveConfig(app.getPath('userData'), cfg);
+    return {
+      ok: true, usedAI, model, aiError, usage,
+      masterPath: masterPathNow, memoryDir: cfg.memoryDir,
+      agentCount: scan.agents.length, fileCount: scan.totalFiles,
+      content, scan: summarizeScan(scan), version: snap.meta
+    };
+  });
+
+  ipcMain.handle('memory:read', () => {
+    const cfg = getConfig();
+    const mp = cfgLib.memoryPaths(cfg.memoryDir);
+    try { return { ok: true, path: mp.master, content: fs.readFileSync(mp.master, 'utf8') }; }
+    catch (e) { return { ok: false, error: '主文件不存在：' + mp.master }; }
+  });
+
+  ipcMain.handle('memory:openFile', async () => {
+    const cfg = getConfig();
+    const mp = cfgLib.memoryPaths(cfg.memoryDir);
+    if (!fs.existsSync(mp.master)) return { ok: false, error: '主文件不存在' };
+    const err = await shell.openPath(mp.master);
+    return err ? { ok: false, error: err } : { ok: true };
+  });
+
+  ipcMain.handle('memory:openDir', async () => {
+    const cfg = getConfig();
+    fs.mkdirSync(cfg.memoryDir, { recursive: true });
+    const err = await shell.openPath(cfg.memoryDir);
+    return err ? { ok: false, error: err } : { ok: true };
+  });
+
+  // 读取单个来源记忆文件内容（向导第 3 步点击文件查看）
+  ipcMain.handle('source:read', (_e, filePath) => {
+    if (!filePath || typeof filePath !== 'string') return { ok: false, error: '无效的文件路径' };
+    try {
+      const st = fs.statSync(filePath);
+      if (!st.isFile()) return { ok: false, error: '不是普通文件：' + filePath };
+      const MAX = 300 * 1024;
+      const buf = fs.readFileSync(filePath);
+      const truncated = buf.length > MAX;
+      const content = (truncated ? buf.slice(0, MAX) : buf).toString('utf8');
+      return { ok: true, path: filePath, size: st.size, truncated, content };
+    } catch (e) {
+      return { ok: false, error: '读取失败：' + ((e && e.message) || e) };
+    }
+  });
+
+  // 用系统默认应用打开来源文件
+  ipcMain.handle('source:open', async (_e, filePath) => {
+    if (!filePath || typeof filePath !== 'string') return { ok: false, error: '无效的文件路径' };
+    try {
+      if (!fs.existsSync(filePath)) return { ok: false, error: '文件不存在：' + filePath };
+      const err = await shell.openPath(filePath);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || String(e) };
+    }
+  });
+
+  ipcMain.handle('memory:changeDir', (_e, newDir) => {
+    if (!newDir || typeof newDir !== 'string') return { ok: false, error: '无效的文件夹路径' };
+    const cfg = getConfig();
+    const oldMaster = cfgLib.memoryPaths(cfg.memoryDir).master;
+    const newMaster = cfgLib.memoryPaths(newDir).master;
+    try {
+      fs.mkdirSync(newDir, { recursive: true });
+      if (path.resolve(oldMaster) !== path.resolve(newMaster) && fs.existsSync(oldMaster) && !fs.existsSync(newMaster)) {
+        fs.copyFileSync(oldMaster, newMaster);
+      }
+    } catch (e) {
+      return { ok: false, error: '无法写入该文件夹：' + (e.message || e) };
+    }
+    cfg.memoryDir = newDir;
+    cfgLib.saveConfig(app.getPath('userData'), cfg);
+    const repointed = switcher.repoint(ctxOf(cfg));
+    return { ok: true, memoryDir: newDir, masterPath: newMaster, repointed };
+  });
+
+  ipcMain.handle('switch:status', () => {
+    const cfg = getConfig();
+    const ctx = ctxOf(cfg);
+    return { ok: true, agents: switcher.listStatus(ctx), masterPath: ctx.masterPath };
+  });
+
+  ipcMain.handle('switch:set', (_e, { id, mode }) => {
+    const cfg = getConfig();
+    const ctx = ctxOf(cfg);
+    if (!fs.existsSync(ctx.masterPath)) return { ok: false, error: '通用全局记忆文件还不存在，请先整理记忆。' };
+    const r = switcher.setMode(id, ctx, mode);
+    return Object.assign({ ok: true }, r, { agents: switcher.listStatus(ctx) });
+  });
+
+  ipcMain.handle('switch:all', (_e, { mode }) => {
+    const cfg = getConfig();
+    const ctx = ctxOf(cfg);
+    if (!fs.existsSync(ctx.masterPath)) return { ok: false, error: '通用全局记忆文件还不存在，请先整理记忆。' };
+    const results = switcher.setAll(ctx, mode);
+    const failed = results.filter((r) => !r.ok);
+    return { ok: true, results, failed, agents: switcher.listStatus(ctx) };
+  });
+
+  // ---------- 版本历史（本地 .history/） ----------
+  ipcMain.handle('history:list', () => {
+    const cfg = getConfig();
+    try { return { ok: true, versions: history.listVersions(cfg.memoryDir), memoryDir: cfg.memoryDir }; }
+    catch (e) { return { ok: false, error: '读取历史失败：' + ((e && e.message) || e), versions: [] }; }
+  });
+
+  ipcMain.handle('history:read', (_e, id) => {
+    const cfg = getConfig();
+    const v = history.readVersion(cfg.memoryDir, id);
+    return v ? { ok: true, meta: v.meta, content: v.content } : { ok: false, error: '版本不存在：' + id };
+  });
+
+  ipcMain.handle('history:rollback', (_e, id) => {
+    const cfg = getConfig();
+    const ctx = ctxOf(cfg);
+    const r = history.rollbackTo({ memoryDir: cfg.memoryDir, id, masterPath: ctx.masterPath, ctx });
+    if (!r.ok) return r;
+    cfg.lastConsolidatedAt = new Date().toISOString();
+    cfgLib.clearDirtyAgents(cfg);
+    cfgLib.saveConfig(app.getPath('userData'), cfg);
+    return { ok: true, version: r.version, repointed: r.repointed, masterPath: ctx.masterPath, agents: switcher.listStatus(ctx) };
+  });
+
+  // ---------- 单 Agent 自带全局记忆读写（绝不改通用版 AGENTS.md） ----------
+  ipcMain.handle('native:read', (_e, { id }) => {
+    const cfg = getConfig();
+    return nativeMem.readNativeMemory(id, ctxOf(cfg));
+  });
+
+  ipcMain.handle('native:save', (_e, { id, content }) => {
+    const cfg = getConfig();
+    const r = nativeMem.writeNativeMemory(id, ctxOf(cfg), content);
+    if (r.ok) {
+      cfgLib.markDirtyAgent(cfg, id);
+      cfgLib.saveConfig(app.getPath('userData'), cfg);
+    }
+    return r;
+  });
+
+  ipcMain.handle('app:openExternal', (_e, url) => {
+    if (typeof url === 'string' && /^https?:\/\//.test(url)) shell.openExternal(url);
+  });
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1040,
+    height: 780,
+    minWidth: 900,
+    minHeight: 660,
+    title: 'AgentMemoryHub',
+    backgroundColor: '#f3ecdd',
+    // 使用系统标准标题栏：内容区从标题栏下方开始，macOS 红绿灯与内容互不重叠
+    titleBarStyle: 'default',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+
+async function smoke() {
+  // 冒烟自检：不弹窗，打印关键信息后退出
+  const cfg = getConfig();
+  const ctx = ctxOf(cfg);
+  const scan = scanMemories({ home: HOME, masterPath: ctx.masterPath });
+  console.log(JSON.stringify({
+    ok: true, platform: process.platform, isPackaged: app.isPackaged,
+    appDir: APP_DIR, defaultMemoryDir: DEFAULT_MEM_DIR, memoryDir: cfg.memoryDir,
+    detected: scan.detected, files: scan.totalFiles, chars: scan.totalChars,
+    agents: scan.agents.map((a) => ({ id: a.id, files: a.files.length })),
+    switch: switcher.listStatus(ctx).map((s) => ({ id: s.id, mode: s.mode }))
+  }, null, 2));
+  app.quit();
+}
+
+async function shot(outPath, js) {
+  const win = new BrowserWindow({
+    width: 1040, height: 800, show: false,
+    backgroundColor: '#f3ecdd',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  await win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  await new Promise((r) => setTimeout(r, 1300));
+  if (js) {
+    try { await win.webContents.executeJavaScript(js); } catch (e) { console.error('shot js err:', e.message); }
+    await new Promise((r) => setTimeout(r, Number(process.env.AMH_SHOT_WAIT || 900)));
+  }
+  const img = await win.webContents.capturePage();
+  fs.writeFileSync(outPath, img.toPNG());
+  win.destroy();
+}
+
+app.whenReady().then(async () => {
+  registerIpc();
+  if (process.argv.includes('--smoke')) { smoke(); return; }
+  const shotArg = process.argv.find((a) => a.startsWith('--shot='));
+  if (shotArg) {
+    await shot(shotArg.slice('--shot='.length), process.env.AMH_SHOT_JS || '');
+    app.quit();
+    return;
+  }
+  createWindow();
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

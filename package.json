@@ -1,0 +1,18 @@
+{
+  "name": "agent-memory-hub",
+  "productName": "AgentMemoryHub",
+  "version": "1.0.0",
+  "description": "跨平台 Agent 全局记忆管家：扫描各 Agent 记忆 → AI 合并整理 → 一键切换通用全局记忆",
+  "main": "main.js",
+  "author": "AgentMemoryHub",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/run-tests.js && node test/run-tests-v2.js",
+    "check:public": "node scripts/check-public.js"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "45.7.0"
+  }
+}

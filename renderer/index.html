@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentMemoryHub</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ===================== 首次使用向导 ===================== -->
+<section id="wizard" class="wrap hidden">
+  <div class="wiz-hero">
+    <img class="logo" src="../assets/icon.png" alt="icon">
+    <div class="eyebrow">AGENT MEMORY HUB · FIRST RUN</div>
+    <h1>把散落的记忆，收进一个文件夹</h1>
+    <p class="sub">首次使用 · 4 步完成：配置 API Key → 选择存放位置 → 扫描并整理 → 启用通用记忆</p>
+  </div>
+
+  <div class="steps" id="stepPills">
+    <span class="step-pill" data-pill="1"><b>1</b>API Key</span>
+    <span class="step-pill" data-pill="2"><b>2</b>存放位置</span>
+    <span class="step-pill" data-pill="3"><b>3</b>整理记忆</span>
+    <span class="step-pill" data-pill="4"><b>4</b>切换启用</span>
+  </div>
+
+  <!-- Step 1: API Key -->
+  <div class="card wiz-step" data-step="1">
+    <div class="step-tag">STEP 01 / 04</div>
+    <h2>配置 AI 整理服务</h2>
+    <p class="lead">程序会扫描各 Agent 的全局记忆文件，再用你提供的 API Key 调用大模型，把重复、零散的内容合并精简成一份「全局记忆（通用版）」。Key 只保存在本机配置文件中，不会上传到其他地方。</p>
+    <div class="field">
+      <label>服务商</label>
+      <div class="seg" id="providerSeg">
+        <button type="button" data-provider="deepseek">DeepSeek</button>
+        <button type="button" data-provider="openai">OpenAI</button>
+        <button type="button" data-provider="custom">自定义（OpenAI 兼容）</button>
+      </div>
+    </div>
+    <div class="field">
+      <label>API Key <a class="link" id="keyLink" href="#">获取 API Key ↗</a></label>
+      <input class="input mono" id="inApiKey" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false">
+      <div class="hint">仅保存在本机：<span id="cfgPathHint" class="mono"></span></div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>Base URL（OpenAI 兼容接口）</label>
+        <input class="input mono" id="inBaseUrl" placeholder="https://api.deepseek.com/v1" spellcheck="false">
+      </div>
+      <div class="field">
+        <label>模型（官方当前支持，下拉选择）</label>
+        <select class="input mono" id="inModel" spellcheck="false"></select>
+        <input class="input mono hidden" id="inModelCustom" placeholder="填写该服务商支持的模型名" spellcheck="false">
+        <div class="hint">列表只包含官方当前支持的模型，带「推荐」的为默认首选。</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn ghost" id="btnSkipKey" type="button">暂时没有 Key？先用本地拼接 →</button>
+      <div class="right">
+        <button class="btn primary" id="btnStep1Next" type="button">下一步：选存放位置 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: 存放位置 -->
+  <div class="card wiz-step hidden" data-step="2">
+    <div class="step-tag">STEP 02 / 04</div>
+    <h2>选择通用全局记忆的存放位置</h2>
+    <p class="lead" id="defaultDirHint"></p>
+    <div class="field">
+      <label>存放文件夹（里面的 <code>AGENTS.md</code> 就是通用全局记忆主文件）</label>
+      <div class="pathbox">
+        <span class="p" id="dirPath"></span>
+        <button class="btn sm" id="btnChooseDir" type="button">更改位置…</button>
+      </div>
+      <div class="hint">之后可以在「设置」里随时更改；更改后各 Agent 的入口会自动指向新位置，原各自记忆保留不动。</div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btnStep2Back" type="button">← 上一步</button>
+      <div class="right">
+        <button class="btn primary" id="btnStep2Next" type="button">开始扫描 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3: 整理记忆 -->
+  <div class="card wiz-step hidden" data-step="3">
+    <div class="step-tag">STEP 03 / 04</div>
+    <h2 id="step3Title">正在扫描各 Agent 的全局记忆…</h2>
+    <p class="lead" id="step3Lead">扫描阶段只读，不会改动任何文件。</p>
+
+    <div class="scan-stats hidden" id="s3Stats">
+      <div class="big-stat a"><div class="n" id="s3Agents">–</div><div class="l">个 Agent 有记忆</div></div>
+      <div class="big-stat b"><div class="n" id="s3Files">–</div><div class="l">个记忆文件</div></div>
+      <div class="big-stat c"><div class="n" id="s3Chars">–</div><div class="l">字符总量</div></div>
+    </div>
+
+    <div class="sources hidden" id="s3Sources">
+      <div class="sources-head">
+        <span>扫描到的记忆来源（点 Agent 展开 / 收起，点文件查看内容）</span>
+        <div class="sources-tools">
+          <span class="small" id="s3SourcesHint"></span>
+          <button class="btn sm" id="btnExpandAll" type="button">全部展开</button>
+          <button class="btn sm" id="btnCollapseAll" type="button">全部折叠</button>
+        </div>
+      </div>
+      <div id="s3SourcesList"></div>
+    </div>
+
+    <div class="progress-list" id="s3Progress">
+      <div class="prog-item" id="progScan"><span class="dot"></span><span>扫描各 Agent 全局记忆文件</span><span class="small" id="progScanInfo" style="margin-left:auto"></span></div>
+      <div class="prog-item" id="progAI"><span class="dot"></span><span id="progAIText">AI 合并与精简</span><span class="small" id="progAIInfo" style="margin-left:auto"></span></div>
+    </div>
+
+    <div id="s3Error" class="hidden">
+      <div class="err-box" id="s3ErrText"></div>
+      <div class="actions" style="border-top:none;margin-top:10px;padding-top:0">
+        <button class="btn" id="btnStep3Local" type="button">改用本地拼接（不用 AI）</button>
+        <div class="right"><button class="btn primary" id="btnStep3Retry" type="button">重试 AI 整理</button></div>
+      </div>
+    </div>
+
+    <div id="s3Result" class="hidden">
+      <div class="ok-box" id="s3Ok"></div>
+      <div class="field" style="margin-top:12px">
+        <label>整理结果预览（前 3000 字）</label>
+        <div class="preview" id="s3Preview"></div>
+      </div>
+      <div class="warn-note">此时还不会写入任何文件；点击「下一步：生成文件」才会把结果写入 <span class="mono" id="s3TargetPath"></span>。</div>
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="btnStep3Back" type="button">← 上一步</button>
+      <div class="right">
+        <button class="btn" id="btnStep3Redo" type="button" disabled>↻ 重新整理</button>
+        <button class="btn primary" id="btnStep3Next" type="button" disabled>下一步：生成文件 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 4: 切换 -->
+  <div class="card wiz-step hidden" data-step="4">
+    <div class="step-tag">STEP 04 / 04</div>
+    <h2>是否立即切换为全局通用记忆？</h2>
+    <p class="lead">通用全局记忆已写入 <span class="mono" id="step4Path"></span>。切换后所有检测到的 Agent 都会读取同一份通用记忆；各 Agent 原来的全局记忆会原样保留，随时可以一键切回。</p>
+    <div class="choice-grid">
+      <button class="choice primary" id="btnSwitchYes" type="button">
+        <div class="t">切换为全局通用记忆</div>
+        <div class="d">所有 Agent 统一使用刚整理好的通用记忆；原文件保留为 .own 或保持原位不动。</div>
+      </button>
+      <button class="choice" id="btnSwitchNo" type="button">
+        <div class="t">暂不切换，保持各自自带</div>
+        <div class="d">先保持现状，之后在主界面可以随时一键切换或单独切换某个 Agent。</div>
+      </button>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btnStep4Back" type="button">← 上一步</button>
+      <div class="right"><span class="small">选择上方任一方式继续</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 主面板 ===================== -->
+<section id="dash" class="wrap hidden">
+  <div class="topbar">
+    <div class="brand">
+      <img src="../assets/icon.png" alt="icon">
+      <div>
+        <h1>AgentMemoryHub</h1>
+        <p>全局记忆管家 · 一个文件夹，所有 Agent 共用</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="btn sm" id="btnOpenSettings" type="button">设置</button>
+    </div>
+  </div>
+
+  <div class="card mem-card">
+    <div class="top">
+      <div style="min-width:0">
+        <div class="label">通用全局记忆文件</div>
+        <div class="path" id="dashMasterPath"></div>
+        <div class="meta" id="dashMeta"></div>
+      </div>
+      <span class="badge green" id="dashStateBadge">已就绪</span>
+    </div>
+    <div class="btns">
+      <button class="btn primary" id="btnOpenFile" type="button">打开记忆文件</button>
+      <button class="btn" id="btnOpenDir" type="button">打开文件夹</button>
+      <button class="btn" id="btnChangeDir" type="button">更换位置</button>
+      <button class="btn" id="btnReconsolidate" type="button">重新整理记忆</button>
+      <button class="btn ghost" id="btnViewContent" type="button">查看内容</button>
+    </div>
+  </div>
+
+  <div class="sec-head">
+    <h2>Agent 记忆切换 <span class="sub" id="dashSummary"></span></h2>
+    <div style="display:flex;gap:8px">
+      <button class="btn primary sm" id="btnAllGlobal" type="button">全部切为通用版</button>
+      <button class="btn sm" id="btnAllNative" type="button">全部切回自带</button>
+    </div>
+  </div>
+  <div class="agent-grid" id="agentGrid"></div>
+</section>
+
+<!-- 设置弹窗 -->
+<div class="overlay hidden" id="modalSettings">
+  <div class="modal">
+    <h2>设置</h2>
+    <p class="lead">API Key 仅保存在本机配置文件中，用于调用模型整理记忆。为安全起见每次打开都不会回显已保存的 Key，留空保存则保持不变。</p>
+    <div class="field">
+      <label>服务商</label>
+      <div class="seg" id="setProviderSeg">
+        <button type="button" data-provider="deepseek">DeepSeek</button>
+        <button type="button" data-provider="openai">OpenAI</button>
+        <button type="button" data-provider="custom">自定义</button>
+      </div>
+    </div>
+    <div class="field">
+      <label>API Key</label>
+      <input class="input mono" id="setApiKey" type="password" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>Base URL</label>
+        <input class="input mono" id="setBaseUrl" spellcheck="false">
+      </div>
+      <div class="field">
+        <label>模型（下拉选择）</label>
+        <select class="input mono" id="setModel" spellcheck="false"></select>
+        <input class="input mono hidden" id="setModelCustom" placeholder="填写该服务商支持的模型名" spellcheck="false">
+      </div>
+    </div>
+    <div class="field">
+      <label>通用全局记忆存放文件夹</label>
+      <div class="pathbox">
+        <span class="p" id="setDirPath"></span>
+        <button class="btn sm" id="btnSetChangeDir" type="button">更改位置…</button>
+      </div>
+    </div>
+    <div class="close-row">
+      <button class="btn" id="btnSettingsCancel" type="button">取消</button>
+      <button class="btn primary" id="btnSettingsSave" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 来源文件内容弹窗 -->
+<div class="overlay hidden" id="modalSource">
+  <div class="modal modal-wide">
+    <h2 id="sourceTitle">记忆文件内容</h2>
+    <p class="lead mono" id="sourcePath"></p>
+    <pre id="sourceBody"></pre>
+    <div class="close-row">
+      <button class="btn" id="btnSourceOpenExternal" type="button">用系统默认应用打开</button>
+      <button class="btn primary" id="btnSourceClose" type="button">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 内容预览弹窗 -->
+<div class="overlay hidden" id="modalPreview">
+  <div class="modal modal-wide">
+    <h2>通用全局记忆内容</h2>
+    <p class="lead mono" id="previewPath"></p>
+    <pre id="previewBody"></pre>
+    <div class="close-row">
+      <button class="btn" id="btnPreviewOpenFile" type="button">打开文件编辑</button>
+      <button class="btn primary" id="btnPreviewClose" type="button">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 重新整理进度弹窗 -->
+<div class="overlay hidden" id="modalBusy">
+  <div class="modal" style="max-width:480px">
+    <h2 id="busyTitle">正在重新整理记忆…</h2>
+    <p class="lead" id="busyLead">正在扫描各 Agent 记忆并调用模型合并，请稍候。</p>
+    <div class="progress-list">
+      <div class="prog-item active" id="busyProg"><span class="dot"></span><span id="busyText">处理中…</span></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

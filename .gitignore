@@ -1,0 +1,17 @@
+# 依赖与构建产物
+node_modules/
+dist/
+
+# SDD 文档：只在本地维护，不推送到公开仓库
+docs/sdd/
+
+# 用户真实记忆与运行时数据（绝不入库）
+memory/
+sources.json
+config.json
+
+# 本地环境与日志
+.env
+*.log
+.DS_Store
+Thumbs.db

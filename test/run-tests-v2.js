@@ -9,6 +9,7 @@ const cfgLib = require('../lib/config');
 const switcher = require('../lib/switcher');
 const history = require('../lib/history');
 const nativeMem = require('../lib/native');
+const redactor = require('../lib/redactor');
 const { scanMemories } = require('../lib/scanner');
 
 let passed = 0;
@@ -169,6 +170,129 @@ console.log('== AC-18 check:public ==');
   r = spawnSync(process.execPath, [script, dir], { encoding: 'utf8' });
   ok('AC-18 含 sk- 样例时非零退出并列出命中项', r.status !== 0 && (r.stdout + r.stderr).includes('src/leak.js'), (r.stdout || '') + (r.stderr || ''));
   fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// ---------- 脱敏测试夹具 ----------
+// 生成带正确校验位的 18 位身份证号
+function makeIdCard(prefix17) {
+  const w = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
+  let sum = 0;
+  for (let i = 0; i < 17; i++) sum += Number(prefix17[i]) * w[i];
+  return prefix17 + '10X98765432'[sum % 11];
+}
+// 生成通过 Luhn 校验的银行卡号（按最终位数确定需要加倍的奇偶位）
+function makeLuhn(prefix) {
+  const L = prefix.length + 1;
+  let sum = 0;
+  for (let i = 0; i < prefix.length; i++) {
+    let d = Number(prefix[i]);
+    if ((L - 1 - i) % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
+    sum += d;
+  }
+  return prefix + String((10 - (sum % 10)) % 10);
+}
+
+const ID_RAW = makeIdCard('44512120040915123');
+const BANK_RAW = makeLuhn('622202123456789');
+const SECRETS = {
+  PHONE: '13812345678',
+  LANDLINE: '0755-12345678',
+  EMAIL: 'zhangsan@example.com',
+  IDCARD: ID_RAW,
+  BANKCARD: BANK_RAW,
+  APIKEY: 'sk-' + 'a1b2c3d4e5f6g7h8i9j0',
+  PASSWORD: 'MySecret123',
+  NAME: '张三',
+  SCHOOL: '韩山师范学院',
+  COMPANY: '腾讯科技有限公司'
+};
+const SENSITIVE_TEXT = [
+  '# 用户记忆',
+  '- 手机号 ' + SECRETS.PHONE + '，座机 ' + SECRETS.LANDLINE + '，邮箱 ' + SECRETS.EMAIL,
+  '- 身份证 ' + SECRETS.IDCARD + '，银行卡 ' + SECRETS.BANKCARD,
+  '- API Key: ' + SECRETS.APIKEY,
+  // 私钥块样例用拼接生成，避免公开仓库扫描把测试夹具误判为真实私钥
+  '- ' + '-----BEGIN RSA ' + 'PRIVATE KEY-----',
+  'MIIEowIBAAKCAQEA1234567890abcdef',
+  '- ' + '-----END RSA ' + 'PRIVATE KEY-----',
+  '- 密码 password=' + SECRETS.PASSWORD,
+  '- 我叫' + SECRETS.NAME + '，就读于' + SECRETS.SCHOOL + '，在' + SECRETS.COMPANY + '实习。'
+].join('\n');
+
+// ---------- AC-6 整理链路两个出口都脱敏 ----------
+console.log('== AC-6 整理链路脱敏 ==');
+{
+  const home = mkHome();
+  const { memoryDir, masterPath } = mkMaster(home);
+  const scan = {
+    agents: [{ id: 'claude', name: 'Claude Code', color: '#000', files: [{ path: path.join(home, '.claude', 'CLAUDE.md'), label: '用户级 CLAUDE.md', kind: 'global', size: SENSITIVE_TEXT.length, content: SENSITIVE_TEXT }] }],
+    totalFiles: 1, totalChars: SENSITIVE_TEXT.length, detected: ['claude']
+  };
+  const red = redactor.redactScan(scan, { customNames: [], customRegex: [] });
+  const safeText = red.scan.agents[0].files[0].content;
+  const rawValues = Object.values(SECRETS).concat(['MIIEowIBAAKCAQEA1234567890abcdef']);
+  ok('AC-6 脱敏后的扫描内容不含任何敏感原文', rawValues.every((v) => !safeText.includes(v)), safeText);
+  const expected = ['<PHONE_1>', '<LANDLINE_1>', '<EMAIL_1>', '<IDCARD_1>', '<BANKCARD_1>', '<APIKEY_1>', '<PRIVATEKEY_1>', '<PASSWORD_1>', '<NAME_1>', '<SCHOOL_1>', '<COMPANY_1>'];
+  ok('AC-6 含全部对应占位符', expected.every((p) => safeText.includes(p)), expected.filter((p) => !safeText.includes(p)).join(','));
+  const msgs = require('../lib/merger').buildMessages(red.scan);
+  ok('AC-6 发往模型的 prompt 不含敏感原文', rawValues.every((v) => !msgs.user.includes(v)));
+  const composed = require('../lib/merger').composeDocument(safeText, { usedAI: true, model: 'm', agentCount: 1, fileCount: 1 });
+  const final = redactor.redactText(composed, {});
+  ok('AC-6 落盘前兜底脱敏后不含敏感原文', rawValues.every((v) => !final.text.includes(v)) && final.text.includes('<EMAIL_1>'));
+  fs.rmSync(home, { recursive: true, force: true });
+}
+
+// ---------- AC-7 本机路径不脱敏 ----------
+console.log('== AC-7 本机路径不脱敏 ==');
+{
+  const p1 = ['', 'Users', 'looong', 'Documents', 'AgentMemoryHub'].join('/');
+  const p2 = ['C:', 'Users', 'looong', 'AppData', 'Roaming'].join('\\');
+  const text = '主文件：' + p1 + '/AGENTS.md\nWindows：' + p2 + '\\x.txt\n';
+  const r = redactor.redactText(text, {});
+  ok('AC-7 本机路径原样保留', r.text === text && r.total === 0, JSON.stringify(r.findings));
+  fs.rmSync(fs.mkdtempSync(path.join(os.tmpdir(), 'amh-noop-')), { recursive: true, force: true });
+}
+
+// ---------- AC-8 占位符复用 ----------
+console.log('== AC-8 占位符复用 ==');
+{
+  const text = '邮箱 ' + SECRETS.EMAIL + ' 和 ' + SECRETS.EMAIL + ' 还有 ' + 'lisi@example.com';
+  const r = redactor.redactText(text, {});
+  ok('AC-8 同一邮箱复用 <EMAIL_1>', (r.text.match(/<EMAIL_1>/g) || []).length === 2 && !r.text.includes('zhangsan@example.com'), r.text);
+  ok('AC-8 不同邮箱为 <EMAIL_2> 且无 <EMAIL_3>', r.text.includes('<EMAIL_2>') && !r.text.includes('<EMAIL_3>') && !r.text.includes('lisi@example.com') && r.counts.EMAIL === 3, r.text);
+}
+
+// ---------- AC-9 脱敏报告不泄露原文 ----------
+console.log('== AC-9 脱敏报告 ==');
+{
+  const r = redactor.redactText(SENSITIVE_TEXT, {});
+  const report = JSON.stringify({ findings: r.findings, counts: r.counts });
+  const rawValues = Object.values(SECRETS).concat(['MIIEowIBAAKCAQEA1234567890abcdef']);
+  ok('AC-9 报告含每类数量', r.counts.PHONE === 1 && r.counts.EMAIL === 1 && r.counts.IDCARD === 1 && r.counts.BANKCARD === 1 && r.counts.APIKEY === 1 && r.counts.PRIVATEKEY === 1 && r.counts.PASSWORD === 1 && r.counts.NAME === 1 && r.counts.SCHOOL === 1 && r.counts.COMPANY === 1, JSON.stringify(r.counts));
+  ok('AC-9 报告含打码预览且不含任何原始敏感值', r.findings.every((f) => typeof f.masked === 'string' && f.masked.includes('*')) && rawValues.every((v) => !report.includes(v)), report.slice(0, 400));
+  ok('AC-9 findings 含 type/line/masked/placeholder', r.findings.every((f) => typeof f.type === 'string' && typeof f.line === 'number' && typeof f.masked === 'string' && typeof f.placeholder === 'string'));
+  // meta.json 落盘后不含任何原始敏感值
+  const home = mkHome();
+  const { memoryDir, masterPath } = mkMaster(home);
+  const summary = redactor.metaSummary(r);
+  const w = history.writeWithHistory({
+    memoryDir, masterPath, content: doc(r.text), scan: { agents: [] },
+    meta: baseMeta({ redactions: summary.redactions, redactionPreview: summary.redactionPreview })
+  });
+  const metaRaw = fs.readFileSync(path.join(memoryDir, '.history', w.id, 'meta.json'), 'utf8');
+  ok('AC-9 meta.json 含类型统计与打码预览且不含任何原始敏感值',
+    summary.redactions.total === r.total && rawValues.every((v) => !metaRaw.includes(v)) && metaRaw.includes('138****5678'),
+    metaRaw.slice(0, 300));
+  fs.rmSync(home, { recursive: true, force: true });
+}
+
+// ---------- AC-20 自定义脱敏自动替换 ----------
+console.log('== AC-20 自定义脱敏 ==');
+{
+  const text = '张三负责项目，学号 20241234，再次出现张三。';
+  const r = redactor.redactText(text, { customNames: ['张三'], customRegex: ['学号\\s*\\d{6,8}'] });
+  ok('AC-20 自定义姓名替换为 <NAME_1> 并复用', (r.text.match(/<NAME_1>/g) || []).length === 2 && !r.text.includes('张三'), r.text);
+  ok('AC-20 自定义正则替换为 <CUSTOM_1>', r.text.includes('<CUSTOM_1>') && !r.text.includes('20241234') && r.counts.CUSTOM === 1 && r.counts.NAME === 2, r.text);
 }
 
 console.log(`\n全部通过：${passed} 项`);

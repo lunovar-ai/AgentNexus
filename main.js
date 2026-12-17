@@ -9,6 +9,7 @@ const switcher = require('./lib/switcher');
 const cfgLib = require('./lib/config');
 const history = require('./lib/history');
 const nativeMem = require('./lib/native');
+const redactor = require('./lib/redactor');
 
 app.setName('AgentMemoryHub');
 try {
@@ -64,6 +65,39 @@ function summarizeScan(scan) {
   };
 }
 
+// ---------- 脱敏辅助（FR-7 ~ FR-12） ----------
+function redactOpts(cfg) {
+  const r = (cfg && cfg.redact) || {};
+  return {
+    customNames: Array.isArray(r.customNames) ? r.customNames : [],
+    customRegex: Array.isArray(r.customRegex) ? r.customRegex : []
+  };
+}
+
+function mergeCounts(a, b) {
+  const out = Object.assign({}, a || {});
+  for (const k of Object.keys(b || {})) out[k] = (out[k] || 0) + b[k];
+  return out;
+}
+
+function previewOf(report) {
+  return ((report && report.findings) || []).map((f) => ({
+    type: f.type, line: f.line, masked: f.masked, placeholder: f.placeholder
+  }));
+}
+
+// 合并「发模型前脱敏」与「落盘前兜底脱敏」两次报告，只保留类型统计与打码预览
+function combineRedactions(scanReport, finalReport) {
+  const findings = previewOf(scanReport).concat(previewOf(finalReport));
+  return {
+    redactions: {
+      total: ((scanReport && scanReport.total) || 0) + ((finalReport && finalReport.total) || 0),
+      counts: mergeCounts(scanReport && scanReport.counts, finalReport && finalReport.counts)
+    },
+    redactionPreview: findings.slice(0, 200)
+  };
+}
+
 function registerIpc() {
   ipcMain.handle('app:info', () => ({
     platform: process.platform,
@@ -88,6 +122,16 @@ function registerIpc() {
     const cfg = getConfig();
     for (const k of ['provider', 'apiKey', 'baseUrl', 'model']) {
       if (patch && typeof patch[k] === 'string') cfg[k] = patch[k].trim();
+    }
+    if (patch && patch.redact && typeof patch.redact === 'object') {
+      const cur = redactOpts(cfg);
+      const clean = (v, fb) => (Array.isArray(v)
+        ? v.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim())
+        : fb);
+      cfg.redact = {
+        customNames: clean(patch.redact.customNames, cur.customNames),
+        customRegex: clean(patch.redact.customRegex, cur.customRegex)
+      };
     }
     cfgLib.saveConfig(app.getPath('userData'), cfg);
     return { ok: true, cfg };
@@ -131,10 +175,14 @@ function registerIpc() {
     const cfg = getConfig();
     const dir = o.memoryDir || cfg.memoryDir;
     const masterPath = cfgLib.memoryPaths(dir).master;
-    const scan = scanMemories({ home: HOME, masterPath });
-    if (!scan.agents.length) {
+    const scan0 = scanMemories({ home: HOME, masterPath });
+    if (!scan0.agents.length) {
       return { ok: false, error: '没有扫描到任何可用的 Agent 记忆文件。请先确认至少安装并使用过一个 Agent。' };
     }
+    // 发往模型前先脱敏（FR-7 出口①）
+    const ro = redactOpts(cfg);
+    const redScan = redactor.redactScan(scan0, ro);
+    const scan = redScan.scan;
     const apiKey = o.apiKey !== undefined ? o.apiKey : cfg.apiKey;
     const baseUrl = o.baseUrl !== undefined ? o.baseUrl : cfg.baseUrl;
     const model = o.model !== undefined ? o.model : cfg.model;
@@ -148,17 +196,22 @@ function registerIpc() {
         body = r.body; usedAI = true; modelUsed = r.model; usage = r.usage;
       } catch (e) {
         aiError = e.message || String(e);
-        if (!o.allowFallback) return { ok: false, error: aiError, aiFailed: true, scan: summarizeScan(scan) };
+        if (!o.allowFallback) return { ok: false, error: aiError, aiFailed: true, scan: summarizeScan(scan0) };
         const r = localMerge(scan);
         body = r.body; modelUsed = 'local-merge';
       }
     }
-    const content = composeDocument(body, { usedAI, model: modelUsed, agentCount: scan.agents.length, fileCount: scan.totalFiles });
+    const composed = composeDocument(body, { usedAI, model: modelUsed, agentCount: scan.agents.length, fileCount: scan.totalFiles });
+    // 落盘前兜底脱敏（FR-7 出口②，防模型复述原文）
+    const finalRed = redactor.redactText(composed, ro);
+    const content = finalRed.text;
+    const red = combineRedactions(redScan, finalRed);
     return {
       ok: true, usedAI, model: modelUsed, aiError, usage,
       content, memoryDir: dir, masterPath,
       agentCount: scan.agents.length, fileCount: scan.totalFiles,
-      scan: summarizeScan(scan)
+      redactions: red.redactions, redactionPreview: red.redactionPreview,
+      scan: summarizeScan(scan0)
     };
   });
 
@@ -171,18 +224,24 @@ function registerIpc() {
     try {
       const masterPath = cfgLib.memoryPaths(dir).master;
       const scan = scanMemories({ home: HOME, masterPath });
+      // 写入主文件前再兜底脱敏一次（FR-7 出口②）
+      const fin = redactor.redactText(o.content, redactOpts(cfg));
+      const safeContent = fin.text;
+      const prevTotal = (o.redactions && typeof o.redactions.total === 'number') ? o.redactions.total : 0;
+      const prevCounts = (o.redactions && o.redactions.counts) || {};
+      const prevPreview = Array.isArray(o.redactionPreview) ? o.redactionPreview : [];
       const meta = {
         usedAI: !!o.usedAI, model: o.model || null,
         agentCount: o.agentCount || scan.agents.length, fileCount: o.fileCount || scan.totalFiles,
         trigger: o.trigger || 'manual',
-        redactions: o.redactions || { total: 0, counts: {} },
-        redactionPreview: o.redactionPreview || []
+        redactions: { total: prevTotal + fin.total, counts: mergeCounts(prevCounts, fin.counts) },
+        redactionPreview: prevPreview.concat(previewOf(fin)).slice(0, 200)
       };
       // 先写版本快照（.history/）再写主文件；失败则中止，主文件保持原样
       const snap = history.writeWithHistory({
-        memoryDir: dir, masterPath, content: o.content, scan, meta, keep: cfg.historyKeep
+        memoryDir: dir, masterPath, content: safeContent, scan, meta, keep: cfg.historyKeep
       });
-      cfgLib.writeMaster(dir, o.content, scan, meta); // 更新 sources.json 与 README.txt
+      cfgLib.writeMaster(dir, safeContent, scan, meta); // 更新 sources.json 与 README.txt
       cfg.memoryDir = dir;
       cfg.lastConsolidatedAt = new Date().toISOString();
       cfg.lastAgentCount = meta.agentCount;
@@ -190,7 +249,10 @@ function registerIpc() {
       cfg.lastUsedAI = meta.usedAI;
       cfgLib.clearDirtyAgents(cfg); // 整理成功后清空待整理标记
       cfgLib.saveConfig(app.getPath('userData'), cfg);
-      return { ok: true, masterPath, memoryDir: dir, version: snap.meta };
+      return {
+        ok: true, masterPath, memoryDir: dir, version: snap.meta, content: safeContent,
+        redactions: meta.redactions, redactionPreview: meta.redactionPreview
+      };
     } catch (e) {
       return { ok: false, error: '写入失败：' + (e.message || String(e)) };
     }
@@ -200,10 +262,14 @@ function registerIpc() {
     const o = opts || {};
     const cfg = getConfig();
     const masterPath = cfgLib.memoryPaths(cfg.memoryDir).master;
-    const scan = scanMemories({ home: HOME, masterPath });
-    if (!scan.agents.length) {
+    const scan0 = scanMemories({ home: HOME, masterPath });
+    if (!scan0.agents.length) {
       return { ok: false, error: '没有扫描到任何可用的 Agent 记忆文件。请先确认至少安装并使用过一个 Agent。' };
     }
+    // 发往模型前先脱敏（FR-7 出口①）
+    const ro = redactOpts(cfg);
+    const redScan = redactor.redactScan(scan0, ro);
+    const scan = redScan.scan;
     let body, usedAI = false, model = null, aiError = null, usage = null;
     if (o.localOnly) {
       const r = localMerge(scan);
@@ -215,20 +281,24 @@ function registerIpc() {
       } catch (e) {
         aiError = e.message || String(e);
         if (!o.allowFallback) {
-          return { ok: false, error: aiError, aiFailed: true, scan: summarizeScan(scan) };
+          return { ok: false, error: aiError, aiFailed: true, scan: summarizeScan(scan0) };
         }
         const r = localMerge(scan);
         body = r.body; model = 'local-merge';
       }
     }
-    const content = composeDocument(body, {
+    const composed = composeDocument(body, {
       usedAI, model, agentCount: scan.agents.length, fileCount: scan.totalFiles
     });
+    // 落盘前兜底脱敏（FR-7 出口②，防模型复述原文）
+    const finalRed = redactor.redactText(composed, ro);
+    const content = finalRed.text;
+    const red = combineRedactions(redScan, finalRed);
     const meta = {
       usedAI, model, agentCount: scan.agents.length, fileCount: scan.totalFiles,
       trigger: o.trigger || 'manual',
-      redactions: o.redactions || { total: 0, counts: {} },
-      redactionPreview: o.redactionPreview || []
+      redactions: red.redactions,
+      redactionPreview: red.redactionPreview
     };
     const masterPathNow = cfgLib.memoryPaths(cfg.memoryDir).master;
     const snap = history.writeWithHistory({
@@ -245,7 +315,8 @@ function registerIpc() {
       ok: true, usedAI, model, aiError, usage,
       masterPath: masterPathNow, memoryDir: cfg.memoryDir,
       agentCount: scan.agents.length, fileCount: scan.totalFiles,
-      content, scan: summarizeScan(scan), version: snap.meta
+      content, redactions: red.redactions, redactionPreview: red.redactionPreview,
+      scan: summarizeScan(scan0), version: snap.meta
     };
   });
 
@@ -373,10 +444,19 @@ function registerIpc() {
 
   ipcMain.handle('native:save', (_e, { id, content }) => {
     const cfg = getConfig();
-    const r = nativeMem.writeNativeMemory(id, ctxOf(cfg), content);
+    if (typeof content !== 'string') return { ok: false, error: '内容无效' };
+    // 保存前脱敏（FR-31）：只写该 Agent 自己的文件，绝不改通用版
+    const fin = redactor.redactText(content, redactOpts(cfg));
+    const r = nativeMem.writeNativeMemory(id, ctxOf(cfg), fin.text);
     if (r.ok) {
       cfgLib.markDirtyAgent(cfg, id);
       cfgLib.saveConfig(app.getPath('userData'), cfg);
+      const summary = combineRedactions(null, fin);
+      return Object.assign({}, r, {
+        content: fin.text,
+        redactions: summary.redactions,
+        redactionPreview: summary.redactionPreview
+      });
     }
     return r;
   });

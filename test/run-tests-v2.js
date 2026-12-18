@@ -743,5 +743,86 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     fs.rmSync(home, { recursive: true, force: true });
   }
 
+  console.log('== AC-25 文件内容指纹（FR-19 / FR-34） ==');
+  {
+    const scheduler = require('../lib/scheduler');
+    const crypto = require('crypto');
+    const home = mkHome();
+    const f1 = path.join(home, 'a.md');
+    const f2 = path.join(home, 'b.md');
+    const sameTime = new Date(2026, 11, 18, 10, 0, 0);
+    fs.writeFileSync(f1, '# 记忆\nAAAA\n', 'utf8');
+    fs.writeFileSync(f2, '# 记忆\nBBBB\n', 'utf8');
+    fs.utimesSync(f1, sameTime, sameTime);
+    fs.utimesSync(f2, sameTime, sameTime);
+    const scanOf = () => ({ agents: [{ id: 'claude', name: 'Claude Code', files: [{ path: f1 }, { path: f2 }] }] });
+    const entries1 = scheduler.collectFingerprintFiles(scanOf());
+    const fp1 = scheduler.fingerprint(entries1);
+    const shaA = crypto.createHash('sha1').update(fs.readFileSync(f1)).digest('hex');
+    ok('AC-25 采集条目含 hash 且等于文件内容 SHA-1',
+      entries1.length === 2 && entries1.every((e) => typeof e.hash === 'string' && e.hash.length === 40)
+      && entries1[0].hash === shaA, JSON.stringify(entries1));
+    // 内容改为同长度不同文本，并把 mtime 改回同一时间（模拟大小与 mtime 都不变）
+    fs.writeFileSync(f1, '# 记忆\nCCCC\n', 'utf8');
+    fs.utimesSync(f1, sameTime, sameTime);
+    const entries2 = scheduler.collectFingerprintFiles(scanOf());
+    const fp2 = scheduler.fingerprint(entries2);
+    ok('AC-25 同大小同 mtime 但内容变化时指纹不同',
+      entries1[0].size === entries2[0].size && Math.round(entries1[0].mtimeMs) === Math.round(entries2[0].mtimeMs)
+      && fp1 !== fp2, fp1 + ' vs ' + fp2);
+    const scanNoContent = { agents: [{ id: 'claude', files: [{ path: path.join(home, 'missing.md') }] }] };
+    ok('AC-25 文件不存在时跳过不抛错', Array.isArray(scheduler.collectFingerprintFiles(scanNoContent)) && scheduler.collectFingerprintFiles(scanNoContent).length === 0);
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    ok('AC-25 main.js 指纹采集调用 scheduler.collectFingerprintFiles', /scheduler\.collectFingerprintFiles\(/.test(mainSrc));
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-26 更换存放目录迁移版本历史（FR-35） ==');
+  {
+    const home = mkHome();
+    const oldDir = path.join(home, 'old-memory');
+    const newDir = path.join(home, 'new-memory');
+    const oldMaster = path.join(oldDir, 'AGENTS.md');
+    fs.mkdirSync(oldDir, { recursive: true });
+    const v1 = history.writeWithHistory({ memoryDir: oldDir, masterPath: oldMaster, content: doc('旧目录 v1'), scan: { agents: [] }, meta: baseMeta({ trigger: 'first', createdAt: '2026-12-17T01:00:00.000Z' }) });
+    const v2 = history.writeWithHistory({ memoryDir: oldDir, masterPath: oldMaster, content: doc('旧目录 v2'), scan: { agents: [] }, meta: baseMeta({ createdAt: '2026-12-17T02:00:00.000Z' }) });
+
+    const m1 = history.migrateHistory(oldDir, newDir);
+    const listNew = history.listVersions(newDir);
+    ok('AC-26 迁移成功并复制 2 个版本', m1.ok === true && m1.copied === 2 && listNew.length === 2, JSON.stringify(m1));
+    ok('AC-26 新目录版本内容与顺序一致',
+      listNew[0].id === v2.id && listNew[1].id === v1.id
+      && history.readVersion(newDir, v1.id).content === doc('旧目录 v1')
+      && history.readVersion(newDir, v2.id).content === doc('旧目录 v2'));
+    ok('AC-26 旧目录历史保留不变', history.listVersions(oldDir).length === 2 && fs.existsSync(path.join(oldDir, '.history', v1.id, 'AGENTS.md')));
+
+    // 新目录已有 1 个不同版本：合并后 3 个，已有版本不被覆盖
+    const home2 = mkHome();
+    const dstDir = path.join(home2, 'dst');
+    const dstMaster = path.join(dstDir, 'AGENTS.md');
+    fs.mkdirSync(dstDir, { recursive: true });
+    const vx = history.writeWithHistory({ memoryDir: dstDir, masterPath: dstMaster, content: doc('目标已有版'), scan: { agents: [] }, meta: baseMeta({ createdAt: '2026-12-18T01:00:00.000Z' }) });
+    const m2 = history.migrateHistory(oldDir, dstDir);
+    const listMerged = history.listVersions(dstDir);
+    ok('AC-26 目标已有版本时合并为 3 个且不覆盖已有版本',
+      m2.ok === true && m2.copied === 2 && listMerged.length === 3
+      && listMerged.some((v) => v.id === vx.id) && history.readVersion(dstDir, vx.id).content === doc('目标已有版'),
+      JSON.stringify({ m2, ids: listMerged.map((v) => v.id) }));
+
+    const home3 = mkHome();
+    const emptyOld = path.join(home3, 'no-history');
+    const emptyNew = path.join(home3, 'no-history-new');
+    fs.mkdirSync(emptyOld, { recursive: true });
+    const m3 = history.migrateHistory(emptyOld, emptyNew);
+    ok('AC-26 旧目录无历史时返回 ok:true、copied:0', m3.ok === true && m3.copied === 0 && history.listVersions(emptyNew).length === 0, JSON.stringify(m3));
+
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    ok('AC-26 main.js 更换目录调用 history.migrateHistory 且失败时返回错误',
+      /history\.migrateHistory\(/.test(mainSrc) && /迁移版本历史失败/.test(mainSrc));
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(home2, { recursive: true, force: true });
+    fs.rmSync(home3, { recursive: true, force: true });
+  }
+
   console.log(`\n全部通过：${passed} 项`);
 })();

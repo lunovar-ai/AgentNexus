@@ -366,12 +366,20 @@ function registerIpc() {
   ipcMain.handle('memory:changeDir', (_e, newDir) => {
     if (!newDir || typeof newDir !== 'string') return { ok: false, error: '无效的文件夹路径' };
     const cfg = getConfig();
-    const oldMaster = cfgLib.memoryPaths(cfg.memoryDir).master;
+    const oldDir = cfg.memoryDir;
+    const oldMaster = cfgLib.memoryPaths(oldDir).master;
     const newMaster = cfgLib.memoryPaths(newDir).master;
+    let historyCopied = 0;
     try {
       fs.mkdirSync(newDir, { recursive: true });
-      if (path.resolve(oldMaster) !== path.resolve(newMaster) && fs.existsSync(oldMaster) && !fs.existsSync(newMaster)) {
-        fs.copyFileSync(oldMaster, newMaster);
+      if (path.resolve(oldMaster) !== path.resolve(newMaster)) {
+        // FR-35：先把旧目录 .history/ 版本历史迁移到新目录，失败则中止更换，避免历史静默丢失
+        const hm = history.migrateHistory(oldDir, newDir);
+        if (!hm.ok) return { ok: false, error: '迁移版本历史失败：' + (hm.error || '未知错误') };
+        historyCopied = hm.copied || 0;
+        if (fs.existsSync(oldMaster) && !fs.existsSync(newMaster)) {
+          fs.copyFileSync(oldMaster, newMaster);
+        }
       }
     } catch (e) {
       return { ok: false, error: '无法写入该文件夹：' + (e.message || e) };
@@ -379,7 +387,7 @@ function registerIpc() {
     cfg.memoryDir = newDir;
     cfgLib.saveConfig(app.getPath('userData'), cfg);
     const repointed = switcher.repoint(ctxOf(cfg));
-    return { ok: true, memoryDir: newDir, masterPath: newMaster, repointed };
+    return { ok: true, memoryDir: newDir, masterPath: newMaster, repointed, historyCopied };
   });
 
   ipcMain.handle('switch:status', () => {
@@ -554,16 +562,8 @@ function collectFingerprintFiles(cfg) {
   try {
     const masterPath = cfgLib.memoryPaths(cfg.memoryDir).master;
     const scan = scanMemories({ home: HOME, masterPath });
-    const out = [];
-    for (const a of scan.agents) {
-      for (const f of a.files) {
-        try {
-          const st = fs.statSync(f.path);
-          out.push({ path: f.path, size: st.size, mtimeMs: st.mtimeMs });
-        } catch (e) { /* 文件消失忽略 */ }
-      }
-    }
-    return out;
+    // FR-19 / FR-34：除 path/size/mtime 外纳入文件内容 SHA-1
+    return scheduler.collectFingerprintFiles(scan);
   } catch (e) { return []; }
 }
 

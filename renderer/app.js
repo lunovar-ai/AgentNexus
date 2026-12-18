@@ -18,7 +18,7 @@ const S = {
   plan: { plan: 'free' },
   schedule: null,
   schedTimeChosen: false,
-  native: { id: null, name: '', path: '', mode: '', confirm: false },
+  native: { id: null, name: '', path: '', mode: '', confirm: false, tab: 'preview' },
   history: { versions: [], fromId: null, toId: null }
 };
 
@@ -656,7 +656,7 @@ function renderDash() {
       <div class="target">${esc(a.target)}</div>
       <div class="row2">
         <span class="note">${esc(note)}</span>
-        <span style="display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        <span class="agent-actions">
           <button class="btn sm" data-native="${esc(a.id)}" type="button" title="只改该 Agent 自己的记忆文件，不改通用版">编辑自带记忆</button>
           <button class="btn sm ${isG ? '' : 'primary'}" data-agent="${esc(a.id)}" data-mode="${isG ? 'native' : 'global'}" type="button">${isG ? '切回自带' : '切为通用版'}</button>
         </span>
@@ -938,11 +938,30 @@ function redactBoxHtml(red, preview) {
   return `<div class="rt-head">${esc(head)}</div><ul>${items}</ul>`;
 }
 
+// 切换编辑弹窗的「预览 / 编辑」视图：默认预览按 Markdown 排版渲染，切回预览时用当前文本重新渲染
+function setNativeTab(tab) {
+  const isEdit = tab === 'edit';
+  if (S.native) S.native.tab = isEdit ? 'edit' : 'preview';
+  $$('#nativeTabs button').forEach((b) => b.classList.toggle('active', b.dataset.nativeTab === (isEdit ? 'edit' : 'preview')));
+  $('#nativePreview').classList.toggle('hidden', isEdit);
+  $('#nativeEditWrap').classList.toggle('hidden', !isEdit);
+  const hint = $('#nativeModeHint');
+  if (hint) hint.textContent = isEdit ? '正在编辑 Markdown 原文 · 保存前会自动脱敏' : 'Markdown 排版预览 · 点「编辑」修改内容';
+  if (isEdit) {
+    const ta = $('#nativeBody');
+    ta.focus();
+    ta.setSelectionRange(0, 0);
+    ta.scrollTop = 0;
+  } else if (S.native) {
+    renderDocInto($('#nativePreview'), $('#nativeBody').value, S.native.path);
+  }
+}
+
 async function openNativeEditor(id) {
   const a = S.status.find((x) => x.id === id) || { id, name: id };
   const r = await window.api.nativeRead(id);
   if (!r.ok) { toast(r.error || '读取失败', true); return; }
-  S.native = { id, name: a.name, path: r.path, mode: r.mode, confirm: false };
+  S.native = { id, name: a.name, path: r.path, mode: r.mode, confirm: false, tab: 'preview' };
   $('#nativeTitle').textContent = `编辑「${a.name}」自带全局记忆`;
   $('#nativePath').textContent = r.path + (r.mode === 'global'
     ? '（当前为通用模式：实际编辑的是该 Agent 的 .own 备份，切回自带版后生效）'
@@ -954,6 +973,7 @@ async function openNativeEditor(id) {
   const btn = $('#btnNativeSave');
   btn.textContent = '保存';
   btn.dataset.confirm = '';
+  setNativeTab('preview');
   $('#modalNative').classList.remove('hidden');
 }
 
@@ -1023,6 +1043,10 @@ function bindV2() {
   $('#btnNativeCancel').addEventListener('click', () => $('#modalNative').classList.add('hidden'));
   $('#modalNative').addEventListener('click', (e) => { if (e.target.id === 'modalNative') $('#modalNative').classList.add('hidden'); });
   $('#btnNativeSave').addEventListener('click', saveNativeEditor);
+  $('#nativeTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-native-tab]');
+    if (b) setNativeTab(b.dataset.nativeTab);
+  });
   $('#nativeBody').addEventListener('input', () => {
     // 内容改动后需要重新确认脱敏
     if (S.native.confirm) {

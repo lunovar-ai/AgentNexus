@@ -824,5 +824,28 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     fs.rmSync(home3, { recursive: true, force: true });
   }
 
+  console.log('== AC-27 卡片操作区统一 + 自带记忆编辑 Markdown 预览（FR-36） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    ok('AC-27 卡片按钮包在 .agent-actions 容器内且不再用内联 flex-wrap 挤压换行',
+      /class="agent-actions"/.test(appSrc) && /class="note"/.test(appSrc)
+      && !/display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end/.test(appSrc));
+    ok('AC-27 卡片操作区样式为纵向两行 + 按钮单行右对齐不换行',
+      /\.agent \.row2\s*\{[^}]*flex-direction:\s*column/.test(cssSrc)
+      && /\.agent \.agent-actions\s*\{[^}]*display:\s*flex[^}]*justify-content:\s*flex-end[^}]*flex-wrap:\s*nowrap/.test(cssSrc));
+    ok('AC-27 编辑弹窗含 Markdown 预览容器与预览/编辑分段切换',
+      /<div[^>]*id="nativePreview"[^>]*class="[^"]*md-body/.test(htmlSrc)
+      && /data-native-tab="preview"/.test(htmlSrc) && /data-native-tab="edit"/.test(htmlSrc)
+      && /<div[^>]*class="[^"]*hidden[^"]*"[^>]*id="nativeEditWrap"/.test(htmlSrc));
+    ok('AC-27 打开编辑弹窗默认预览并调用 renderDocInto 渲染 Markdown',
+      /function setNativeTab\(/.test(appSrc) && /renderDocInto\(\$\('#nativePreview'\)/.test(appSrc)
+      && /setNativeTab\('preview'\)/.test(appSrc));
+    ok('AC-27 保留保存按钮与脱敏两段式确认逻辑',
+      /btnNativeSave/.test(htmlSrc) && /dryRun:\s*true/.test(appSrc) && /S\.native\.confirm/.test(appSrc));
+  }
+
   console.log(`\n全部通过：${passed} 项`);
 })();

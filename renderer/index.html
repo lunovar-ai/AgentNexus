@@ -319,8 +319,15 @@
     <h2 id="nativeTitle">编辑自带全局记忆</h2>
     <p class="lead mono" id="nativePath"></p>
     <div class="warn-note" style="margin-top:0;margin-bottom:10px">只改该 Agent 自己的记忆文件，<b>不会修改通用版 AGENTS.md</b>，也不改变切换状态。保存前会自动脱敏并展示报告；保存后该 Agent 标记为「待整理」，下次整理才会合并进通用版。</div>
-    <div class="field">
-      <label>内容</label>
+    <div class="native-head">
+      <div class="seg native-tabs" id="nativeTabs">
+        <button type="button" data-native-tab="preview" class="active">预览</button>
+        <button type="button" data-native-tab="edit">编辑</button>
+      </div>
+      <span class="small" id="nativeModeHint">Markdown 排版预览 · 点「编辑」修改内容</span>
+    </div>
+    <div id="nativePreview" class="md-body native-md"></div>
+    <div class="field hidden" id="nativeEditWrap">
       <textarea class="input mono native-area" id="nativeBody" spellcheck="false" rows="14"></textarea>
     </div>
     <div class="redact-box hidden" id="nativeRedact"></div>

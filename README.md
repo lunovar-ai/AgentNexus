@@ -122,11 +122,15 @@ node scripts/issue-license.js --key ../AgentMemoryHub-license-private.pem --emai
 ## 打包
 
 ```bash
-# macOS（在 Mac 上执行）
+# macOS（在 Mac 上执行，等价于 npm run build）
+npm run build
+# 或手动执行
 npx @electron/packager . AgentMemoryHub --platform=darwin --arch=arm64 --icon=assets/icon.icns --out=dist --overwrite --app-bundle-id=com.agentmemoryhub.app
 # Windows（在 Windows 上执行）
 npx @electron/packager . AgentMemoryHub --platform=win32 --arch=x64 --icon=assets/icon.ico --out=dist --overwrite
 ```
+
+> 约定：**每次更新软件代码并测试通过后都要重新构建**，把 `dist/AgentMemoryHub-darwin-arm64/AgentMemoryHub.app` 替换到 `/Applications/AgentMemoryHub.app`（替换前先退出正在运行的旧版），避免实际运行的还是旧构建。
 
 ## 目录结构
 

@@ -391,7 +391,10 @@ console.log('== AC-23 Agent 目录自检 ==');
 {
   const { AGENTS } = require('../lib/agents');
   const ids = AGENTS.map((a) => a.id);
-  ok('AC-23 共 14 个 Agent', AGENTS.length === 14, ids.join(','));
+  ok('AC-23 共 29 个 Agent（14 原有 + 15 全球主流）', AGENTS.length === 29, ids.join(','));
+  const globalMust = ['cursor', 'windsurf', 'cline', 'roo', 'kilocode', 'continue', 'amp', 'goose', 'kiro', 'warp', 'crush', 'droid', 'augment', 'junie', 'zed'];
+  ok('AC-23 含全球主流新增 Agent', globalMust.every((id) => ids.includes(id)), globalMust.filter((id) => !ids.includes(id)).join(','));
+  ok('AC-23 Agent id 唯一', new Set(ids).size === ids.length);
   const must = ['zcode', 'trae', 'qoder', 'codebuddy', 'workbuddy-ai', 'workbuddy', 'iflow', 'qwen'];
   ok('AC-23 含全部国内主流 Agent', must.every((id) => ids.includes(id)), must.filter((id) => !ids.includes(id)).join(','));
   ok('AC-23 不含 DeepSeek Harness 条目', !AGENTS.some((a) => /deepseek\s*harness|dsh/i.test(a.id + ' ' + a.name)), ids.join(','));
@@ -1061,7 +1064,7 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     ok('AC-32 README 不再出现旧显示名', !/WorkBuddy（旧版）/.test(readme) && !/WorkBuddy AI/.test(readme));
   }
 
-  console.log('== AC-33 Skill 扫描与去重 / 同名不同内容拆分（FR-42） ==');
+  console.log('== AC-33 Skill 扫描与同名合并最新版本（FR-42） ==');
   let skillsHome = null;
   let skillsFixture = null;
   {
@@ -1069,19 +1072,23 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     skillsHome = home;
     const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
     const skillMd = (name, desc, body) => `---\nname: ${name}\ndescription: ${desc}\n---\n\n# ${body || name}\n\n正文内容 ${name}\n`;
-    // 共享目录
+    const OLD = new Date('2026-08-13T03:23:17Z');
+    const NEW = new Date('2026-10-24T10:47:15Z');
+    // 共享目录（kimi 为较新版本）
     w(path.join(home, '.agents', 'skills', 'find-skills', 'SKILL.md'), skillMd('find-skills', '发现并安装技能', 'Find Skills'));
-    w(path.join(home, '.agents', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', '共享版本', 'Kimi Shared'));
+    w(path.join(home, '.agents', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', '共享新版本', 'Kimi Shared New'));
     w(path.join(home, '.agents', 'skills', 'only-shared', 'SKILL.md'), skillMd('only-shared', '只在共享目录', 'Only Shared'));
-    // Claude：软链 + 不同内容 kimi + 无 frontmatter
+    // Claude：软链 + 旧版 kimi + 无 frontmatter
     fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true });
     fs.symlinkSync(path.join(home, '.agents', 'skills', 'find-skills'), path.join(home, '.claude', 'skills', 'find-skills'), 'dir');
-    w(path.join(home, '.claude', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', 'Claude 版本', 'Kimi Claude'));
+    w(path.join(home, '.claude', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', 'Claude 旧版本', 'Kimi Claude Old'));
+    fs.utimesSync(path.join(home, '.claude', 'skills', 'kimi-webbridge', 'SKILL.md'), OLD, OLD);
     w(path.join(home, '.claude', 'skills', 'frontend-design', 'SKILL.md'), skillMd('frontend-design', '前端设计', 'Frontend Design'));
     w(path.join(home, '.claude', 'skills', 'no-frontmatter', 'SKILL.md'), '# 没有 frontmatter\n\n纯正文\n');
     // Codex：目录副本 + 内置目录（排除）
     w(path.join(home, '.codex', 'skills', 'find-skills', 'SKILL.md'), skillMd('find-skills', '发现并安装技能', 'Find Skills'));
-    w(path.join(home, '.codex', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', 'Claude 版本', 'Kimi Claude'));
+    w(path.join(home, '.codex', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', 'Claude 旧版本', 'Kimi Claude Old'));
+    fs.utimesSync(path.join(home, '.codex', 'skills', 'kimi-webbridge', 'SKILL.md'), OLD, OLD);
     w(path.join(home, '.codex', 'skills', '.system', 'builtin-x', 'SKILL.md'), skillMd('builtin-x', '内置', 'Builtin'));
     // CodeBuddy：软链 + 市场目录（排除）
     fs.mkdirSync(path.join(home, '.codebuddy', 'skills'), { recursive: true });
@@ -1101,22 +1108,25 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     w(path.join(home, '.cursor', 'skills', 'cursor-skill', 'SKILL.md'), skillMd('cursor-skill', 'Cursor 技能', 'Cursor'));
     // 多行 description 的 frontmatter
     w(path.join(home, '.claude', 'skills', 'multi-desc', 'SKILL.md'), '---\nname: multi-desc\ndescription: >\n  第一行描述\n  第二行描述\n---\n\n# Multi\n');
+    fs.utimesSync(path.join(home, '.agents', 'skills', 'kimi-webbridge', 'SKILL.md'), NEW, NEW);
 
     const skills = require('../lib/skills');
     const res = skills.listSkills({ home });
     skillsFixture = { home, res, skills };
-    ok('AC-33 listSkills 返回 ok 与去重统计', res.ok === true && Array.isArray(res.skills) && res.skills.length === res.total, JSON.stringify({ total: res.total, conflict: res.conflictEntries }));
+    ok('AC-33 listSkills 返回 ok 与去重统计', res.ok === true && Array.isArray(res.skills) && res.skills.length === res.total, JSON.stringify({ total: res.total }));
     const find = res.skills.filter((s) => s.normalizedName === 'find-skills');
     ok('AC-33 同名同内容跨 Claude/Codex/CodeBuddy/共享目录只返回 1 条',
       find.length === 1 && find[0].agentIds.join(',') === 'claude,codex,codebuddy,shared' && find[0].installs === 4
-      && find[0].conflict === false, JSON.stringify(find));
+      && find[0].latest && find[0].latest.agentId, JSON.stringify(find));
     const kimi = res.skills.filter((s) => s.normalizedName === 'kimi-webbridge');
-    ok('AC-33 同名不同内容拆成 2 条且均带 conflict 标识',
-      kimi.length === 2 && kimi.every((s) => s.conflict === true) && new Set(kimi.map((s) => s.hash)).size === 2, JSON.stringify(kimi));
-    ok('AC-33 kimi 两条分别归属 Claude+Codex 与共享目录',
-      kimi.some((s) => s.agentIds.join(',') === 'claude,codex') && kimi.some((s) => s.agentIds.join(',') === 'shared'), JSON.stringify(kimi.map((s) => s.agentIds)));
+    ok('AC-33 同名不同内容合并为 1 条且取 mtime 最新版本（共享目录新版）',
+      kimi.length === 1 && kimi[0].description === '共享新版本' && kimi[0].latest.agentId === 'shared'
+      && kimi[0].agentIds.join(',') === 'claude,codex,shared' && !('conflict' in kimi[0]),
+      JSON.stringify(kimi));
+    ok('AC-33 去重结果不再包含 conflict 字段/条目',
+      res.skills.every((s) => !('conflict' in s)) && !('conflictEntries' in res) && !('conflictGroups' in res));
     const tab = res.skills.filter((s) => s.normalizedName === 'tabbit');
-    ok('AC-33 同一 Agent 两个根目录同名同内容合并为 1 条且保留 2 个路径',
+    ok('AC-33 同一 Agent 两个根目录同名合并为 1 条且保留 2 个路径',
       tab.length === 1 && tab[0].agentIds.join(',') === 'opencode' && tab[0].installs === 1 && tab[0].installPaths === 2, JSON.stringify(tab));
     ok('AC-33 嵌套插件目录中的 Skill 能被发现', res.skills.some((s) => s.normalizedName === 'obsidian-markdown'));
     ok('AC-33 内置 .system / bundled 与市场目录被排除',
@@ -1130,15 +1140,16 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     ok('AC-33 只在共享目录的 Skill 也会展示', res.skills.some((s) => s.normalizedName === 'only-shared' && s.agentIds.join(',') === 'shared'));
     const findEntry = find[0];
     const rd = skills.readSkill(findEntry.key, { home });
-    ok('AC-33 readSkill 返回 Markdown 正文、安装来源（软链/目录）且无冲突版本',
+    ok('AC-33 readSkill 返回 Markdown 正文、安装来源（软链/目录）与 latest',
       rd.ok === true && /# Find Skills/.test(rd.content) && rd.installs.length === 4
       && rd.installs.find((i) => i.agentId === 'claude').linkType === 'symlink'
       && rd.installs.find((i) => i.agentId === 'codex').linkType === 'directory'
-      && rd.conflictVersions.length === 0, JSON.stringify({ ok: rd.ok, installs: rd.installs && rd.installs.length }));
+      && rd.latest && rd.latest.agentId && !('conflictVersions' in rd), JSON.stringify({ ok: rd.ok, installs: rd.installs && rd.installs.length }));
     const rdK = skills.readSkill(kimi[0].key, { home });
-    ok('AC-33 readSkill 对冲突条目返回 2 个同名版本 key',
-      rdK.ok === true && rdK.conflictVersions.length === 2 && rdK.conflictVersions.some((v) => v.key === kimi[1].key), JSON.stringify(rdK.conflictVersions));
-    ok('AC-33 readSkill 不存在的 key 返回 ok:false', skills.readSkill('nope#0000', { home }).ok === false);
+    ok('AC-33 readSkill 对同名不同内容条目返回最新版本正文（共享新版）',
+      rdK.ok === true && /Kimi Shared New/.test(rdK.content) && rdK.latest.agentId === 'shared'
+      && rdK.installs.length === 3 && rdK.skill.description === '共享新版本', JSON.stringify({ latest: rdK.latest, desc: rdK.skill && rdK.skill.description }));
+    ok('AC-33 readSkill 不存在的 key 返回 ok:false', skills.readSkill('nope', { home }).ok === false);
   }
 
   console.log('== AC-34 Skill IPC 与界面接线（FR-42/43） ==');
@@ -1153,37 +1164,46 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
       /ipcMain\.handle\('skills:list'/.test(mainSrc) && /ipcMain\.handle\('skills:read'/.test(mainSrc)
       && /ipcMain\.handle\('skills:register'/.test(mainSrc)
       && /skillsList:/.test(preloadSrc) && /skillsRead:/.test(preloadSrc) && /skillsRegister:/.test(preloadSrc));
-    ok('AC-34 #viewSkills 替换为真实总览（无「覆盖 Agent 数」，含搜索/筛选/刷新/一键注册按钮）',
-      /id="skillsStatTotal"/.test(htmlSrc) && /id="skillsStatConflict"/.test(htmlSrc)
+    ok('AC-34 #viewSkills 为真实总览（统计卡为去重后 Skill 数 / 安装来源总数，无「覆盖 Agent 数」与「内容不一致」）',
+      /id="skillsStatTotal"/.test(htmlSrc) && /id="skillsStatSources"/.test(htmlSrc)
       && /id="skillsSearch"/.test(htmlSrc) && /id="skillsAgentFilter"/.test(htmlSrc)
       && /id="btnSkillsRefresh"/.test(htmlSrc) && /id="btnSkillsRegister"/.test(htmlSrc)
-      && /id="skillsList"/.test(htmlSrc) && /一键去重并注册到全局 Skill/.test(htmlSrc));
+      && /id="skillsList"/.test(htmlSrc) && /一键注册所有 Skill 到全局共享文件夹/.test(htmlSrc)
+      && !/一键去重/.test(htmlSrc));
     const skillsSection = htmlSrc.slice(htmlSrc.indexOf('id="viewSkills"'), htmlSrc.indexOf('id="viewMcp"'));
-    ok('AC-34 Skill 界面不出现「覆盖 Agent 数」占位', !/覆盖\s*Agent\s*数/.test(skillsSection));
-    ok('AC-34 存在 Skill 详情弹窗与安装 Agent 行渲染',
+    ok('AC-34 Skill 界面不出现「覆盖 Agent 数」与「内容不一致」', !/覆盖\s*Agent\s*数/.test(skillsSection) && !/内容不一致/.test(skillsSection));
+    ok('AC-34 存在 Skill 详情弹窗与安装 Agent 行渲染（无冲突徽标/版本切换）',
       /id="modalSkill"/.test(htmlSrc) && /id="skillDetailBody"/.test(htmlSrc)
-      && /安装的 Agent/.test(appSrc) && /内容不一致/.test(appSrc)
-      && /openSkillDetail/.test(appSrc) && /loadSkills/.test(appSrc) && /registerSkills/.test(appSrc));
-    ok('AC-34 Skill 列表与详情样式存在',
-      /\.skill-item\b/.test(cssSrc) && /\.skill-agents\b/.test(cssSrc) && /\.skill-flag\b/.test(cssSrc));
+      && /安装的 Agent/.test(appSrc) && /openSkillDetail/.test(appSrc) && /loadSkills/.test(appSrc) && /registerSkills/.test(appSrc)
+      && !/内容不一致/.test(appSrc) && !/conflictVersions/.test(appSrc) && !/skillVersions/.test(htmlSrc));
+    ok('AC-34 Skill 列表/详情样式存在且含最新来源标注',
+      /\.skill-item\b/.test(cssSrc) && /\.skill-agents\b/.test(cssSrc) && /\.skill-latest\b/.test(cssSrc)
+      && /最新/.test(appSrc));
   }
 
-  console.log('== AC-35 一键去重并注册到全局 Skill（FR-44） ==');
+  console.log('== AC-35 一键注册所有 Skill 到全局共享文件夹（FR-44） ==');
   {
     const home = mkHome();
     const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
     const skillMd = (name, body) => `---\nname: ${name}\ndescription: ${name} 描述\n---\n\n# ${body}\n`;
+    const OLD = new Date('2026-08-13T03:23:17Z');
+    const NEW = new Date('2026-10-24T10:47:15Z');
     const memoryDir = path.join(home, 'memory');
     fs.mkdirSync(memoryDir, { recursive: true });
     w(path.join(memoryDir, 'AGENTS.md'), '# master\n');
-    // 共享目录已有 find-skills、kimi(shared 版)
+    // 总文件夹与全局目录预先存在旧版 frontend-design（用于验证备份并更新为最新）
+    w(path.join(memoryDir, 'Skills', 'frontend-design', 'SKILL.md'), skillMd('frontend-design', 'Frontend Old'));
+    w(path.join(home, '.agents', 'skills', 'frontend-design', 'SKILL.md'), skillMd('frontend-design', 'Frontend Old'));
+    // 共享目录已有 find-skills、kimi(shared 新版)
     w(path.join(home, '.agents', 'skills', 'find-skills', 'SKILL.md'), skillMd('find-skills', 'Find'));
-    w(path.join(home, '.agents', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', 'Kimi Shared'));
-    // Claude：find-skills 软链；kimi 不同内容；frontend-design 独有
+    w(path.join(home, '.agents', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', 'Kimi Shared New'));
+    fs.utimesSync(path.join(home, '.agents', 'skills', 'kimi-webbridge', 'SKILL.md'), NEW, NEW);
+    // Claude：find-skills 软链；kimi 旧版；frontend-design 新版
     fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true });
     fs.symlinkSync(path.join(home, '.agents', 'skills', 'find-skills'), path.join(home, '.claude', 'skills', 'find-skills'), 'dir');
-    w(path.join(home, '.claude', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', 'Kimi Claude'));
-    w(path.join(home, '.claude', 'skills', 'frontend-design', 'SKILL.md'), skillMd('frontend-design', 'Frontend'));
+    w(path.join(home, '.claude', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', 'Kimi Claude Old'));
+    fs.utimesSync(path.join(home, '.claude', 'skills', 'kimi-webbridge', 'SKILL.md'), OLD, OLD);
+    w(path.join(home, '.claude', 'skills', 'frontend-design', 'SKILL.md'), skillMd('frontend-design', 'Frontend New'));
     // Codex 同名同内容 find-skills
     w(path.join(home, '.codex', 'skills', 'find-skills', 'SKILL.md'), skillMd('find-skills', 'Find'));
 
@@ -1193,33 +1213,36 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     const globalDir = path.join(home, '.agents', 'skills');
     ok('AC-35 registerSkills 返回 ok 与 hubDir/globalDir/统计',
       res.ok === true && res.hubDir === hubDir && res.globalDir === globalDir
-      && typeof res.addedHub === 'number' && typeof res.addedGlobal === 'number' && Array.isArray(res.entries), JSON.stringify({ ok: res.ok, addedHub: res.addedHub, addedGlobal: res.addedGlobal }));
+      && typeof res.addedHub === 'number' && typeof res.updatedHub === 'number'
+      && typeof res.addedGlobal === 'number' && typeof res.updatedGlobal === 'number'
+      && Array.isArray(res.entries), JSON.stringify({ ok: res.ok, addedHub: res.addedHub, updatedHub: res.updatedHub, addedGlobal: res.addedGlobal, updatedGlobal: res.updatedGlobal }));
     ok('AC-35 Skills 总文件夹位于 AGENTS.md 同级且名称为 Skills',
       fs.existsSync(hubDir) && fs.statSync(hubDir).isDirectory());
-    ok('AC-35 find-skills 同名同内容只汇总 1 份到总文件夹',
-      fs.existsSync(path.join(hubDir, 'find-skills', 'SKILL.md')) && fs.readdirSync(hubDir).filter((n) => n.startsWith('find-skills')).length === 1);
-    const kimiFiles = fs.readdirSync(hubDir).filter((n) => n.startsWith('kimi-webbridge--'));
-    ok('AC-35 同名不同内容以 name--hash8 分目录汇总', kimiFiles.length === 2, JSON.stringify(kimiFiles));
-    ok('AC-35 已存在的同名同内容全局条目（find-skills）视为已注册不覆盖',
-      fs.statSync(path.join(globalDir, 'find-skills')).isDirectory() && !fs.lstatSync(path.join(globalDir, 'find-skills')).isSymbolicLink()
-      && res.entries.find((e) => e.name === 'find-skills').globalAction === 'already-registered');
-    const fdLink = path.join(globalDir, 'frontend-design');
-    ok('AC-35 新 Skill 注册到 ~/.agents/skills（macOS 软链指向总文件夹）',
-      fs.lstatSync(fdLink).isSymbolicLink() && path.resolve(globalDir, fs.readlinkSync(fdLink)) === path.join(hubDir, 'frontend-design'));
-    const kimiSharedLink = res.entries.filter((e) => e.name === 'kimi-webbridge').find((e) => /Shared/.test(e.hash) || true);
-    const kimiEntries = res.entries.filter((e) => e.name === 'kimi-webbridge');
-    ok('AC-35 kimi 共享版本复用已有全局条目，另一版本用 name--hash8 软链注册',
-      kimiEntries.length === 2
-      && kimiEntries.some((e) => e.globalAction === 'already-registered')
-      && kimiEntries.some((e) => e.globalAction === 'linked' && fs.lstatSync(path.join(globalDir, e.folder)).isSymbolicLink()),
-      JSON.stringify(kimiEntries));
+    ok('AC-35 find-skills 同名同内容只汇总 1 份到总文件夹，已存在的全局同内容条目视为已注册',
+      fs.existsSync(path.join(hubDir, 'find-skills', 'SKILL.md'))
+      && res.entries.find((e) => e.name === 'find-skills').globalAction === 'already-registered'
+      && fs.statSync(path.join(globalDir, 'find-skills')).isDirectory() && !fs.lstatSync(path.join(globalDir, 'find-skills')).isSymbolicLink());
+    ok('AC-35 kimi-webbridge 合并为 1 个目录且内容为最新版本（共享新版）',
+      fs.readdirSync(hubDir).filter((n) => n.startsWith('kimi-webbridge')).join(',') === 'kimi-webbridge'
+      && fs.readFileSync(path.join(hubDir, 'kimi-webbridge', 'SKILL.md'), 'utf8').includes('Kimi Shared New')
+      && res.entries.find((e) => e.name === 'kimi-webbridge').globalAction === 'already-registered');
+    ok('AC-35 已有不同内容的 frontend-design 先备份到 .backups 再更新为最新版本并重建全局软链',
+      fs.readFileSync(path.join(hubDir, 'frontend-design', 'SKILL.md'), 'utf8').includes('Frontend New')
+      && fs.lstatSync(path.join(globalDir, 'frontend-design')).isSymbolicLink()
+      && path.resolve(globalDir, fs.readlinkSync(path.join(globalDir, 'frontend-design'))) === path.join(hubDir, 'frontend-design')
+      && fs.existsSync(path.join(hubDir, '.backups')) && fs.readdirSync(path.join(hubDir, '.backups')).some((n) => n.startsWith('frontend-design'))
+      && fs.existsSync(path.join(globalDir, '.backups')) && fs.readdirSync(path.join(globalDir, '.backups')).some((n) => n.startsWith('frontend-design'))
+      && res.updatedHub === 1 && res.updatedGlobal === 1, JSON.stringify({ updatedHub: res.updatedHub, updatedGlobal: res.updatedGlobal, entries: res.entries }));
     ok('AC-35 原 Agent 目录保持不变（未删除/未改写）',
-      fs.readFileSync(path.join(home, '.claude', 'skills', 'kimi-webbridge', 'SKILL.md'), 'utf8').includes('Kimi Claude')
-      && fs.readFileSync(path.join(home, '.agents', 'skills', 'kimi-webbridge', 'SKILL.md'), 'utf8').includes('Kimi Shared')
-      && fs.existsSync(path.join(home, '.claude', 'skills', 'frontend-design', 'SKILL.md')));
+      fs.readFileSync(path.join(home, '.claude', 'skills', 'kimi-webbridge', 'SKILL.md'), 'utf8').includes('Kimi Claude Old')
+      && fs.readFileSync(path.join(home, '.claude', 'skills', 'frontend-design', 'SKILL.md'), 'utf8').includes('Frontend New')
+      && fs.existsSync(path.join(home, '.agents', 'skills', 'kimi-webbridge', 'SKILL.md')));
+    ok('AC-35 备份目录不参与 Skill 扫描（不产生额外同名条目）',
+      skills.listSkills({ home }).skills.filter((x) => x.normalizedName === 'frontend-design').length === 1);
     const res2 = skills.registerSkills({ home, memoryDir, platform: 'darwin' });
-    ok('AC-35 第二次执行幂等（addedHub=0、addedGlobal=0）',
-      res2.ok === true && res2.addedHub === 0 && res2.addedGlobal === 0, JSON.stringify({ addedHub: res2.addedHub, addedGlobal: res2.addedGlobal, entries: res2.entries.map((e) => [e.name, e.hubAction, e.globalAction]) }));
+    ok('AC-35 第二次执行幂等（added/updated 均为 0）',
+      res2.ok === true && res2.addedHub === 0 && res2.updatedHub === 0 && res2.addedGlobal === 0 && res2.updatedGlobal === 0,
+      JSON.stringify({ addedHub: res2.addedHub, updatedHub: res2.updatedHub, addedGlobal: res2.addedGlobal, updatedGlobal: res2.updatedGlobal, entries: res2.entries.map((e) => [e.name, e.hubAction, e.globalAction]) }));
 
     // Windows 复制模式
     const home2 = mkHome();
@@ -1232,6 +1255,27 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
       resW.ok === true && fs.existsSync(path.join(winLink, 'SKILL.md')) && !fs.lstatSync(winLink).isSymbolicLink(), JSON.stringify(resW.entries));
     fs.rmSync(home, { recursive: true, force: true });
     fs.rmSync(home2, { recursive: true, force: true });
+  }
+
+  console.log('== AC-36 记忆管理覆盖全球主流 Agent（默认隐藏，安装后自动展示） ==');
+  {
+    const { AGENTS } = require('../lib/agents');
+    const switcher = require('../lib/switcher');
+    const ids = AGENTS.map((a) => a.id);
+    ok('AC-36 AGENTS 共 29 个且 id 唯一', AGENTS.length === 29 && new Set(ids).size === 29, String(AGENTS.length));
+    const globalMust = ['cursor', 'windsurf', 'cline', 'roo', 'kilocode', 'continue', 'amp', 'goose', 'kiro', 'warp', 'crush', 'droid', 'augment', 'junie', 'zed'];
+    ok('AC-36 包含 15 个全球主流新增 Agent', globalMust.every((id) => ids.includes(id)), globalMust.filter((id) => !ids.includes(id)).join(','));
+    ok('AC-36 每个 Agent 都有 detect / 全局记忆 read / sw 切换定义',
+      AGENTS.every((a) => Array.isArray(a.detect) && a.detect.length && a.read.some((f) => f.kind === 'global') && a.sw && (a.sw.target || a.sw.aux)));
+    const home = mkHome(); // 仅含 .claude/CLAUDE.md
+    const ctx = switcher.makeCtx({ home, masterPath: path.join(home, 'memory', 'AGENTS.md'), copyMode: false });
+    const st1 = switcher.listStatus(ctx).map((s) => s.id);
+    ok('AC-36 默认只展示已安装/有记忆的 Agent（未安装的 Cursor/Windsurf 等不出现）',
+      st1.includes('claude') && !st1.includes('cursor') && !st1.includes('windsurf') && !st1.includes('cline'), st1.join(','));
+    fs.mkdirSync(path.join(home, '.cursor'), { recursive: true });
+    const st2 = switcher.listStatus(ctx).map((s) => s.id);
+    ok('AC-36 创建 ~/.cursor 检测目录后 Cursor 自动出现在记忆管理', st2.includes('cursor'), st2.join(','));
+    fs.rmSync(home, { recursive: true, force: true });
   }
 
   console.log(`\n全部通过：${passed} 项`);

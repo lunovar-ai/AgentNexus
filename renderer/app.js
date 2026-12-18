@@ -20,7 +20,7 @@ const S = {
   native: { id: null, name: '', path: '', mode: '', confirm: false, tab: 'preview' },
   history: { versions: [], fromId: null, toId: null },
   sessions: { agentId: null, agentName: '', supported: true, list: [], filter: '', note: '' },
-  skills: { list: [], agents: [], total: 0, conflictEntries: 0, filter: '', agentFilter: '', loading: false }
+  skills: { list: [], agents: [], total: 0, sourceTotal: 0, filter: '', agentFilter: '', loading: false }
 };
 
 let toastTimer = null;
@@ -1178,7 +1178,7 @@ async function loadSkills() {
     S.skills.list = r.skills || [];
     S.skills.agents = r.agents || [];
     S.skills.total = r.total || 0;
-    S.skills.conflictEntries = r.conflictEntries || 0;
+    S.skills.sourceTotal = r.sourceTotal != null ? r.sourceTotal : (r.skills || []).reduce((n, x) => n + (x.installPaths || x.installs || 0), 0);
     renderSkills();
   } catch (e) {
     if (listEl) listEl.innerHTML = `<div class="skill-empty">${esc((e && e.message) || String(e))}</div>`;
@@ -1189,7 +1189,7 @@ async function loadSkills() {
 
 function renderSkills() {
   $('#skillsStatTotal').textContent = String(S.skills.total || 0);
-  $('#skillsStatConflict').textContent = String(S.skills.conflictEntries || 0);
+  $('#skillsStatSources').textContent = String(S.skills.sourceTotal || 0);
   const sel = $('#skillsAgentFilter');
   if (sel) {
     const opts = '<option value="">全部 Agent</option>' + (S.skills.agents || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
@@ -1214,7 +1214,7 @@ function renderSkills() {
     const names = (s.agents || []).map((a) => a.name);
     return `<div class="skill-item" data-skill-key="${esc(s.key)}" role="button" tabindex="0">
       <div class="skill-top">
-        <div class="skill-name">${esc(s.name)}${s.conflict ? ' <span class="skill-flag">内容不一致</span>' : ''}</div>
+        <div class="skill-name">${esc(s.name)}</div>
         <span class="small mono">${esc(s.hash8)} · ${esc(s.installs)} 个来源</span>
       </div>
       ${s.descriptionText ? `<div class="skill-desc">${esc(s.descriptionText)}</div>` : ''}
@@ -1228,27 +1228,16 @@ async function openSkillDetail(key) {
   if (!r || !r.ok) { toast((r && r.error) || '读取 Skill 失败', true); return; }
   S.skills.currentKey = key;
   const s = r.skill;
+  const latest = r.latest || s.latest || {};
   $('#skillDetailTitle').textContent = s.name;
-  $('#skillDetailLead').textContent = [s.descriptionText, 'hash ' + s.hash8, (r.installs || []).length + ' 个安装来源'].filter(Boolean).join(' · ');
-  $('#skillDetailConflict').classList.toggle('hidden', !s.conflict);
-  const versions = r.conflictVersions || [];
-  const vb = $('#skillVersions');
-  if (versions.length > 1) {
-    vb.classList.remove('hidden');
-    vb.innerHTML = '<span class="small" style="align-self:center">同名版本：</span>' + versions.map((v) => {
-      const item = (S.skills.list || []).find((x) => x.key === v.key);
-      const names = item ? (item.agents || []).map((a) => a.name) : [];
-      return `<button class="btn sm ${v.key === key ? 'active' : ''}" data-skill-version="${esc(v.key)}" type="button">${esc(v.hash8)}（${esc(names.join('、') || v.agentIds.join('、'))}）</button>`;
-    }).join('');
-  } else {
-    vb.classList.add('hidden');
-    vb.innerHTML = '';
-  }
+  $('#skillDetailLead').textContent = [s.descriptionText, 'hash ' + s.hash8, '最新版本来自 ' + (latest.agentName || '—'), (r.installs || []).length + ' 个安装来源'].filter(Boolean).join(' · ');
   const rows = [];
   for (const i of (r.installs || [])) {
     const paths = i.paths && i.paths.length ? i.paths : [i.path];
+    const isLatest = latest.agentId === i.agentId && paths.includes(latest.path || i.path);
     paths.forEach((p, idx) => {
-      rows.push(`<div class="si-row"><span class="si-agent">${esc(i.agentName)}</span><span class="si-path">${esc(p)}${idx === 0 && paths.length > 1 ? '（等 ' + paths.length + ' 处）' : ''}</span><span class="si-type">${i.linkType === 'symlink' ? '软链' : '目录'}</span></div>`);
+      const tag = isLatest && (latest.path || i.path) === p ? ' <span class="skill-latest">最新</span>' : '';
+      rows.push(`<div class="si-row"><span class="si-agent">${esc(i.agentName)}${tag}</span><span class="si-path">${esc(p)}${idx === 0 && paths.length > 1 ? '（等 ' + paths.length + ' 处）' : ''}</span><span class="si-type">${i.linkType === 'symlink' ? '软链' : '目录'}</span></div>`);
     });
   }
   $('#skillInstalls').innerHTML = rows.join('') || '<div class="small">没有安装来源记录</div>';
@@ -1264,7 +1253,7 @@ async function registerSkills() {
   if (!btn || btn.disabled) return;
   const oldText = btn.textContent;
   btn.disabled = true;
-  btn.textContent = '正在去重并注册…';
+  btn.textContent = '正在注册所有 Skill…';
   try {
     const r = await window.api.skillsRegister();
     if (!r || !r.ok) {
@@ -1275,7 +1264,7 @@ async function registerSkills() {
     }
     const already = (r.entries || []).filter((e) => e.globalAction === 'already-registered').length;
     box.className = 'skill-result';
-    box.innerHTML = `已去重并注册：新增汇总到 Skills 总文件夹 <b>${esc(r.addedHub)}</b> 个 · 注册到全局 Skill <b>${esc(r.addedGlobal)}</b> 个 · 已注册/已存在 ${esc(already)} 个${r.skipped ? ' · 跳过 ' + esc(r.skipped) + ' 个' : ''}` +
+    box.innerHTML = `已注册所有 Skill（同名取最新版本）：Skills 总文件夹 新增 <b>${esc(r.addedHub)}</b> 个 / 更新 <b>${esc(r.updatedHub || 0)}</b> 个 · 全局共享文件夹（~/.agents/skills）新增 <b>${esc(r.addedGlobal)}</b> 个 / 更新 <b>${esc(r.updatedGlobal || 0)}</b> 个 · 已存在/已注册 ${esc(already)} 个${r.skipped ? ' · 跳过 ' + esc(r.skipped) + ' 个' : ''}` +
       `<div class="mono">总文件夹：${esc(r.hubDir)}<br>全局 Skill：${esc(r.globalDir)}</div>` +
       ((r.errors && r.errors.length) ? `<ul>${r.errors.slice(0, 6).map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : '');
     box.classList.remove('hidden');
@@ -1380,7 +1369,7 @@ function bindV2() {
   $('#btnSessionsClose').addEventListener('click', () => $('#modalSessions').classList.add('hidden'));
   $('#modalSessions').addEventListener('click', (e) => { if (e.target.id === 'modalSessions') $('#modalSessions').classList.add('hidden'); });
 
-  // Skill 管理（扫描去重总览 / 详情 / 一键去重并注册全局 Skill）
+  // Skill 管理（扫描去重总览 / 详情 / 一键注册所有 Skill 到全局共享文件夹）
   $('#skillsSearch').addEventListener('input', () => { S.skills.filter = $('#skillsSearch').value || ''; renderSkills(); });
   $('#skillsAgentFilter').addEventListener('change', () => { S.skills.agentFilter = $('#skillsAgentFilter').value || ''; renderSkills(); });
   $('#btnSkillsRefresh').addEventListener('click', loadSkills);
@@ -1393,10 +1382,6 @@ function bindV2() {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const it = e.target.closest('[data-skill-key]');
     if (it) { e.preventDefault(); await openSkillDetail(it.dataset.skillKey); }
-  });
-  $('#skillVersions').addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-skill-version]');
-    if (b) await openSkillDetail(b.dataset.skillVersion);
   });
   $('#btnSkillClose').addEventListener('click', () => $('#modalSkill').classList.add('hidden'));
   $('#modalSkill').addEventListener('click', (e) => { if (e.target.id === 'modalSkill') $('#modalSkill').classList.add('hidden'); });

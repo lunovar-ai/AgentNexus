@@ -9,7 +9,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏、可收费」：
 - **首次使用向导**：4 步完成 —— ① 配置 API Key（DeepSeek / 通义千问 / Kimi / 智谱 GLM / 豆包 / MiniMax / 硅基流动 / OpenAI / 任意 OpenAI 兼容接口；模型为**下拉框**，只列官方当前支持并标注推荐的模型）② 选择存放位置（默认系统「文档」下的 AgentMemoryHub 文件夹）③ 扫描并整理（展示检测到的 Agent 与记忆文件清单；**点击任意文件可弹窗查看内容**，也可用系统默认应用打开；只生成预览，**点「下一步」才写入 AGENTS.md**）④ 询问是否切换为全局通用记忆
 - **步骤条可点击任意跳转**：4 个步骤随时可点；但第 4 步「切换启用」必须前 3 步全部完成，否则会弹出提示说明还缺哪一步
 - **界面**：复古像素印刷风（奶油纸底 + 墨紫描边 + 硬投影 + 点阵背景），与像素复古图标统一；全应用悬浮反馈统一为上浮 1px + 硬投影加深；主界面采用左侧导航栏（记忆管理 / Skill 管理 / MCP 管理；Skill 管理已上线，MCP 管理为「规划中」占位界面）
-- **自动扫描**：按官方文档固定路径读取 14 个主流 Agent 的全局记忆（见下表），跳过空文件与通用记忆本身，自动去重
+- **自动扫描**：覆盖 29 个全球主流 Agent 的全局记忆路径（见下表），**默认只展示已检测到安装（或已有记忆）的 Agent，用户安装对应 Agent 后自动出现**；跳过空文件与通用记忆本身，自动去重
 - **AI 整理**：调用大模型合并、去重、精简为一份通用全局记忆 `AGENTS.md`；**只支持 API Key 整理**，AI 失败或未配置 Key 时返回错误、不写主文件、不产生新版本（不提供本地拼接与静默回退）
 - **一键切换**：全部切为通用版 / 全部切回自带 / 单独切换某个 Agent；实时显示每个 Agent 的状态
 - **存储位置可自定义**：默认位置可一键更改，更改后自动把各 Agent 入口重新指向新位置
@@ -24,7 +24,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏、可收费」：
 - **定时整理（免费）**：默认每天早上 05:00，打开设置即可直接勾选启用，也可修改时间并选择每天 / 每周（分段按钮）；应用关闭窗口后最小化到托盘继续后台运行。
 - **自动整理（Pro）**：每 60 秒比对各 Agent 记忆文件指纹（路径 + 大小 + mtime + 内容 SHA-1），有变化且去抖 60 秒后自动整理一次。
 - **方案选择弹窗**：点击顶部 Free / Pro 徽标可查看免费版与 Pro 版能力对比，并直接在弹窗内粘贴激活码升级 Pro。
-- **Skill 管理**：扫描全球主流 Agent（约 28 个，含 Claude Code、Codex CLI、Cursor、GitHub Copilot、Gemini CLI、OpenCode、Windsurf、Cline、Roo Code、Kilo Code、Continue、Amp、Goose、Kiro、Warp、Crush、Factory Droid、Augment Code、Junie、Zed、Grok CLI、Trae、Qoder、Zcode、CodeBuddy、WorkBuddy 国际版 / 国内版、Qwen Code、iFlow CLI 及共享目录 `~/.agents/skills`）的用户级 Skill 目录，按 `名称 + 内容 hash` 去重：同名同内容合并为一条并在下方一行展示安装的 Agent；同名但内容不一致不合并，拆成多条并标「内容不一致」。支持搜索、Agent 筛选、Markdown 详情与同名版本切换；「一键去重并注册到全局 Skill」会把去重后的 Skill 汇总到 `AGENTS.md` 同级的 `Skills/` 文件夹，并注册到 `~/.agents/skills/`（macOS 软链 / Windows 复制），不删除、不改写各 Agent 原目录。
+- **Skill 管理**：扫描全球主流 Agent（29 个 Agent + 共享目录 `~/.agents/skills`）的用户级 Skill 目录，按 `name` 去重：同名 Skill 合并为一条并自动取最新版本（按 `SKILL.md` 修改时间），在名称下方一行展示安装的 Agent；支持搜索、Agent 筛选、Markdown 详情（标注最新版本来源与全部安装来源）。「一键注册所有 Skill 到全局共享文件夹」会把所有 Skill 的最新版本汇总到 `AGENTS.md` 同级的 `Skills/` 文件夹，并注册到全部 Agent 都能识别的共享 Skill 文件夹 `~/.agents/skills/`（macOS 软链 / Windows 复制）；已存在不同内容时先备份到 `.backups/` 再更新，不删除、不改写各 Agent 原目录。
 - **本地会话记录**：点击任意 Agent 卡片可弹出该 Agent 在本机保存的会话记录列表（标题 / 项目目录 / 更新时间 / 消息数），支持搜索并点开查看完整用户 / 助手消息（Markdown 排版）。已适配 Claude Code、Codex CLI（含 `.jsonl.zst`）、Grok CLI、OpenCode、WorkBuddy 国际版、WorkBuddy 国内版；其余 Agent 显示「未发现本地会话记录目录」。全程只读，不修改任何会话文件。
 - **离线许可（Pro）**：激活码为 Ed25519 签名载荷（含 plan、email、expiresAt），公钥内置、校验不联网；过期后 Pro 能力停用，已有数据与历史只读可用。
 - **单 Agent 自带记忆编辑**：每个 Agent 卡片提供「编辑自带记忆」——只改该 Agent 自己的文件（通用模式下即 `.own` 备份），**绝不修改通用版 `AGENTS.md`**，不改软链与切换状态；保存前展示脱敏报告，保存后该 Agent 标记「待整理」，顶部横幅提醒「有 N 个 Agent 记忆已更新，尚未整理进通用版」，下次整理后清除。
@@ -94,9 +94,24 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏、可收费」：
 | Gemini CLI | `~/.gemini/GEMINI.md` | 直接软链/复制 |
 | Qwen Code | `~/.qwen/QWEN.md` | 直接软链/复制 |
 | iFlow CLI | `~/.iflow/IFLOW.md` | 直接软链/复制 |
+| Cursor | `~/.cursor/AGENTS.md`、`~/.cursor/rules/*.mdc`（候选） | 直接软链/复制 |
+| Windsurf | `~/.codeium/windsurf/memories/global_rules.md`（候选） | 直接软链/复制 |
+| Cline | `~/.cline/AGENTS.md`（候选） | 直接软链/复制 |
+| Roo Code | `~/.roo/rules/*.md`（候选） | 直接软链/复制到 `~/.roo/rules/AGENTS.md` |
+| Kilo Code | `~/.kilocode/rules/*.md`（候选） | 直接软链/复制到 `~/.kilocode/rules/AGENTS.md` |
+| Continue | `~/.continue/rules/*.md`（候选） | 直接软链/复制到 `~/.continue/rules/AGENTS.md` |
+| Amp | `~/.config/amp/AGENTS.md`（候选） | 直接软链/复制 |
+| Goose | `~/.config/goose/AGENTS.md`（候选） | 直接软链/复制 |
+| Kiro | `~/.kiro/steering/*.md`（候选） | 直接软链/复制到 `~/.kiro/steering/AGENTS.md` |
+| Warp | `~/.warp/AGENTS.md`（候选） | 直接软链/复制 |
+| Crush | `~/.config/crush/CRUSH.md`（候选） | 直接软链/复制 |
+| Factory Droid | `~/.factory/AGENTS.md`（候选） | 直接软链/复制 |
+| Augment Code | `~/.augment/AGENTS.md`（候选） | 直接软链/复制 |
+| Junie | `~/.junie/guidelines.md`（候选） | 直接软链/复制 |
+| Zed | `~/.config/zed/AGENTS.md`（候选） | 直接软链/复制 |
 
 > 说明：ChatGPT 网页版记忆存于云端账号、没有本地文件，无法纳入；DeepSeek Harness（DSH）**暂不支持文件级接管**（本期暂缓，不引入 MCP/hook 注入方案）。
-> 各 Agent 的路径以官方文档为准，集中在 `lib/agents.js`，新增 Agent 只需在目录里加一条。
+> 各 Agent 的路径以官方文档为准，集中在 `lib/agents.js`（共 29 个）；标注「候选」的为按公开约定整理、本机尚未安装验证的路径，目录不存在时不会显示。未安装的 Agent 默认隐藏，安装后（检测目录存在）自动展示。
 
 ## 跨平台切换策略
 

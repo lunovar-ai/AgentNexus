@@ -237,7 +237,7 @@
       <div class="agent-grid" id="agentGrid"></div>
     </section>
 
-    <!-- Skill 管理（扫描去重总览 / 详情 / 一键去重并注册全局 Skill） -->
+    <!-- Skill 管理（扫描去重总览 / 详情 / 一键注册所有 Skill 到全局共享文件夹） -->
     <section id="viewSkills" class="wrap hidden">
       <div class="topbar">
         <div class="page-title">
@@ -248,7 +248,7 @@
       </div>
       <div class="skill-stats">
         <div class="big-stat a"><div class="n" id="skillsStatTotal">—</div><div class="l">去重后 Skill 数</div></div>
-        <div class="big-stat c"><div class="n" id="skillsStatConflict">—</div><div class="l">内容不一致条目</div></div>
+        <div class="big-stat c"><div class="n" id="skillsStatSources">—</div><div class="l">安装来源总数</div></div>
       </div>
       <div class="card skill-card">
         <div class="skill-tools">
@@ -257,9 +257,9 @@
             <option value="">全部 Agent</option>
           </select>
           <button class="btn sm" id="btnSkillsRefresh" type="button">刷新</button>
-          <button class="btn sm primary" id="btnSkillsRegister" type="button" title="把去重后的 Skill 汇总到 AGENTS.md 同级的 Skills 文件夹，并注册到 ~/.agents/skills">一键去重并注册到全局 Skill</button>
+          <button class="btn sm primary" id="btnSkillsRegister" type="button" title="把所有 Skill 的最新版本注册到全部 Agent 都能识别的共享 Skill 文件夹 ~/.agents/skills（同时在 AGENTS.md 同级 Skills 文件夹保留规范副本）">一键注册所有 Skill 到全局共享文件夹</button>
         </div>
-        <div class="hint skill-hint">去重规则：同名同内容的 Skill 合并为一条（下方一行展示安装的 Agent）；同名但内容不一致的 Skill 不合并，拆成多条并标「内容不一致」。</div>
+        <div class="hint skill-hint">去重规则：同名 Skill 合并为一条，自动取最新版本（按 SKILL.md 修改时间）；下方一行展示安装的 Agent。</div>
         <div class="skill-result hidden" id="skillsResult"></div>
         <div class="skill-list" id="skillsList"></div>
       </div>
@@ -520,9 +520,7 @@
         <h2 id="skillDetailTitle">Skill 详情</h2>
         <p class="lead" id="skillDetailLead"></p>
       </div>
-      <span class="badge amber hidden" id="skillDetailConflict">内容不一致</span>
     </div>
-    <div class="skill-versions hidden" id="skillVersions"></div>
     <div class="skill-installs" id="skillInstalls"></div>
     <div id="skillDetailBody" class="md-body skill-md"></div>
     <div class="close-row">

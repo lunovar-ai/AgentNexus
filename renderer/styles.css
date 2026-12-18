@@ -572,14 +572,12 @@ a.link:hover { color: var(--ink); }
 .skill-item .skill-name { font-weight: 800; font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; word-break: break-all; }
 .skill-item .skill-desc { margin-top: 4px; font-size: 12px; color: var(--ink-2); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .skill-item .skill-agents { margin-top: 6px; font-size: 11.5px; color: var(--muted); font-weight: 700; line-height: 1.5; word-break: break-word; }
-.skill-flag {
-  display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
-  border: 1.5px solid var(--ink); background: var(--orange-soft); color: var(--ink);
-  font-family: var(--font-mono); font-size: 10.5px; font-weight: 800;
+.skill-latest {
+  display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+  border: 1.5px solid var(--ink); background: var(--teal); color: #fff;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 800; vertical-align: middle;
 }
 .skill-empty { border: 2px dashed rgba(33, 24, 56, .25); border-radius: 12px; padding: 28px 16px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.8; }
-.skill-versions { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
-.skill-versions .btn.sm.active { background: var(--ink); color: #fff6e5; box-shadow: 2px 2px 0 var(--orange); }
 .skill-installs { border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 8px 12px; margin-bottom: 10px; font-size: 12px; max-height: 22vh; overflow: auto; }
 .skill-installs .si-row { display: flex; gap: 10px; align-items: baseline; padding: 5px 0; border-bottom: 1px dashed rgba(33, 24, 56, .16); }
 .skill-installs .si-row:last-child { border-bottom: none; }

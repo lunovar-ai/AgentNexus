@@ -125,7 +125,7 @@ node scripts/issue-license.js --key ../AgentMemoryHub-license-private.pem --emai
 # macOS（在 Mac 上执行，等价于 npm run build）
 npm run build
 # 或手动执行
-npx @electron/packager . AgentMemoryHub --platform=darwin --arch=arm64 --icon=assets/icon.icns --out=dist --overwrite --app-bundle-id=com.agentmemoryhub.app
+npx @electron/packager . AgentMemoryHub --platform=darwin --arch=arm64 --icon=assets/icon.icns --out=dist --overwrite --app-bundle-id=com.agentmemoryhub.app --ignore='^/(test|docs|scripts|dist|\.git)'
 # Windows（在 Windows 上执行）
 npx @electron/packager . AgentMemoryHub --platform=win32 --arch=x64 --icon=assets/icon.ico --out=dist --overwrite
 ```

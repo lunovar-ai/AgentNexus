@@ -31,5 +31,7 @@ contextBridge.exposeInMainWorld('api', {
   licenseActivate: (key) => ipcRenderer.invoke('license:activate', key),
   planGet: () => ipcRenderer.invoke('plan:get'),
   requestExit: () => ipcRenderer.invoke('app:requestExit'),
-  openExternal: (url) => ipcRenderer.invoke('app:openExternal', url)
+  openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
+  sessionsList: (agentId) => ipcRenderer.invoke('sessions:list', agentId),
+  sessionsRead: (agentId, sessionId) => ipcRenderer.invoke('sessions:read', agentId, sessionId)
 });

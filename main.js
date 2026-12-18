@@ -17,6 +17,7 @@ const licenseLib = require('./lib/license');
 const consolidateLib = require('./lib/consolidate');
 const exitGuard = require('./lib/exit-guard');
 const diffLib = require('./lib/diff');
+const sessionsLib = require('./lib/sessions');
 
 app.setName('AgentMemoryHub');
 try {
@@ -536,6 +537,17 @@ function registerIpc() {
 
   ipcMain.handle('app:openExternal', (_e, url) => {
     if (typeof url === 'string' && /^https?:\/\//.test(url)) shell.openExternal(url);
+  });
+
+  // ---------- 本地会话记录（FR-39，只读） ----------
+  ipcMain.handle('sessions:list', (_e, agentId) => {
+    try { return sessionsLib.listSessions(agentId, { home: HOME }); }
+    catch (e) { return { ok: false, error: '读取会话列表失败：' + ((e && e.message) || e), sessions: [], total: 0 }; }
+  });
+
+  ipcMain.handle('sessions:read', (_e, agentId, sessionId) => {
+    try { return sessionsLib.readSession(agentId, sessionId, { home: HOME }); }
+    catch (e) { return { ok: false, error: '读取会话失败：' + ((e && e.message) || e) }; }
   });
 }
 

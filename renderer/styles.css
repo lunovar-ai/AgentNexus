@@ -448,3 +448,49 @@ a.link:hover { color: var(--ink); }
   --md-table-head: rgba(244, 236, 217, .12);
 }
 .md-body-dark pre { border-color: rgba(244, 236, 217, .25); }
+
+/* ===================== Task 9/10：定时频率分段 / 方案选择 / 会话记录 ===================== */
+.plan-btn { cursor: pointer; transition: transform var(--hover-ease), box-shadow var(--hover-ease); }
+.plan-btn:hover { transform: var(--hover-lift); box-shadow: 2px 2px 0 var(--ink); }
+.sched-freq { padding: 2px; }
+.sched-freq button { padding: 4px 12px; font-size: 12.5px; }
+
+.plan-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 6px; }
+@media (max-width: 700px) { .plan-grid { grid-template-columns: 1fr; } }
+.plan-card {
+  border: 2px solid var(--ink); border-radius: 14px; padding: 16px 18px; background: var(--paper);
+  display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow-sm);
+}
+.plan-card.pro { background: var(--purple-soft); }
+.plan-card .plan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.plan-card h3 { margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 800; }
+.plan-list { margin: 0; padding-left: 20px; font-size: 12.5px; line-height: 1.75; color: var(--ink-2); flex: 1; }
+.plan-list li { margin: 2px 0; }
+.plan-list li::marker { color: var(--teal); }
+.plan-card .btn { align-self: flex-start; }
+.plan-activate { margin-top: 2px; }
+.plan-activate .input { flex: 1; min-width: 160px; }
+
+.agent[data-agent-card] { cursor: pointer; }
+.sess-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.sess-head .lead { margin-bottom: 8px; word-break: break-all; user-select: text; }
+.sess-tools { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.sess-tools .input { flex: 1; }
+.sess-list { display: flex; flex-direction: column; gap: 8px; max-height: 54vh; overflow: auto; padding-right: 4px; }
+.sess-item {
+  border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 10px 13px;
+  cursor: pointer; transition: transform var(--hover-ease), box-shadow var(--hover-ease), background var(--hover-ease);
+}
+.sess-item:hover { transform: var(--hover-lift); box-shadow: var(--hover-shadow); background: var(--card); }
+.sess-item .sess-title { font-weight: 800; font-size: 13.5px; line-height: 1.45; word-break: break-word; }
+.sess-item .sess-sub { margin-top: 4px; display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.sess-item .sess-sub .mono { font-size: 11px; }
+.sess-empty { padding: 26px 16px; text-align: center; color: var(--muted); font-size: 13px; border: 2px dashed rgba(33, 24, 56, .25); border-radius: 12px; line-height: 1.8; }
+.sess-meta { font-size: 12px; color: var(--ink-2); font-weight: 600; margin-bottom: 10px; word-break: break-all; user-select: text; }
+.sess-messages { display: flex; flex-direction: column; gap: 12px; max-height: 56vh; overflow: auto; padding-right: 4px; }
+.sess-msg { border: 2px solid var(--ink); border-radius: 12px; padding: 10px 14px; background: var(--card); box-shadow: var(--shadow-sm); }
+.sess-msg.user { background: var(--teal-soft); }
+.sess-msg.assistant { background: var(--paper); }
+.sess-msg .sess-role { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--font-mono); font-size: 11px; font-weight: 800; letter-spacing: .04em; color: var(--ink-2); margin-bottom: 6px; }
+.sess-msg .sess-md { font-size: 13px; }
+.sess-msg .sess-md pre { max-height: 32vh; }

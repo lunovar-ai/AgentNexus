@@ -17,9 +17,9 @@ const S = {
   },
   plan: { plan: 'free' },
   schedule: null,
-  schedTimeChosen: false,
   native: { id: null, name: '', path: '', mode: '', confirm: false, tab: 'preview' },
-  history: { versions: [], fromId: null, toId: null }
+  history: { versions: [], fromId: null, toId: null },
+  sessions: { agentId: null, agentName: '', supported: true, list: [], filter: '', note: '' }
 };
 
 let toastTimer = null;
@@ -600,8 +600,8 @@ function renderDash() {
   if (pb) {
     const isPro = S.plan && S.plan.plan === 'pro';
     pb.textContent = isPro ? ('Pro' + (S.plan.expiresAt ? ' · 至 ' + S.plan.expiresAt.slice(0, 10) : '')) : 'Free';
-    pb.className = 'badge ' + (isPro ? 'green' : 'gray');
-    pb.title = isPro ? 'Pro 已激活' : '当前为免费版（定时整理可用；自动整理需 Pro）';
+    pb.className = 'badge plan-btn ' + (isPro ? 'green' : 'gray');
+    pb.title = isPro ? 'Pro 已激活（点击查看方案）' : '当前为免费版（点击查看免费版 / Pro 版方案）';
   }
   // 待整理横幅（FR-31）
   const dirty = Array.isArray(S.cfg.dirtyAgents) ? S.cfg.dirtyAgents : [];
@@ -648,7 +648,7 @@ function renderDash() {
     if (a.channel === 'aux') note = isG ? '原文件原位不动 · 通过官方覆盖/附加规则入口生效' : '原文件原位不动（使用自带记忆）';
     else if (isG) note = a.original === 'own' ? '原文件就地保留为 .own，可随时切回' : '原本无自带文件，直接使用通用版';
     else note = a.original === 'present' ? '正在使用自带全局记忆' : a.original === 'own' ? '原文件待还原' : '原本没有自带全局记忆';
-    return `<div class="agent">
+    return `<div class="agent" data-agent-card="${esc(a.id)}" title="点击查看该 Agent 的本地会话记录">
       <div class="row1">
         <div class="name"><span class="dot" style="background:${esc(a.color)}"></span>${esc(a.name)}${dirtySet.has(a.id) ? ' <span class="badge amber" title="该 Agent 的自带记忆已编辑，尚未整理进通用版">待整理</span>' : ''}</div>
         <span class="badge ${isG ? 'green' : 'gray'}">${isG ? '通用版' : '自带'}</span>
@@ -720,9 +720,8 @@ async function openSettings() {
   } catch (e) { /* ignore */ }
   const sg = S.schedule || {};
   const sch = sg.schedule || S.cfg.schedule || { enabled: false, time: null, freq: 'daily' };
-  S.schedTimeChosen = !!sch.time;
   $('#setSchedTime').value = sch.time || sg.defaultTime || '05:00';
-  $('#setSchedFreq').value = sch.freq || 'daily';
+  setSchedFreq(sch.freq === 'weekly' ? 'weekly' : 'daily');
   $('#setSchedEnabled').checked = !!sch.enabled;
   $('#setAutoEnabled').checked = !!(sg.autoConsolidate && sg.autoConsolidate.enabled);
   $('#setLicenseKey').value = '';
@@ -731,16 +730,25 @@ async function openSettings() {
   $('#modalSettings').classList.remove('hidden');
 }
 
-// 定时整理控件状态（未选时间时禁用开关，FR-17）
+function schedFreqOf() {
+  const b = $('#setSchedFreqSeg button.active');
+  return b && b.dataset.freq === 'weekly' ? 'weekly' : 'daily';
+}
+
+function setSchedFreq(freq) {
+  $$('#setSchedFreqSeg button').forEach((b) => b.classList.toggle('active', b.dataset.freq === (freq === 'weekly' ? 'weekly' : 'daily')));
+}
+
+// 定时整理控件状态（时间合法即可直接勾选启用；默认 05:00 即有效，FR-17 / FR-37）
 function updateSchedUi() {
   const time = $('#setSchedTime').value || '';
-  const chosen = !!S.schedTimeChosen && /^\d{2}:\d{2}$/.test(time);
+  const valid = /^\d{2}:\d{2}$/.test(time);
   const cb = $('#setSchedEnabled');
-  cb.disabled = !chosen;
-  if (!chosen) cb.checked = false;
-  const freqLabel = $('#setSchedFreq').value === 'weekly' ? '每周' : '每天';
-  $('#schedHint').textContent = chosen
-    ? (cb.checked ? `已启用：${freqLabel} ${time} 自动整理（免费版可用；应用需保持后台常驻）。` : '选择时间后可勾选启用；默认每天早上 05:00。')
+  cb.disabled = !valid;
+  if (!valid) cb.checked = false;
+  const freqLabel = schedFreqOf() === 'weekly' ? '每周' : '每天';
+  $('#schedHint').textContent = valid
+    ? (cb.checked ? `已启用：${freqLabel} ${time} 自动整理（免费版可用；应用需保持后台常驻）。` : '默认每天早上 05:00，可直接勾选启用，也可修改时间与频率。')
     : '请先选择时间，再启用定时整理。';
 }
 
@@ -761,18 +769,64 @@ function updatePlanUi() {
   $('#licenseStatus').textContent = txt;
 }
 
+/* ===================== v2：方案选择（免费版 / Pro，FR-38） ===================== */
+function openPlans() {
+  $('#planLicenseKey').value = '';
+  renderPlans();
+  $('#modalPlans').classList.remove('hidden');
+}
+
+function renderPlans() {
+  const isPro = S.plan && S.plan.plan === 'pro';
+  const fb = $('#planFreeBadge'), pb = $('#planProBadge');
+  const bf = $('#btnPlanFree'), bp = $('#btnPlanActivate');
+  if (!fb || !pb || !bf || !bp) return;
+  if (isPro) {
+    fb.textContent = '免费版'; fb.className = 'badge gray';
+    pb.textContent = '当前方案'; pb.className = 'badge green';
+    bf.textContent = '继续使用 Pro'; bf.disabled = false;
+    bp.textContent = '更新激活码'; bp.disabled = false;
+    $('#planHint').textContent = '当前已激活 Pro' + (S.plan.expiresAt ? '（到期：' + S.plan.expiresAt.slice(0, 10) + '）' : '') + '；自动整理已可用。';
+  } else {
+    fb.textContent = '当前方案'; fb.className = 'badge gray';
+    pb.textContent = '升级'; pb.className = 'badge amber';
+    bf.textContent = '当前方案'; bf.disabled = true;
+    bp.textContent = '激活 Pro'; bp.disabled = false;
+    const reason = S.plan && S.plan.reason && S.plan.reason !== '未激活' ? '（许可状态：' + S.plan.reason + '）' : '';
+    $('#planHint').textContent = '当前为免费版' + reason + '；粘贴激活码后点击「激活 Pro」。';
+  }
+}
+
+async function activateLicenseKey(key) {
+  const raw = String(key || '').trim();
+  if (!raw) { toast('请粘贴激活码', true); return { ok: false }; }
+  const r = await window.api.licenseActivate(raw);
+  if (!r || !r.ok) { toast('激活失败：' + ((r && r.reason) || '无效激活码'), true); return r || { ok: false }; }
+  toast('Pro 已激活' + (r.expiresAt ? '，到期 ' + r.expiresAt.slice(0, 10) : ''));
+  try { S.schedule = await window.api.scheduleGet(); } catch (e) { /* ignore */ }
+  await refreshPlan();
+  updatePlanUi();
+  renderPlans();
+  renderDash();
+  return r;
+}
+
 function bindDash() {
   $('#agentGrid').addEventListener('click', async (e) => {
     const nb = e.target.closest('button[data-native]');
     if (nb) { await openNativeEditor(nb.dataset.native); return; }
     const btn = e.target.closest('button[data-agent]');
-    if (!btn) return;
-    const id = btn.dataset.agent, mode = btn.dataset.mode;
-    const r = await window.api.switchSet(id, mode);
-    if (!r.ok) { toast(r.error || '切换失败', true); return; }
-    await refreshStatus();
-    renderDash();
-    toast(mode === 'global' ? '已切换为通用记忆' : '已切回自带记忆');
+    if (btn) {
+      const id = btn.dataset.agent, mode = btn.dataset.mode;
+      const r = await window.api.switchSet(id, mode);
+      if (!r.ok) { toast(r.error || '切换失败', true); return; }
+      await refreshStatus();
+      renderDash();
+      toast(mode === 'global' ? '已切换为通用记忆' : '已切回自带记忆');
+      return;
+    }
+    const card = e.target.closest('[data-agent-card]');
+    if (card) { await openSessions(card.dataset.agentCard); }
   });
   $('#btnAllGlobal').addEventListener('click', async () => {
     const r = await window.api.switchAll('global');
@@ -798,6 +852,7 @@ function bindDash() {
 
   // 设置弹窗
   $('#btnOpenSettings').addEventListener('click', openSettings);
+  $('#planBadge').addEventListener('click', openPlans);
   $('#btnSettingsCancel').addEventListener('click', () => $('#modalSettings').classList.add('hidden'));
   $('#modalSettings').addEventListener('click', (e) => { if (e.target.id === 'modalSettings') $('#modalSettings').classList.add('hidden'); });
   $$('#setProviderSeg button').forEach((b) => b.addEventListener('click', () => {
@@ -817,11 +872,12 @@ function bindDash() {
     });
     // 定时整理 / 自动整理（主进程校验：未选时间不可启用、自动整理需 Pro）
     const timeVal = $('#setSchedTime').value || '';
+    const valid = /^\d{2}:\d{2}$/.test(timeVal);
     const schedPatch = {
       schedule: {
-        enabled: !!$('#setSchedEnabled').checked && !!timeVal,
-        time: S.schedTimeChosen ? timeVal : null,
-        freq: $('#setSchedFreq').value
+        enabled: !!$('#setSchedEnabled').checked && valid,
+        time: valid ? timeVal : null,
+        freq: schedFreqOf()
       },
       autoConsolidate: { enabled: !!$('#setAutoEnabled').checked }
     };
@@ -1003,6 +1059,83 @@ async function saveNativeEditor() {
   toast(`已保存到「${S.native.name}」自己的记忆，通用版未改动；该 Agent 已标记为待整理`);
 }
 
+/* ===================== v2：Agent 本地会话记录（FR-39，只读） ===================== */
+async function openSessions(id) {
+  const a = S.status.find((x) => x.id === id) || { id, name: id };
+  S.sessions = { agentId: id, agentName: a.name, supported: true, list: [], filter: '', note: '', truncated: false };
+  $('#sessionsTitle').textContent = `「${a.name}」会话记录`;
+  $('#sessionsLead').textContent = '正在读取本地会话记录…';
+  $('#sessionsSearch').value = '';
+  $('#sessionsCount').textContent = '';
+  $('#sessionsList').innerHTML = '<div class="sess-empty">读取中…</div>';
+  $('#sessionsDetailView').classList.add('hidden');
+  $('#sessionsListView').classList.remove('hidden');
+  $('#btnSessionsBack').classList.add('hidden');
+  $('#modalSessions').classList.remove('hidden');
+  const r = await window.api.sessionsList(id);
+  if (S.sessions.agentId !== id) return;
+  if (!r || !r.ok) {
+    $('#sessionsLead').textContent = (r && r.error) || '读取会话列表失败';
+    $('#sessionsList').innerHTML = `<div class="sess-empty">${esc((r && r.error) || '读取失败')}</div>`;
+    return;
+  }
+  S.sessions.supported = !!r.supported;
+  S.sessions.list = r.sessions || [];
+  S.sessions.note = r.note || '';
+  S.sessions.truncated = !!r.truncated;
+  const total = r.total != null ? r.total : S.sessions.list.length;
+  $('#sessionsLead').textContent = r.supported
+    ? `共 ${total} 条本地会话${S.sessions.truncated ? '（仅显示前 ' + S.sessions.list.length + ' 条）' : ''} · 点击任意会话查看完整消息`
+    : (r.note || '未发现该 Agent 的本地会话记录目录');
+  renderSessionList();
+}
+
+function renderSessionList() {
+  const st = S.sessions;
+  const q = (st.filter || '').trim().toLowerCase();
+  const list = q ? st.list.filter((s) => (String(s.title || '') + ' ' + String(s.project || '')).toLowerCase().includes(q)) : st.list;
+  $('#sessionsCount').textContent = q ? `匹配 ${list.length} / ${st.list.length}` : `共 ${st.list.length} 条`;
+  if (!list.length) {
+    $('#sessionsList').innerHTML = `<div class="sess-empty">${st.list.length ? '没有匹配的会话' : esc(st.note || '未找到本地会话记录')}</div>`;
+    return;
+  }
+  $('#sessionsList').innerHTML = list.map((s) => `
+    <div class="sess-item" data-sess-id="${esc(s.id)}" role="button" tabindex="0">
+      <div class="sess-title">${esc(s.title)}</div>
+      <div class="sess-sub">
+        ${s.project ? `<span class="mono">${esc(s.project)}</span>` : ''}
+        <span>${esc(fmtTime(s.updatedAt))}</span>
+        ${s.messageCount != null ? `<span>${esc(s.messageCount)} 条消息</span>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+async function openSessionDetail(sessionId) {
+  const st = S.sessions;
+  const item = st.list.find((s) => s.id === sessionId);
+  if (!item) return;
+  $('#sessionsDetailView').classList.remove('hidden');
+  $('#sessionsListView').classList.add('hidden');
+  $('#btnSessionsBack').classList.remove('hidden');
+  $('#sessionsDetailMeta').textContent = '读取消息中…';
+  $('#sessionsMessages').innerHTML = '';
+  const r = await window.api.sessionsRead(st.agentId, sessionId);
+  if (S.sessions !== st) return;
+  if (!r || !r.ok) { $('#sessionsDetailMeta').textContent = (r && r.error) || '读取会话失败'; return; }
+  const s = r.session || item;
+  const msgs = r.messages || [];
+  $('#sessionsDetailMeta').textContent = [s.project, fmtTime(s.updatedAt), `${msgs.length} 条消息`].filter(Boolean).join(' · ');
+  if (!msgs.length) { $('#sessionsMessages').innerHTML = '<div class="sess-empty">该会话没有可显示的用户 / 助手文本消息</div>'; return; }
+  $('#sessionsMessages').innerHTML = msgs.map((m) => {
+    const isA = m.role === 'assistant';
+    return `<div class="sess-msg ${isA ? 'assistant' : 'user'}">
+      <div class="sess-role"><span>${isA ? '助手' : '用户'}</span><span>${esc(m.ts ? fmtTime(m.ts) : '')}</span></div>
+      <div class="md-body sess-md">${mdToHtml(m.text)}</div>
+    </div>`;
+  }).join('');
+  $$('#sessionsMessages .sess-md').forEach((el) => hardenMdLinks(el));
+}
+
 /* ===================== v2：脱敏报告 / 许可与定时辅助 ===================== */
 function showRedactReport(title, lead, redactions, preview) {
   $('#redactTitle').textContent = title || '脱敏报告';
@@ -1056,6 +1189,17 @@ function bindV2() {
     }
   });
 
+  // 方案选择弹窗（免费版 / Pro）
+  $('#btnPlansClose').addEventListener('click', () => $('#modalPlans').classList.add('hidden'));
+  $('#modalPlans').addEventListener('click', (e) => { if (e.target.id === 'modalPlans') $('#modalPlans').classList.add('hidden'); });
+  $('#btnPlanFree').addEventListener('click', () => $('#modalPlans').classList.add('hidden'));
+  $('#btnPlanActivate').addEventListener('click', async () => {
+    const key = $('#planLicenseKey').value.trim();
+    if (!key) { toast('请粘贴激活码', true); return; }
+    const r = await activateLicenseKey(key);
+    if (r && r.ok) $('#planLicenseKey').value = '';
+  });
+
   // 脱敏报告
   $('#btnRedactClose').addEventListener('click', () => $('#modalRedact').classList.add('hidden'));
   $('#modalRedact').addEventListener('click', (e) => { if (e.target.id === 'modalRedact') $('#modalRedact').classList.add('hidden'); });
@@ -1063,10 +1207,34 @@ function bindV2() {
   // 待整理横幅：立即整理
   $('#btnDirtyConsolidate').addEventListener('click', reconsolidate);
 
+  // Agent 会话记录弹窗
+  $('#sessionsSearch').addEventListener('input', () => { S.sessions.filter = $('#sessionsSearch').value || ''; renderSessionList(); });
+  $('#sessionsList').addEventListener('click', async (e) => {
+    const item = e.target.closest('[data-sess-id]');
+    if (item) await openSessionDetail(item.dataset.sessId);
+  });
+  $('#sessionsList').addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const item = e.target.closest('[data-sess-id]');
+    if (item) { e.preventDefault(); await openSessionDetail(item.dataset.sessId); }
+  });
+  $('#btnSessionsBack').addEventListener('click', () => {
+    $('#sessionsDetailView').classList.add('hidden');
+    $('#sessionsListView').classList.remove('hidden');
+    $('#btnSessionsBack').classList.add('hidden');
+  });
+  $('#btnSessionsClose').addEventListener('click', () => $('#modalSessions').classList.add('hidden'));
+  $('#modalSessions').addEventListener('click', (e) => { if (e.target.id === 'modalSessions') $('#modalSessions').classList.add('hidden'); });
+
   // 设置：定时整理 / 自动整理 / 激活 Pro
-  $('#setSchedTime').addEventListener('change', () => { S.schedTimeChosen = !!$('#setSchedTime').value; updateSchedUi(); });
-  $('#setSchedTime').addEventListener('input', () => { S.schedTimeChosen = !!$('#setSchedTime').value; updateSchedUi(); });
-  $('#setSchedFreq').addEventListener('change', updateSchedUi);
+  $('#setSchedTime').addEventListener('change', updateSchedUi);
+  $('#setSchedTime').addEventListener('input', updateSchedUi);
+  $('#setSchedFreqSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-freq]');
+    if (!b) return;
+    setSchedFreq(b.dataset.freq);
+    updateSchedUi();
+  });
   $('#setSchedEnabled').addEventListener('change', updateSchedUi);
   $('#setAutoEnabled').addEventListener('change', () => {
     if (!(S.plan && S.plan.plan === 'pro')) {

@@ -847,5 +847,178 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
       /btnNativeSave/.test(htmlSrc) && /dryRun:\s*true/.test(appSrc) && /S\.native\.confirm/.test(appSrc));
   }
 
+  console.log('== AC-28 定时默认时间可直接启用 + 频率分段控件（FR-37） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    ok('AC-28 时间输入框默认 05:00 且启用复选框初始不置灰',
+      /id="setSchedTime"[^>]*value="05:00"/.test(htmlSrc)
+      && /<input[^>]*id="setSchedEnabled"[^>]*>/.test(htmlSrc)
+      && !/<input[^>]*id="setSchedEnabled"[^>]*\bdisabled\b/.test(htmlSrc));
+    ok('AC-28 频率改为分段按钮且移除原生 select',
+      /id="setSchedFreqSeg"/.test(htmlSrc) && /data-freq="daily"/.test(htmlSrc) && /data-freq="weekly"/.test(htmlSrc)
+      && !/<select[^>]*id="setSchedFreq"/.test(htmlSrc) && !/setSchedFreq['"\)]/.test(appSrc));
+    ok('AC-28 不再用 schedTimeChosen 门槛拦截默认时间，合法时间即可勾选',
+      !/schedTimeChosen/.test(appSrc)
+      && /const valid = \/\^\\d\{2\}:\\d\{2\}\$\//.test(appSrc)
+      && /cb\.disabled = !valid/.test(appSrc));
+    ok('AC-28 保存时直接提交当前合法时间与分段频率',
+      /time:\s*valid\s*\?\s*timeVal\s*:\s*null/.test(appSrc)
+      && /freq:\s*schedFreqOf\(\)/.test(appSrc)
+      && /#setSchedFreqSeg/.test(appSrc));
+    ok('AC-28 频率分段按钮样式复用 .seg 体系',
+      /\.sched-freq\b/.test(cssSrc) && /\.seg button\.active/.test(cssSrc));
+  }
+
+  console.log('== AC-29 主界面 Free/Pro 徽标点击弹出方案选择（FR-38） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    ok('AC-29 顶部许可徽标为可点击按钮',
+      /<button[^>]*id="planBadge"[^>]*>/.test(htmlSrc));
+    ok('AC-29 存在方案选择弹窗与免费/Pro 两张方案卡',
+      /id="modalPlans"/.test(htmlSrc) && (htmlSrc.match(/class="plan-card/g) || []).length >= 2
+      && /id="planCardFree"/.test(htmlSrc) && /id="planCardPro"/.test(htmlSrc));
+    ok('AC-29 Pro 卡内含激活码输入框与激活按钮',
+      /id="planLicenseKey"/.test(htmlSrc) && /id="btnPlanActivate"/.test(htmlSrc));
+    ok('AC-29 点击徽标打开方案弹窗，激活调用 licenseActivate 并刷新界面',
+      /#planBadge'\)\.addEventListener\('click',\s*openPlans\)/.test(appSrc)
+      && /function openPlans\(/.test(appSrc) && /function renderPlans\(/.test(appSrc)
+      && /#btnPlanActivate'\)\.addEventListener/.test(appSrc)
+      && /window\.api\.licenseActivate\(/.test(appSrc)
+      && /renderPlans\(\)/.test(appSrc));
+    ok('AC-29 方案弹窗具备两列方案卡样式',
+      /\.plan-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*1fr\)/.test(cssSrc)
+      && /\.plan-card\s*\{/.test(cssSrc) && /\.plan-btn\s*\{/.test(cssSrc));
+  }
+
+  console.log('== AC-30 Agent 卡片会话记录（FR-39） ==');
+  {
+    const sessions = require('../lib/sessions');
+    const zlib = require('zlib');
+    const home = mkHome();
+    const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
+    const jl = (arr) => arr.map((o) => JSON.stringify(o)).join('\n') + '\n';
+
+    // Claude Code
+    const claudeSid = '11111111-2222-3333-4444-555555555555';
+    w(path.join(home, '.claude', 'projects', '-tmp-proj', claudeSid + '.jsonl'), jl([
+      { type: 'queue-operation', operation: 'enqueue', content: '忽略我' },
+      { type: 'user', timestamp: '2026-12-18T01:00:00.000Z', cwd: '/tmp/proj', sessionId: claudeSid, message: { role: 'user', content: '帮我整理全局记忆' } },
+      { type: 'assistant', timestamp: '2026-12-18T01:00:05.000Z', sessionId: claudeSid, message: { role: 'assistant', content: [{ type: 'thinking', thinking: '内部思考' }, { type: 'text', text: '好的，已整理。' }] } }
+    ]));
+    // Codex CLI（.jsonl.zst）
+    const codexSid = '019e15a8-9471-7103-ba1d-d9fdaf39048f';
+    const codexLines = jl([
+      { timestamp: '2026-12-18T02:00:00.000Z', type: 'session_meta', payload: { session_id: codexSid, cwd: '/tmp/codexproj', timestamp: '2026-12-18T02:00:00.000Z' } },
+      { timestamp: '2026-12-18T02:00:01.000Z', type: 'response_item', payload: { type: 'message', role: 'developer', content: [{ type: 'input_text', text: '<permissions instructions>系统权限说明</permissions instructions>' }] } },
+      { timestamp: '2026-12-18T02:00:02.000Z', type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<environment_context>环境上下文</environment_context>' }] } },
+      { timestamp: '2026-12-18T02:00:03.000Z', type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '检查 codex 记忆' }] } },
+      { timestamp: '2026-12-18T02:00:04.000Z', type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '已检查 Codex 记忆。' }] } }
+    ]);
+    const codexDir = path.join(home, '.codex', 'sessions', '2026', '12', '18');
+    fs.mkdirSync(codexDir, { recursive: true });
+    if (typeof zlib.zstdCompressSync === 'function') {
+      fs.writeFileSync(path.join(codexDir, 'rollout-2026-12-18T02-00-00-' + codexSid + '.jsonl.zst'), zlib.zstdCompressSync(Buffer.from(codexLines, 'utf8')));
+    } else {
+      fs.writeFileSync(path.join(codexDir, 'rollout-2026-12-18T02-00-00-' + codexSid + '.jsonl'), codexLines, 'utf8');
+    }
+    // Grok CLI
+    const grokSid = '01a20bf7-9bb3-7d12-8eaa-fcf3f427baca';
+    const grokDir = path.join(home, '.grok', 'sessions', '%2Ftmp', grokSid);
+    w(path.join(grokDir, 'summary.json'), JSON.stringify({ info: { id: grokSid, cwd: '/tmp/grokproj' }, session_summary: 'Grok 升级讨论', updated_at: '2026-12-18T03:00:00.000Z', num_chat_messages: 2 }));
+    w(path.join(grokDir, 'chat_history.jsonl'), jl([
+      { type: 'system', content: '系统提示词' },
+      { type: 'user', content: [{ type: 'text', text: '<user_info>用户信息</user_info><rules><user_rule>规则</user_rule></rules>你好 Grok' }] },
+      { type: 'assistant', content: [{ type: 'text', text: '你好！有什么可以帮你？' }] }
+    ]));
+    // OpenCode
+    const ocSid = 'ses_test123';
+    const ocBase = path.join(home, '.local', 'share', 'opencode', 'storage');
+    w(path.join(ocBase, 'session', 'global', ocSid + '.json'), JSON.stringify({ id: ocSid, title: 'OpenCode 会话标题', directory: '/tmp/ocproj', time: { created: 1766000000000, updated: 1766000005000 } }));
+    w(path.join(ocBase, 'message', ocSid, 'msg_1.json'), JSON.stringify({ id: 'msg_1', sessionID: ocSid, role: 'user', time: { created: 1766000000000 } }));
+    w(path.join(ocBase, 'part', 'msg_1', 'prt_1.json'), JSON.stringify({ id: 'prt_1', messageID: 'msg_1', type: 'text', text: '帮我看看 OpenCode' }));
+    w(path.join(ocBase, 'message', ocSid, 'msg_2.json'), JSON.stringify({ id: 'msg_2', sessionID: ocSid, role: 'assistant', time: { created: 1766000001000 } }));
+    w(path.join(ocBase, 'part', 'msg_2', 'prt_2.json'), JSON.stringify({ id: 'prt_2', messageID: 'msg_2', type: 'reasoning', text: '内部推理' }));
+    w(path.join(ocBase, 'part', 'msg_2', 'prt_3.json'), JSON.stringify({ id: 'prt_3', messageID: 'msg_2', type: 'text', text: '看好了。' }));
+    // WorkBuddy AI 与旧版
+    const wbSid = '16f3baa7-ea9f-428a-b8f4-9f3cbeec8191';
+    const wbLines = jl([
+      { type: 'session-meta', sessionId: wbSid, timestamp: 1766000000000 },
+      { type: 'ai-title', aiTitle: 'WorkBuddy 会话标题', cwd: '/tmp/wbproj', sessionId: wbSid },
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<system-reminder>上下文</system-reminder>\n<user_query>检查 WorkBuddy 记忆</user_query>' }] },
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '已检查 WorkBuddy 记忆。' }] }
+    ]);
+    w(path.join(home, '.workbuddy-ai', 'projects', 'proj', wbSid + '.jsonl'), wbLines);
+    const wbOldSid = '38da3d33-2361-4714-a4da-71af35fa6f2c';
+    w(path.join(home, '.workbuddy', 'projects', 'proj', wbOldSid + '.jsonl'), wbLines.replace(wbSid, wbOldSid).replace('WorkBuddy 会话标题', '旧版 WorkBuddy 会话'));
+
+    const lc = sessions.listSessions('claude', { home });
+    ok('AC-30 Claude 列表返回会话标题/项目/时间',
+      lc.ok && lc.supported && lc.total === 1 && lc.sessions[0].id === claudeSid
+      && lc.sessions[0].title === '帮我整理全局记忆' && lc.sessions[0].project === '/tmp/proj' && !!lc.sessions[0].updatedAt, JSON.stringify(lc));
+    const rc = sessions.readSession('claude', claudeSid, { home });
+    ok('AC-30 Claude 消息只保留用户/助手文本（跳过 thinking 与 queue-operation）',
+      rc.ok && rc.messages.length === 2 && rc.messages[0].role === 'user' && rc.messages[0].text === '帮我整理全局记忆'
+      && rc.messages[1].role === 'assistant' && rc.messages[1].text === '好的，已整理。', JSON.stringify(rc));
+
+    const lx = sessions.listSessions('codex', { home });
+    ok('AC-30 Codex 列表可读 .jsonl.zst 并提取标题/项目',
+      lx.ok && lx.supported && lx.total === 1 && lx.sessions[0].id === codexSid
+      && lx.sessions[0].title === '检查 codex 记忆' && lx.sessions[0].project === '/tmp/codexproj', JSON.stringify(lx));
+    const rx = sessions.readSession('codex', codexSid, { home });
+    ok('AC-30 Codex 消息过滤 developer 与 environment_context',
+      rx.ok && rx.messages.length === 2 && rx.messages[0].text === '检查 codex 记忆' && rx.messages[1].text === '已检查 Codex 记忆。', JSON.stringify(rx));
+
+    const lg = sessions.listSessions('grok', { home });
+    ok('AC-30 Grok 列表读取 summary.json 标题与项目',
+      lg.ok && lg.supported && lg.total === 1 && lg.sessions[0].title === 'Grok 升级讨论' && lg.sessions[0].project === '/tmp/grokproj', JSON.stringify(lg));
+    const rg = sessions.readSession('grok', grokSid, { home });
+    ok('AC-30 Grok 消息去除 user_info/rules 包装并跳过 system',
+      rg.ok && rg.messages.length === 2 && rg.messages[0].text === '你好 Grok' && rg.messages[1].text === '你好！有什么可以帮你？', JSON.stringify(rg));
+
+    const lo = sessions.listSessions('opencode', { home });
+    ok('AC-30 OpenCode 列表读取 session 元数据与消息数',
+      lo.ok && lo.supported && lo.total === 1 && lo.sessions[0].title === 'OpenCode 会话标题'
+      && lo.sessions[0].project === '/tmp/ocproj' && lo.sessions[0].messageCount === 2, JSON.stringify(lo));
+    const ro = sessions.readSession('opencode', ocSid, { home });
+    ok('AC-30 OpenCode 消息只取 text part（跳过 reasoning）',
+      ro.ok && ro.messages.length === 2 && ro.messages[0].text === '帮我看看 OpenCode' && ro.messages[1].text === '看好了。', JSON.stringify(ro));
+
+    const lw = sessions.listSessions('workbuddy-ai', { home });
+    ok('AC-30 WorkBuddy AI 列表读取 ai-title 标题与项目',
+      lw.ok && lw.supported && lw.total === 1 && lw.sessions[0].title === 'WorkBuddy 会话标题' && lw.sessions[0].project === '/tmp/wbproj', JSON.stringify(lw));
+    const rw = sessions.readSession('workbuddy-ai', wbSid, { home });
+    ok('AC-30 WorkBuddy 用户消息提取 user_query 并去除 system-reminder',
+      rw.ok && rw.messages.length === 2 && rw.messages[0].text === '检查 WorkBuddy 记忆' && rw.messages[1].text === '已检查 WorkBuddy 记忆。', JSON.stringify(rw));
+
+    const lwo = sessions.listSessions('workbuddy', { home });
+    ok('AC-30 WorkBuddy 旧版列表可读', lwo.ok && lwo.supported && lwo.total === 1 && lwo.sessions[0].title === '旧版 WorkBuddy 会话', JSON.stringify(lwo));
+
+    const lu = sessions.listSessions('trae', { home });
+    ok('AC-30 未支持/无会话目录的 Agent 返回 supported:false 空列表', lu.ok && lu.supported === false && lu.sessions.length === 0, JSON.stringify(lu));
+    const lunk = sessions.listSessions('not-an-agent', { home });
+    ok('AC-30 未知 Agent 返回 ok:false', lunk.ok === false, JSON.stringify(lunk));
+    const rmiss = sessions.readSession('claude', 'no-such-session', { home });
+    ok('AC-30 不存在的会话返回 ok:false', rmiss.ok === false && /不存在/.test(rmiss.error || ''), JSON.stringify(rmiss));
+
+    const root = path.join(__dirname, '..');
+    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    ok('AC-30 主进程注册 sessions:list / sessions:read 且 preload 暴露',
+      /ipcMain\.handle\('sessions:list'/.test(mainSrc) && /ipcMain\.handle\('sessions:read'/.test(mainSrc)
+      && /sessionsList:/.test(preloadSrc) && /sessionsRead:/.test(preloadSrc));
+    ok('AC-30 卡片带 data-agent-card 且点击调用 openSessions 弹出 #modalSessions',
+      /data-agent-card=/.test(appSrc) && /openSessions\(/.test(appSrc) && /id="modalSessions"/.test(htmlSrc)
+      && /id="sessionsSearch"/.test(htmlSrc) && /id="sessionsList"/.test(htmlSrc) && /id="sessionsMessages"/.test(htmlSrc));
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
   console.log(`\n全部通过：${passed} 项`);
 })();

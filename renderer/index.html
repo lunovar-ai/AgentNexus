@@ -170,7 +170,7 @@
       </div>
     </div>
     <div class="top-actions">
-      <span class="badge gray" id="planBadge" title="当前许可">Free</span>
+      <button class="badge gray plan-btn" id="planBadge" type="button" title="点击查看免费版 / Pro 版方案">Free</button>
       <button class="btn sm" id="btnHistory" type="button">版本历史</button>
       <button class="btn sm" id="btnOpenSettings" type="button">设置</button>
     </div>
@@ -249,14 +249,14 @@
     <div class="field">
       <label>定时整理（免费）</label>
       <div class="inline-row">
-        <label class="check"><input type="checkbox" id="setSchedEnabled" disabled> 启用定时整理</label>
+        <label class="check"><input type="checkbox" id="setSchedEnabled"> 启用定时整理</label>
         <input class="input mono" id="setSchedTime" type="time" value="05:00" step="60">
-        <select class="input" id="setSchedFreq">
-          <option value="daily">每天</option>
-          <option value="weekly">每周</option>
-        </select>
+        <div class="seg sched-freq" id="setSchedFreqSeg" role="group" aria-label="定时频率">
+          <button type="button" data-freq="daily" class="active">每天</button>
+          <button type="button" data-freq="weekly">每周</button>
+        </div>
       </div>
-      <div class="hint" id="schedHint">请先选择时间，再启用定时整理（默认 05:00）。</div>
+      <div class="hint" id="schedHint">默认每天早上 05:00，可直接勾选启用，也可修改时间与频率。</div>
     </div>
 
     <div class="field">
@@ -346,6 +346,78 @@
     <div id="redactBody"></div>
     <div class="close-row">
       <button class="btn primary" id="btnRedactClose" type="button">知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- 方案选择弹窗（Free / Pro） -->
+<div class="overlay hidden" id="modalPlans">
+  <div class="modal modal-wide">
+    <h2>选择方案</h2>
+    <p class="lead">免费版已覆盖记忆整理的核心能力；Pro 版解锁文件变化自动整理。激活码离线校验，不联网。</p>
+    <div class="plan-grid">
+      <div class="plan-card" id="planCardFree">
+        <div class="plan-head">
+          <h3>免费版</h3>
+          <span class="badge gray" id="planFreeBadge">当前方案</span>
+        </div>
+        <ul class="plan-list">
+          <li>多 Agent 全局记忆扫描 / 整理 / 一键切换</li>
+          <li>版本历史、左右两屏 diff、回滚</li>
+          <li>敏感信息脱敏与脱敏报告</li>
+          <li>单 Agent 自带记忆编辑 + 待整理提醒</li>
+          <li>定时整理（每天 / 每周，默认 05:00）</li>
+          <li>各 Agent 本地会话记录查看</li>
+        </ul>
+        <button class="btn" id="btnPlanFree" type="button">当前方案</button>
+      </div>
+      <div class="plan-card pro" id="planCardPro">
+        <div class="plan-head">
+          <h3>Pro 版</h3>
+          <span class="badge amber" id="planProBadge">升级</span>
+        </div>
+        <ul class="plan-list">
+          <li>包含免费版全部能力</li>
+          <li><b>文件变化自动整理</b>（每 60 秒轮询 + 60 秒去抖）</li>
+          <li>离线 Ed25519 激活码，不联网校验</li>
+          <li>许可到期后自动回落免费版，历史数据仍可查看与回滚</li>
+        </ul>
+        <div class="inline-row plan-activate">
+          <input class="input mono" id="planLicenseKey" placeholder="粘贴 Pro 激活码" spellcheck="false" autocomplete="off">
+          <button class="btn sm primary" id="btnPlanActivate" type="button">激活 Pro</button>
+        </div>
+        <div class="hint" id="planHint">粘贴激活码后点击「激活 Pro」。</div>
+      </div>
+    </div>
+    <div class="close-row">
+      <button class="btn" id="btnPlansClose" type="button">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- Agent 本地会话记录弹窗 -->
+<div class="overlay hidden" id="modalSessions">
+  <div class="modal modal-xwide">
+    <div class="sess-head">
+      <div style="min-width:0">
+        <h2 id="sessionsTitle">会话记录</h2>
+        <p class="lead" id="sessionsLead"></p>
+      </div>
+      <button class="btn sm hidden" id="btnSessionsBack" type="button">← 返回列表</button>
+    </div>
+    <div id="sessionsListView">
+      <div class="sess-tools">
+        <input class="input" id="sessionsSearch" placeholder="搜索会话标题或项目目录…" spellcheck="false">
+        <span class="small" id="sessionsCount"></span>
+      </div>
+      <div class="sess-list" id="sessionsList"></div>
+    </div>
+    <div id="sessionsDetailView" class="hidden">
+      <div class="sess-meta" id="sessionsDetailMeta"></div>
+      <div class="sess-messages" id="sessionsMessages"></div>
+    </div>
+    <div class="close-row">
+      <button class="btn primary" id="btnSessionsClose" type="button">关闭</button>
     </div>
   </div>
 </div>

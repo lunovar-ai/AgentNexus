@@ -55,7 +55,6 @@
       </div>
     </div>
     <div class="actions">
-      <button class="btn ghost" id="btnSkipKey" type="button">暂时没有 Key？先用本地拼接 →</button>
       <div class="right">
         <button class="btn primary" id="btnStep1Next" type="button">下一步：选存放位置 →</button>
       </div>
@@ -115,7 +114,6 @@
     <div id="s3Error" class="hidden">
       <div class="err-box" id="s3ErrText"></div>
       <div class="actions" style="border-top:none;margin-top:10px;padding-top:0">
-        <button class="btn" id="btnStep3Local" type="button">改用本地拼接（不用 AI）</button>
         <div class="right"><button class="btn primary" id="btnStep3Retry" type="button">重试 AI 整理</button></div>
       </div>
     </div>
@@ -125,7 +123,7 @@
       <div class="redact-box hidden" id="s3Redact"></div>
       <div class="field" style="margin-top:12px">
         <label>整理结果预览（前 3000 字）</label>
-        <div class="preview" id="s3Preview"></div>
+        <div class="preview md-body md-body-dark" id="s3Preview"></div>
       </div>
       <div class="warn-note">此时还不会写入任何文件；点击「下一步：生成文件」才会把结果写入 <span class="mono" id="s3TargetPath"></span>。</div>
     </div>
@@ -350,7 +348,7 @@
   <div class="modal modal-wide">
     <h2 id="sourceTitle">记忆文件内容</h2>
     <p class="lead mono" id="sourcePath"></p>
-    <pre id="sourceBody"></pre>
+    <div id="sourceBody" class="md-body"></div>
     <div class="close-row">
       <button class="btn" id="btnSourceOpenExternal" type="button">用系统默认应用打开</button>
       <button class="btn primary" id="btnSourceClose" type="button">关闭</button>
@@ -363,7 +361,7 @@
   <div class="modal modal-wide">
     <h2>通用全局记忆内容</h2>
     <p class="lead mono" id="previewPath"></p>
-    <pre id="previewBody"></pre>
+    <div id="previewBody" class="md-body"></div>
     <div class="close-row">
       <button class="btn" id="btnPreviewOpenFile" type="button">打开文件编辑</button>
       <button class="btn primary" id="btnPreviewClose" type="button">关闭</button>
@@ -383,6 +381,8 @@
 </div>
 
 <div id="toast"></div>
+<script src="vendor/marked.umd.js"></script>
+<script src="vendor/purify.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -689,5 +689,59 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     ok('AC-3 新文为空时全部为 del', toEmpty.length === 2 && toEmpty.every((r) => r.type === 'del' && r.newNo === null));
   }
 
+  console.log('== AC-24 仅允许 API Key 整理（无本地拼接 / 无静默回退） ==');
+  {
+    const consolidateLib = require('../lib/consolidate');
+    const merger = require('../lib/merger');
+    const home = mkHome();
+    const { memoryDir, masterPath } = mkMaster(home, doc('旧版 U'));
+    history.writeWithHistory({ memoryDir, masterPath, content: doc('旧版 U'), scan: { agents: [] }, meta: baseMeta({ trigger: 'first' }) });
+    const cfg = Object.assign({}, cfgLib.DEFAULTS, { memoryDir, apiKey: 'k' });
+    const scanFn = () => ({
+      agents: [{ id: 'claude', name: 'Claude Code', color: '#000', files: [{ path: path.join(home, '.claude', 'CLAUDE.md'), label: '用户级 CLAUDE.md', kind: 'global', size: 10, content: '# 记忆\n- 喜欢先结论后原因\n' }] }],
+      totalFiles: 1, totalChars: 10, detected: ['claude']
+    });
+    const before = { versions: history.listVersions(memoryDir).length, master: fs.readFileSync(masterPath, 'utf8') };
+    const unchanged = () => history.listVersions(memoryDir).length === before.versions && fs.readFileSync(masterPath, 'utf8') === before.master;
+
+    let aiCalls = 0;
+    const failRunner = consolidateLib.createConsolidator({
+      scanMemories: scanFn, home, cfgLib, history, redactor, merger,
+      getApiKey: () => 'k',
+      callAI: async () => { aiCalls++; throw new Error('网络请求失败：mock'); }
+    });
+    const rLocal = await failRunner.run({ cfg, trigger: 'manual', localOnly: true });
+    ok('AC-24 传入 localOnly:true 被拒绝且不调用模型、不写盘',
+      rLocal.ok === false && !rLocal.usedAI && !('content' in rLocal) && aiCalls === 0 && unchanged(), JSON.stringify(rLocal));
+    const rFb = await failRunner.run({ cfg, trigger: 'manual', allowFallback: true });
+    ok('AC-24 AI 失败即使 allowFallback:true 也不回退本地拼接、不写盘',
+      rFb.ok === false && rFb.aiFailed === true && /网络请求失败/.test(rFb.error) && !('content' in rFb) && unchanged(), JSON.stringify(rFb));
+
+    let keyCalls = 0;
+    const noKeyRunner = consolidateLib.createConsolidator({
+      scanMemories: scanFn, home, cfgLib, history, redactor, merger,
+      getApiKey: () => '',
+      callAI: async () => { keyCalls++; return { body: 'x', model: 'm', usage: null }; }
+    });
+    const rNoKey = await noKeyRunner.run({ cfg, trigger: 'manual' });
+    ok('AC-24 未配置 API Key 直接报错且不调用模型、不写盘',
+      rNoKey.ok === false && rNoKey.aiFailed === true && /API Key/.test(rNoKey.error) && keyCalls === 0 && unchanged(), JSON.stringify(rNoKey));
+
+    const root = path.join(__dirname, '..');
+    const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+    const mainSrc = read('main.js');
+    const appSrc = read('renderer/app.js');
+    const htmlSrc = read('renderer/index.html');
+    const consSrc = read('lib/consolidate.js');
+    ok('AC-24 main.js 不再引用 localMerge / localOnly / allowFallback',
+      !/localMerge/.test(mainSrc) && !/localOnly/.test(mainSrc) && !/allowFallback/.test(mainSrc));
+    ok('AC-24 渲染层无本地拼接按钮与文案、无 localOnly / allowFallback',
+      !/本地拼接/.test(appSrc) && !/本地拼接/.test(htmlSrc)
+      && !/btnSkipKey|btnStep3Local|localOnly|allowFallback/.test(appSrc)
+      && !/btnSkipKey|btnStep3Local|localOnly|allowFallback/.test(htmlSrc));
+    ok('AC-24 lib/consolidate.js 不再调用 localMerge', !/localMerge\s*\(/.test(consSrc));
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
   console.log(`\n全部通过：${passed} 项`);
 })();

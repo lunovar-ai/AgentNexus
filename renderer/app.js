@@ -12,7 +12,7 @@ const S = {
   masterSize: 0,
   status: [],
   wiz: {
-    step: 1, provider: 'deepseek', apiKey: '', localOnly: false, memoryDir: '',
+    step: 1, provider: 'deepseek', apiKey: '', memoryDir: '',
     scan: null, preview: null, busy: false, runId: 0, committed: false
   },
   plan: { plan: 'free' },
@@ -48,6 +48,71 @@ function fmtSize(n) {
   if (n == null) return '';
   if (n < 1024) return n + ' B';
   return (n / 1024).toFixed(1) + ' KB';
+}
+
+/* ===================== Markdown 渲染（预览弹窗 / 来源文件 / 引导页预览共用） ===================== */
+// 用 marked 解析 + DOMPurify 净化：记忆文件里的原始 HTML、事件属性、脚本都会被过滤，
+// 只保留安全的排版标签；依赖未加载时退回纯文本，保证内容始终可读。
+const MD_FORBID_TAGS = ['style', 'form', 'input', 'button', 'textarea', 'select', 'iframe', 'object', 'embed', 'video', 'audio', 'svg', 'math'];
+const MD_FORBID_ATTR = ['style', 'srcset', 'action', 'formaction'];
+
+function mdToHtml(text) {
+  const src = String(text == null ? '' : text);
+  if (!window.marked || !window.DOMPurify) {
+    return '<div class="md-fallback">' + esc(src) + '</div>';
+  }
+  const raw = window.marked.parse(src, { gfm: true, breaks: false });
+  return window.DOMPurify.sanitize(raw, {
+    FORBID_TAGS: MD_FORBID_TAGS,
+    FORBID_ATTR: MD_FORBID_ATTR,
+    ALLOW_DATA_ATTR: false
+  });
+}
+
+function isMarkdownPath(p) {
+  return !p || /\.(md|markdown|mdown|mkd|txt)$/i.test(String(p));
+}
+
+// 把内容渲染进容器：Markdown 按排版视图展示，非 Markdown 文件（如 json/ini）按等宽纯文本展示
+function renderDocInto(el, text, filePath) {
+  if (!el) return;
+  const content = String(text == null ? '' : text);
+  if (!content.trim()) {
+    el.innerHTML = '<p class="md-empty">（空文件）</p>';
+    return;
+  }
+  if (!isMarkdownPath(filePath)) {
+    el.innerHTML = '<pre class="md-pre"><code>' + esc(content) + '</code></pre>';
+    return;
+  }
+  el.innerHTML = mdToHtml(content);
+  hardenMdLinks(el);
+}
+
+// 外链交给系统浏览器（避免 Electron 窗口被导航走）；相对路径 / 锚点在本地只读预览里没有意义，降级为纯文本
+function hardenMdLinks(el) {
+  el.querySelectorAll('a[href]').forEach((a) => {
+    const href = (a.getAttribute('href') || '').trim();
+    if (/^https?:\/\//i.test(href)) {
+      a.setAttribute('href', href);
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener noreferrer');
+      a.setAttribute('title', href);
+    } else {
+      a.replaceWith(document.createTextNode(a.textContent || ''));
+    }
+  });
+}
+
+// 统一拦截渲染后 Markdown 里的链接：http(s) 用系统浏览器打开，其余不跳转
+function bindMdLinkClicks() {
+  document.addEventListener('click', (e) => {
+    const a = e.target && e.target.closest ? e.target.closest('.md-body a[href]') : null;
+    if (!a) return;
+    e.preventDefault();
+    const href = (a.getAttribute('href') || '').trim();
+    if (/^https?:\/\//i.test(href)) window.api.openExternal(href);
+  });
 }
 
 // 按 app:info 返回的 PROVIDERS 动态生成服务商按钮（含国产模型预设）
@@ -138,7 +203,7 @@ function applyProvider(p, fillInputs) {
 // 第 4 步「切换启用」的前置条件：前 3 步必须全部完成
 function missingForStep4() {
   const m = [];
-  if (!S.wiz.localOnly && !S.wiz.apiKey) m.push('第 1 步 · 填写 API Key（或选择本地拼接）');
+  if (!S.wiz.apiKey) m.push('第 1 步 · 填写 API Key');
   if (!S.wiz.memoryDir) m.push('第 2 步 · 选择存放位置');
   if (!S.wiz.committed) m.push('第 3 步 · 整理记忆并点击「下一步：生成文件」');
   return m;
@@ -182,7 +247,6 @@ function startWizard() {
   S.wiz.step = 1;
   S.wiz.provider = 'deepseek';
   S.wiz.apiKey = '';
-  S.wiz.localOnly = false;
   S.wiz.memoryDir = S.info.defaultMemoryDir;
   S.wiz.scan = null; S.wiz.preview = null; S.wiz.busy = false; S.wiz.runId++; S.wiz.committed = false;
   applyProvider('deepseek', true);
@@ -260,7 +324,7 @@ async function openSource(path, agent, label) {
     if (!r.ok) { toast(r.error || '读取失败', true); return; }
     $('#sourceTitle').textContent = `${agent || '记忆文件'} · ${label || ''}`.trim();
     $('#sourcePath').textContent = r.path + ' · ' + fmtSize(r.size) + (r.truncated ? ' · 文件较大，仅显示前 300 KB' : '');
-    $('#sourceBody').textContent = r.content || '（空文件）';
+    renderDocInto($('#sourceBody'), r.content, r.path);
     $('#modalSource').dataset.path = r.path;
     $('#modalSource').classList.remove('hidden');
   } catch (e) {
@@ -285,9 +349,8 @@ async function enterStep3() {
   $('#progAIInfo').textContent = '';
   setProg('progScan', 'active', '');
   setProg('progAI', '');
-  const localOnly = S.wiz.localOnly;
-  const modelName = localOnly ? '本地拼接' : (readModel('#inModel', '#inModelCustom') || S.cfg.model);
-  $('#progAIText').textContent = localOnly ? '本地拼接（不使用 AI）' : `AI 合并与精简（${modelName}）`;
+  const modelName = readModel('#inModel', '#inModelCustom') || S.cfg.model;
+  $('#progAIText').textContent = `AI 合并与精简（${modelName}）`;
 
   try {
     const scan = await window.api.scan({ memoryDir: S.wiz.memoryDir });
@@ -304,18 +367,17 @@ async function enterStep3() {
       $('#btnStep3Redo').disabled = false;
       return;
     }
-    await runPreview(localOnly, run);
+    await runPreview(run);
   } catch (e) {
     if (run !== S.wiz.runId) return;
     $('#step3Title').textContent = '扫描失败';
     $('#s3ErrText').textContent = (e && e.message) || String(e);
-    $('#btnStep3Local').classList.add('hidden');
     $('#s3Error').classList.remove('hidden');
     $('#btnStep3Redo').disabled = false;
   }
 }
 
-async function runPreview(localOnly, runArg) {
+async function runPreview(runArg) {
   const run = runArg || S.wiz.runId;
   S.wiz.busy = true; S.wiz.preview = null; S.wiz.committed = false;
   renderPills();
@@ -333,9 +395,7 @@ async function runPreview(localOnly, runArg) {
       apiKey: S.wiz.apiKey,
       baseUrl: $('#inBaseUrl').value.trim(),
       model: readModel('#inModel', '#inModelCustom'),
-      memoryDir: S.wiz.memoryDir,
-      localOnly: !!localOnly,
-      allowFallback: false
+      memoryDir: S.wiz.memoryDir
     });
     if (run !== S.wiz.runId) return;
     S.wiz.busy = false;
@@ -344,20 +404,24 @@ async function runPreview(localOnly, runArg) {
       $('#step3Title').textContent = res.aiFailed ? 'AI 整理失败' : '整理失败';
       $('#step3Lead').textContent = '别担心，你的原文件没有任何改动，也没有写入任何文件。';
       $('#s3ErrText').textContent = res.error || '未知错误';
-      $('#btnStep3Local').classList.toggle('hidden', !res.aiFailed);
       $('#btnStep3Retry').classList.toggle('hidden', !res.aiFailed);
       $('#s3Error').classList.remove('hidden');
       $('#btnStep3Redo').disabled = false;
       return;
     }
     S.wiz.preview = res;
-    setProg('progAI', 'done', res.usedAI ? `完成 · ${res.model || 'AI'}` : '完成 · 本地拼接');
+    setProg('progAI', 'done', `完成 · ${res.model || 'AI'}`);
     $('#step3Title').textContent = '整理完成，等待你确认';
-    $('#step3Lead').textContent = res.usedAI
-      ? '已用 AI 合并去重并精简为一份通用全局记忆（目前仅预览，尚未写入文件）。'
-      : '已用本地拼接生成通用全局记忆（目前仅预览，尚未写入文件）。';
-    $('#s3Ok').textContent = `预览已生成：${res.agentCount} 个 Agent · ${res.fileCount} 个记忆文件 · ${(res.content.length / 1000).toFixed(1)}k 字符 · ${res.usedAI ? '模型 ' + (res.model || 'AI') : '本地拼接'}`;
-    $('#s3Preview').textContent = res.content.slice(0, 3000) + (res.content.length > 3000 ? '\n\n…（已截断，完整内容在写入文件后可查看）' : '');
+    $('#step3Lead').textContent = '已用 AI 合并去重并精简为一份通用全局记忆（目前仅预览，尚未写入文件）。';
+    $('#s3Ok').textContent = `预览已生成：${res.agentCount} 个 Agent · ${res.fileCount} 个记忆文件 · ${(res.content.length / 1000).toFixed(1)}k 字符 · 模型 ${res.model || 'AI'}`;
+    const s3Box = $('#s3Preview');
+    renderDocInto(s3Box, res.content.slice(0, 3000));
+    if (res.content.length > 3000) {
+      const truncNote = document.createElement('div');
+      truncNote.className = 'md-trunc';
+      truncNote.textContent = '…（已截断，完整内容在写入文件后可查看）';
+      s3Box.appendChild(truncNote);
+    }
     const rbox = $('#s3Redact');
     const rhtml = redactBoxHtml(res.redactions, res.redactionPreview);
     if (rbox) {
@@ -374,7 +438,6 @@ async function runPreview(localOnly, runArg) {
     setProg('progAI', 'error');
     $('#step3Title').textContent = '整理失败';
     $('#s3ErrText').textContent = (e && e.message) || String(e);
-    $('#btnStep3Local').classList.add('hidden');
     $('#btnStep3Retry').classList.remove('hidden');
     $('#s3Error').classList.remove('hidden');
     $('#btnStep3Redo').disabled = false;
@@ -449,7 +512,6 @@ function bindWizard() {
 
   $('#inApiKey').addEventListener('input', () => {
     S.wiz.apiKey = $('#inApiKey').value.trim();
-    if (S.wiz.apiKey) S.wiz.localOnly = false;
     renderPills();
   });
 
@@ -457,16 +519,9 @@ function bindWizard() {
     const key = $('#inApiKey').value.trim();
     const base = $('#inBaseUrl').value.trim();
     const model = readModel('#inModel', '#inModelCustom');
-    if (!key) { toast('请填写 API Key，或点击左下角「先用本地拼接」', true); return; }
+    if (!key) { toast('请填写 API Key（整理仅支持 API Key 调用 AI）', true); return; }
     if (!base || !model) { toast('请填写 Base URL 并选择模型', true); return; }
     S.wiz.apiKey = key;
-    S.wiz.localOnly = false;
-    renderPills();
-    goStep(2);
-  });
-  $('#btnSkipKey').addEventListener('click', () => {
-    S.wiz.apiKey = '';
-    S.wiz.localOnly = true;
     renderPills();
     goStep(2);
   });
@@ -481,9 +536,8 @@ function bindWizard() {
   });
   $('#btnStep2Next').addEventListener('click', () => goStep(3));
   $('#btnStep3Back').addEventListener('click', () => goStep(2));
-  $('#btnStep3Retry').addEventListener('click', () => runPreview(S.wiz.localOnly));
-  $('#btnStep3Local').addEventListener('click', () => runPreview(true));
-  $('#btnStep3Redo').addEventListener('click', () => runPreview(S.wiz.localOnly));
+  $('#btnStep3Retry').addEventListener('click', () => runPreview());
+  $('#btnStep3Redo').addEventListener('click', () => runPreview());
   $('#btnStep3Next').addEventListener('click', commitAndNext);
   $('#btnStep4Back').addEventListener('click', () => goStep(3));
   $('#btnSwitchYes').addEventListener('click', () => finishSwitch(true));
@@ -572,7 +626,7 @@ function renderDash() {
     badge.className = 'badge green';
     $('#dashMeta').textContent =
       `已整理于 ${fmtTime(S.cfg.lastConsolidatedAt)} · 来源 ${S.cfg.lastAgentCount || '—'} 个 Agent / ${S.cfg.lastFileCount || '—'} 个文件 · ` +
-      `${S.cfg.lastUsedAI ? 'AI 整理' : '本地拼接'} · ${(S.masterSize / 1024).toFixed(1)} KB`;
+      `${S.cfg.lastUsedAI ? 'AI 整理' : '旧版整理'} · ${(S.masterSize / 1024).toFixed(1)} KB`;
   } else {
     badge.textContent = '未生成';
     badge.className = 'badge amber';
@@ -615,14 +669,14 @@ async function openPreview() {
   const r = await window.api.readMaster();
   if (!r.ok) { toast(r.error || '读取失败', true); return; }
   $('#previewPath').textContent = r.path;
-  $('#previewBody').textContent = r.content;
+  renderDocInto($('#previewBody'), r.content, r.path);
   $('#modalPreview').classList.remove('hidden');
 }
 
 async function reconsolidate() {
   $('#modalBusy').classList.remove('hidden');
   try {
-    const res = await window.api.consolidate({ localOnly: false, allowFallback: true });
+    const res = await window.api.consolidate({});
     if (!res.ok) { toast(res.error || '整理失败', true); return; }
     await refreshConfig();
     await refreshStatus();
@@ -630,8 +684,7 @@ async function reconsolidate() {
     if (res.redactions && res.redactions.total > 0) {
       showRedactReport('已脱敏', `已脱敏 ${res.redactions.total} 处敏感信息，原文未发往模型、也未写入通用版。`, res.redactions, res.redactionPreview);
     }
-    if (res.aiError) toast('AI 调用失败，已改用本地拼接：' + res.aiError, true);
-    else toast(res.usedAI ? `整理完成，共 ${res.agentCount} 个 Agent / ${res.fileCount} 个文件` : '已用本地拼接完成整理');
+    toast(`整理完成，共 ${res.agentCount} 个 Agent / ${res.fileCount} 个文件`);
   } catch (e) {
     toast((e && e.message) || String(e), true);
   } finally {
@@ -829,7 +882,7 @@ function renderHistory() {
   $('#historyList').innerHTML = list.map((v, i) => {
     const active = v.id === S.history.fromId || v.id === S.history.toId;
     const red = v.redactions && v.redactions.total ? ` · 脱敏 ${v.redactions.total} 处` : '';
-    const meta = `${v.usedAI ? 'AI 整理 · ' + (v.model || '模型') : '本地拼接'} · ${v.agentCount || 0} Agent / ${v.fileCount || 0} 文件${red}`;
+    const meta = `${v.usedAI ? 'AI 整理 · ' + (v.model || '模型') : '旧版整理'} · ${v.agentCount || 0} Agent / ${v.fileCount || 0} 文件${red}`;
     return `<div class="tl-item ${active ? 'active' : ''}" data-id="${esc(v.id)}">
       <div class="tl-top"><span>${i === 0 ? '最新 · ' : ''}${esc(TRIGGER_LABEL[v.trigger] || v.trigger)}</span>${v.pinned ? '<span class="badge amber">置顶</span>' : ''}</div>
       <div class="tl-time">${esc(fmtTime(v.createdAt))}</div>
@@ -1016,6 +1069,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   bindWizard();
   bindDash();
   bindV2();
+  bindMdLinkClicks();
   try { await init(); }
   catch (e) { toast('初始化失败：' + ((e && e.message) || e), true); }
 });

@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const { scanMemories } = require('./lib/scanner');
 const mergerLib = require('./lib/merger');
-const { PROVIDERS, consolidateWithAI, localMerge, composeDocument } = mergerLib;
+const { PROVIDERS, consolidateWithAI, composeDocument } = mergerLib;
 const switcher = require('./lib/switcher');
 const cfgLib = require('./lib/config');
 const history = require('./lib/history');
@@ -233,28 +233,25 @@ function registerIpc() {
     const apiKey = o.apiKey !== undefined ? o.apiKey : getApiKey(cfg);
     const baseUrl = o.baseUrl !== undefined ? o.baseUrl : cfg.baseUrl;
     const model = o.model !== undefined ? o.model : cfg.model;
-    let body, usedAI = false, modelUsed = null, aiError = null, usage = null;
-    if (o.localOnly) {
-      const r = localMerge(scan);
-      body = r.body; modelUsed = 'local-merge';
-    } else {
-      try {
-        const r = await consolidateWithAI({ apiKey, baseUrl, model, scan });
-        body = r.body; usedAI = true; modelUsed = r.model; usage = r.usage;
-      } catch (e) {
-        aiError = e.message || String(e);
-        if (!o.allowFallback) return { ok: false, error: aiError, aiFailed: true, scan: summarizeScan(scan0) };
-        const r = localMerge(scan);
-        body = r.body; modelUsed = 'local-merge';
-      }
+    // FR-33 / EX-16：只允许 API Key 驱动的 AI 整理，AI 失败直接返回错误、不写盘
+    if (!apiKey) {
+      return { ok: false, aiFailed: true, error: '未配置 API Key：请先在设置中填写 API Key 再整理', scan: summarizeScan(scan0) };
     }
+    let body, modelUsed = null, usage = null;
+    try {
+      const r = await consolidateWithAI({ apiKey, baseUrl, model, scan });
+      body = r.body; modelUsed = r.model; usage = r.usage;
+    } catch (e) {
+      return { ok: false, aiFailed: true, error: (e && e.message) || String(e), scan: summarizeScan(scan0) };
+    }
+    const usedAI = true;
     const composed = composeDocument(body, { usedAI, model: modelUsed, agentCount: scan.agents.length, fileCount: scan.totalFiles });
     // 落盘前兜底脱敏（FR-7 出口②，防模型复述原文）
     const finalRed = redactor.redactText(composed, ro);
     const content = finalRed.text;
     const red = combineRedactions(redScan, finalRed);
     return {
-      ok: true, usedAI, model: modelUsed, aiError, usage,
+      ok: true, usedAI, model: modelUsed, aiError: null, usage,
       content, memoryDir: dir, masterPath,
       agentCount: scan.agents.length, fileCount: scan.totalFiles,
       redactions: red.redactions, redactionPreview: red.redactionPreview,
@@ -310,9 +307,7 @@ function registerIpc() {
     const cfg = getConfig();
     const r = await getConsolidator().run({
       cfg,
-      trigger: o.trigger || 'manual',
-      localOnly: !!o.localOnly,
-      allowFallback: !!o.allowFallback
+      trigger: o.trigger || 'manual'
     });
     if (r.ok) cfgLib.saveConfig(app.getPath('userData'), cfg);
     return r;
@@ -602,7 +597,7 @@ async function runAutoConsolidate(trigger) {
       return { ok: false, error: '自动整理为 Pro 功能' };
     }
   }
-  const r = await getConsolidator().run({ cfg, trigger, allowFallback: false });
+  const r = await getConsolidator().run({ cfg, trigger });
   if (r.ok) {
     if (trigger === 'schedule') cfg.lastScheduleRunAt = new Date().toISOString();
     cfgLib.saveConfig(app.getPath('userData'), cfg);
@@ -711,7 +706,7 @@ function runExitFlow() {
 
 async function consolidateForExit() {
   const cfg = getConfig();
-  const r = await getConsolidator().run({ cfg, trigger: 'manual', allowFallback: false });
+  const r = await getConsolidator().run({ cfg, trigger: 'manual' });
   if (r.ok) {
     cfgLib.saveConfig(app.getPath('userData'), cfg);
     return r;

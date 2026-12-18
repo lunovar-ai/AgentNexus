@@ -159,55 +159,150 @@
   </div>
 </section>
 
-<!-- ===================== 主面板 ===================== -->
-<section id="dash" class="wrap hidden">
-  <div class="topbar">
-    <div class="brand">
+<!-- ===================== 主界面：左侧导航 + 右侧内容 ===================== -->
+<div id="appShell" class="app-shell hidden">
+  <aside class="sidebar">
+    <div class="side-brand">
       <img src="../assets/icon.png" alt="icon">
-      <div>
-        <h1>AgentMemoryHub</h1>
-        <p>全局记忆管家 · 一个文件夹，所有 Agent 共用</p>
-      </div>
-    </div>
-    <div class="top-actions">
-      <button class="badge gray plan-btn" id="planBadge" type="button" title="点击查看免费版 / Pro 版方案">Free</button>
-      <button class="btn sm" id="btnHistory" type="button">版本历史</button>
-      <button class="btn sm" id="btnOpenSettings" type="button">设置</button>
-    </div>
-  </div>
-
-  <div class="banner hidden" id="dirtyBanner">
-    <span id="dirtyBannerText"></span>
-    <button class="btn sm primary" id="btnDirtyConsolidate" type="button">立即整理</button>
-  </div>
-
-  <div class="card mem-card">
-    <div class="top">
       <div style="min-width:0">
-        <div class="label">通用全局记忆文件</div>
-        <div class="path" id="dashMasterPath"></div>
-        <div class="meta" id="dashMeta"></div>
+        <div class="side-name">AgentMemoryHub</div>
+        <div class="side-sub">Agent 控制台</div>
       </div>
-      <span class="badge green" id="dashStateBadge">已就绪</span>
     </div>
-    <div class="btns">
-      <button class="btn primary" id="btnOpenFile" type="button">打开记忆文件</button>
-      <button class="btn" id="btnOpenDir" type="button">打开文件夹</button>
-      <button class="btn" id="btnChangeDir" type="button">更换位置</button>
-      <button class="btn" id="btnReconsolidate" type="button">重新整理记忆</button>
-      <button class="btn ghost" id="btnViewContent" type="button">查看内容</button>
+    <nav class="side-nav" aria-label="主导航">
+      <button class="side-item active" data-view="memory" type="button">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2"/><path d="M6 1v2M10 1v2M6 13v2M10 13v2M1 6h2M1 10h2M13 6h2M13 10h2"/></svg>
+        <span class="side-label">记忆管理</span>
+      </button>
+      <button class="side-item" data-view="skills" type="button">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l1.6 3.4 3.7.5-2.7 2.6.7 3.7L8 9.9l-3.3 1.8.7-3.7L2.7 5.4l3.7-.5L8 1.5z"/></svg>
+        <span class="side-label">Skill 管理</span>
+        <span class="side-soon">规划中</span>
+      </button>
+      <button class="side-item" data-view="mcp" type="button">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2v4M10 2v4M4 6h8v3a4 4 0 0 1-8 0V6zM8 13v2"/></svg>
+        <span class="side-label">MCP 管理</span>
+        <span class="side-soon">规划中</span>
+      </button>
+    </nav>
+    <div class="side-foot">
+      <div class="side-tip">本地优先 · 数据不出本机</div>
+      <div class="side-ver">v2.0.0</div>
     </div>
-  </div>
+  </aside>
 
-  <div class="sec-head">
-    <h2>Agent 记忆切换 <span class="sub" id="dashSummary"></span></h2>
-    <div style="display:flex;gap:8px">
-      <button class="btn primary sm" id="btnAllGlobal" type="button">全部切为通用版</button>
-      <button class="btn sm" id="btnAllNative" type="button">全部切回自带</button>
-    </div>
-  </div>
-  <div class="agent-grid" id="agentGrid"></div>
-</section>
+  <main class="main-col">
+    <section id="dash" class="wrap">
+      <div class="topbar">
+        <div class="page-title">
+          <h1 id="pageTitle">记忆管理</h1>
+          <p id="pageSub">全局记忆扫描、整理与一键切换</p>
+        </div>
+        <div class="top-actions">
+          <button class="badge gray plan-btn" id="planBadge" type="button" title="点击查看免费版 / Pro 版方案">Free</button>
+          <button class="btn sm" id="btnHistory" type="button">版本历史</button>
+          <button class="btn sm" id="btnOpenSettings" type="button">设置</button>
+        </div>
+      </div>
+
+      <div class="banner hidden" id="dirtyBanner">
+        <span id="dirtyBannerText"></span>
+        <button class="btn sm primary" id="btnDirtyConsolidate" type="button">立即整理</button>
+      </div>
+
+      <div class="card mem-card">
+        <div class="top">
+          <div style="min-width:0">
+            <div class="label">通用全局记忆文件</div>
+            <div class="path" id="dashMasterPath"></div>
+            <div class="meta" id="dashMeta"></div>
+          </div>
+          <span class="badge green" id="dashStateBadge">已就绪</span>
+        </div>
+        <div class="btns">
+          <button class="btn primary" id="btnOpenFile" type="button">打开记忆文件</button>
+          <button class="btn" id="btnOpenDir" type="button">打开文件夹</button>
+          <button class="btn" id="btnChangeDir" type="button">更换位置</button>
+          <button class="btn" id="btnReconsolidate" type="button">重新整理记忆</button>
+          <button class="btn ghost" id="btnViewContent" type="button">查看内容</button>
+        </div>
+      </div>
+
+      <div class="sec-head">
+        <h2>Agent 记忆切换 <span class="sub" id="dashSummary"></span></h2>
+        <div style="display:flex;gap:8px">
+          <button class="btn primary sm" id="btnAllGlobal" type="button">全部切为通用版</button>
+          <button class="btn sm" id="btnAllNative" type="button">全部切回自带</button>
+        </div>
+      </div>
+      <div class="agent-grid" id="agentGrid"></div>
+    </section>
+
+    <!-- Skill 管理占位界面（后续实现） -->
+    <section id="viewSkills" class="wrap hidden">
+      <div class="topbar">
+        <div class="page-title">
+          <h1>Skill 管理</h1>
+          <p>统一管理各 Agent 安装的 Skill（规划中）</p>
+        </div>
+        <span class="badge amber">即将上线</span>
+      </div>
+      <div class="placeholder-hero">
+        <div class="ph-tag">COMING SOON · SKILL HUB</div>
+        <h2>一个入口，管理所有 Agent 的 Skill</h2>
+        <p>后续版本将支持扫描各 Agent 已安装的 Skill、统一展示与去重、一键分发到多个 Agent、冲突检测与版本记录。当前先准备好界面骨架，不读写任何 Skill 文件。</p>
+      </div>
+      <div class="placeholder-stats">
+        <div class="big-stat a"><div class="n">—</div><div class="l">已安装 Skill</div></div>
+        <div class="big-stat b"><div class="n">—</div><div class="l">覆盖 Agent</div></div>
+        <div class="big-stat c"><div class="n">—</div><div class="l">可统一更新</div></div>
+      </div>
+      <div class="placeholder-card">
+        <div class="placeholder-tools">
+          <button class="btn sm primary" type="button" disabled>扫描已安装 Skill</button>
+          <button class="btn sm" type="button" disabled>添加 Skill</button>
+          <button class="btn sm" type="button" disabled>一键分发到 Agent</button>
+        </div>
+        <div class="placeholder-empty">
+          Skill 扫描与统一管理功能准备中
+          <span>规划能力：扫描各 Agent Skill 目录 · 统一展示与去重 · 一键安装 / 分发 · 启用停用与版本记录</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- MCP 管理占位界面（后续实现） -->
+    <section id="viewMcp" class="wrap hidden">
+      <div class="topbar">
+        <div class="page-title">
+          <h1>MCP 管理</h1>
+          <p>统一管理各 Agent 的 MCP 服务器配置（规划中）</p>
+        </div>
+        <span class="badge amber">即将上线</span>
+      </div>
+      <div class="placeholder-hero">
+        <div class="ph-tag">COMING SOON · MCP HUB</div>
+        <h2>一次配置，多个 Agent 共用 MCP</h2>
+        <p>后续版本将支持扫描各 Agent 的 MCP 配置、统一查看服务器清单与连接状态、启停与分发到多个 Agent，并安全管理环境变量与密钥。当前先准备好界面骨架，不读写任何 MCP 配置。</p>
+      </div>
+      <div class="placeholder-stats">
+        <div class="big-stat a"><div class="n">—</div><div class="l">MCP 服务器</div></div>
+        <div class="big-stat b"><div class="n">—</div><div class="l">覆盖 Agent</div></div>
+        <div class="big-stat c"><div class="n">—</div><div class="l">已启用</div></div>
+      </div>
+      <div class="placeholder-card">
+        <div class="placeholder-tools">
+          <button class="btn sm primary" type="button" disabled>扫描 MCP 配置</button>
+          <button class="btn sm" type="button" disabled>新增 MCP 服务器</button>
+          <button class="btn sm" type="button" disabled>同步到 Agent</button>
+        </div>
+        <div class="placeholder-empty">
+          MCP 配置管理与分发功能准备中
+          <span>规划能力：扫描各 Agent MCP 配置 · 服务器清单与连接状态 · 启用 / 停用 · 多 Agent 同步 · 环境变量与密钥加密保存</span>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
 
 <!-- 设置弹窗 -->
 <div class="overlay hidden" id="modalSettings">

@@ -1020,5 +1020,35 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     fs.rmSync(home, { recursive: true, force: true });
   }
 
+  console.log('== AC-31 左侧导航栏 + Skill / MCP 占位界面（FR-40） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    ok('AC-31 主界面外层为 app-shell（侧栏 + 主内容区）',
+      /id="appShell"/.test(htmlSrc) && /class="sidebar"/.test(htmlSrc) && /class="app-shell/.test(htmlSrc)
+      && /class="main-col"/.test(htmlSrc));
+    ok('AC-31 侧栏包含记忆管理 / Skill 管理 / MCP 管理三个 data-view 导航',
+      /data-view="memory"/.test(htmlSrc) && /data-view="skills"/.test(htmlSrc) && /data-view="mcp"/.test(htmlSrc)
+      && /记忆管理/.test(htmlSrc) && /Skill 管理/.test(htmlSrc) && /MCP 管理/.test(htmlSrc));
+    ok('AC-31 存在 Skill 与 MCP 占位视图（含规划说明、统计占位、禁用按钮、空状态）',
+      /id="viewSkills"/.test(htmlSrc) && /id="viewMcp"/.test(htmlSrc)
+      && /规划中/.test(htmlSrc)
+      && /id="viewSkills"[\s\S]*?disabled[\s\S]*?id="viewMcp"/.test(htmlSrc)
+      && /placeholder-empty/.test(htmlSrc));
+    ok('AC-31 点击导航调用 switchView 切换激活态/标题/显隐',
+      /function switchView\(/.test(appSrc)
+      && /\.sidebar/.test(appSrc) && /data-view/.test(appSrc)
+      && /switchView\('memory'\)/.test(appSrc) && /switchView\('skills'\)/.test(appSrc) && /switchView\('mcp'\)/.test(appSrc));
+    ok('AC-31 showDash 显示 appShell 且 startWizard 隐藏 appShell',
+      /#appShell'\)\.classList\.remove\('hidden'\)/.test(appSrc)
+      && /#appShell'\)\.classList\.add\('hidden'\)/.test(appSrc));
+    ok('AC-31 侧栏与占位界面样式符合复古像素风',
+      /\.app-shell\s*\{[^}]*display:\s*flex/.test(cssSrc)
+      && /\.sidebar\s*\{[^}]*border-right:\s*2px solid var\(--ink\)/.test(cssSrc)
+      && /\.side-item\.active\s*\{/.test(cssSrc) && /\.placeholder-empty\s*\{/.test(cssSrc));
+  }
+
   console.log(`\n全部通过：${passed} 项`);
 })();

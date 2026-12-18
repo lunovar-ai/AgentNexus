@@ -494,3 +494,56 @@ a.link:hover { color: var(--ink); }
 .sess-msg .sess-role { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--font-mono); font-size: 11px; font-weight: 800; letter-spacing: .04em; color: var(--ink-2); margin-bottom: 6px; }
 .sess-msg .sess-md { font-size: 13px; }
 .sess-msg .sess-md pre { max-height: 32vh; }
+
+/* ===================== Task 11：左侧导航 + Skill / MCP 占位界面 ===================== */
+.app-shell { display: flex; min-height: 100vh; align-items: stretch; }
+.sidebar {
+  width: 216px; flex: 0 0 216px; background: var(--card); border-right: 2px solid var(--ink);
+  padding: 20px 12px 16px; display: flex; flex-direction: column; gap: 18px;
+  position: sticky; top: 0; height: 100vh; overflow: auto;
+}
+.side-brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 12px; border-bottom: 2px dashed rgba(33, 24, 56, .18); }
+.side-brand img { width: 38px; height: 38px; border-radius: 10px; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); background: #2e2352; flex-shrink: 0; }
+.side-name { font-family: var(--font-display); font-weight: 800; font-size: 13.5px; line-height: 1.2; letter-spacing: -.01em; }
+.side-sub { font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+.side-nav { display: flex; flex-direction: column; gap: 6px; }
+.side-item {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  border: 2px solid transparent; background: transparent; color: var(--ink-2);
+  border-radius: 11px; padding: 9px 10px; font-family: var(--font-body);
+  font-size: 13px; font-weight: 800; cursor: pointer; text-align: left;
+  transition: transform var(--hover-ease), background var(--hover-ease), box-shadow var(--hover-ease), color var(--hover-ease);
+}
+.side-item svg { width: 17px; height: 17px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.side-item:hover:not(.active) { background: var(--paper-2); color: var(--ink); transform: translate(-1px, -1px); box-shadow: 2px 2px 0 var(--ink); }
+.side-item.active { background: var(--ink); color: #fff6e5; border-color: var(--ink); box-shadow: 3px 3px 0 var(--orange); }
+.side-label { flex: 1; }
+.side-soon {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: .04em;
+  background: var(--yellow-soft); color: var(--ink-2); border: 1px solid rgba(33, 24, 56, .35);
+  border-radius: 999px; padding: 1px 5px; white-space: nowrap;
+}
+.side-item.active .side-soon { background: var(--orange); color: var(--ink); border-color: var(--ink); }
+.side-foot { margin-top: auto; padding: 10px 8px 0; border-top: 2px dashed rgba(33, 24, 56, .18); }
+.side-tip { font-size: 11px; color: var(--muted); font-weight: 600; line-height: 1.5; }
+.side-ver { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); margin-top: 4px; }
+.main-col { flex: 1; min-width: 0; }
+.app-shell .wrap { max-width: none; padding: 24px 28px 48px; }
+.page-title h1 { font-family: var(--font-display); font-size: 21px; font-weight: 800; margin: 0; letter-spacing: -.02em; }
+.page-title p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+
+.placeholder-hero {
+  background: var(--purple-soft); border: 2px solid var(--ink); border-radius: 16px;
+  padding: 20px 22px; box-shadow: var(--shadow-sm); margin-bottom: 14px;
+}
+.placeholder-hero .ph-tag { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .16em; font-weight: 800; color: var(--purple); margin-bottom: 6px; }
+.placeholder-hero h2 { margin: 0 0 6px; font-family: var(--font-display); font-size: 18px; font-weight: 800; }
+.placeholder-hero p { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.75; }
+.placeholder-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+.placeholder-card { background: var(--card); border: 2px solid var(--ink); border-radius: 16px; padding: 18px 20px; box-shadow: var(--shadow); }
+.placeholder-tools { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.placeholder-empty {
+  border: 2px dashed rgba(33, 24, 56, .25); border-radius: 12px; padding: 28px 16px;
+  text-align: center; color: var(--ink-2); font-size: 13px; font-weight: 700; line-height: 1.8; background: var(--paper);
+}
+.placeholder-empty span { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }

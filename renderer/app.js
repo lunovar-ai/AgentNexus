@@ -242,7 +242,7 @@ function handlePillClick(pill) {
 }
 
 function startWizard() {
-  $('#dash').classList.add('hidden');
+  $('#appShell').classList.add('hidden');
   $('#wizard').classList.remove('hidden');
   S.wiz.step = 1;
   S.wiz.provider = 'deepseek';
@@ -586,11 +586,30 @@ async function refreshStatus() {
 
 async function showDash() {
   $('#wizard').classList.add('hidden');
-  $('#dash').classList.remove('hidden');
+  $('#appShell').classList.remove('hidden');
+  switchView('memory');
   await refreshConfig();
   await refreshPlan();
   await refreshStatus();
   renderDash();
+}
+
+/* ===================== 左侧导航：记忆管理 / Skill 管理 / MCP 管理（FR-40） ===================== */
+const VIEW_META = {
+  memory: { title: '记忆管理', sub: '全局记忆扫描、整理与一键切换' },
+  skills: { title: 'Skill 管理', sub: '统一管理各 Agent 安装的 Skill（规划中）' },
+  mcp: { title: 'MCP 管理', sub: '统一管理各 Agent 的 MCP 服务器配置（规划中）' }
+};
+
+function switchView(view) {
+  const v = VIEW_META[view] ? view : 'memory';
+  $$('.sidebar .side-item').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+  $('#dash').classList.toggle('hidden', v !== 'memory');
+  $('#viewSkills').classList.toggle('hidden', v !== 'skills');
+  $('#viewMcp').classList.toggle('hidden', v !== 'mcp');
+  const meta = VIEW_META[v];
+  if ($('#pageTitle')) $('#pageTitle').textContent = meta.title;
+  if ($('#pageSub')) $('#pageSub').textContent = meta.sub;
 }
 
 function renderDash() {
@@ -812,6 +831,12 @@ async function activateLicenseKey(key) {
 }
 
 function bindDash() {
+  // 左侧导航：记忆管理 / Skill 管理 / MCP 管理（Skill 与 MCP 当前为占位界面）
+  $$('.sidebar [data-view]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.view === 'skills') switchView('skills');
+    else if (b.dataset.view === 'mcp') switchView('mcp');
+    else switchView('memory');
+  }));
   $('#agentGrid').addEventListener('click', async (e) => {
     const nb = e.target.closest('button[data-native]');
     if (nb) { await openNativeEditor(nb.dataset.native); return; }

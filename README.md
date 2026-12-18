@@ -8,7 +8,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏、可收费」：
 
 - **首次使用向导**：4 步完成 —— ① 配置 API Key（DeepSeek / 通义千问 / Kimi / 智谱 GLM / 豆包 / MiniMax / 硅基流动 / OpenAI / 任意 OpenAI 兼容接口；模型为**下拉框**，只列官方当前支持并标注推荐的模型）② 选择存放位置（默认系统「文档」下的 AgentMemoryHub 文件夹）③ 扫描并整理（展示检测到的 Agent 与记忆文件清单；**点击任意文件可弹窗查看内容**，也可用系统默认应用打开；只生成预览，**点「下一步」才写入 AGENTS.md**）④ 询问是否切换为全局通用记忆
 - **步骤条可点击任意跳转**：4 个步骤随时可点；但第 4 步「切换启用」必须前 3 步全部完成，否则会弹出提示说明还缺哪一步
-- **界面**：复古像素印刷风（奶油纸底 + 墨紫描边 + 硬投影 + 点阵背景），与像素复古图标统一；全应用悬浮反馈统一为上浮 1px + 硬投影加深；主界面采用左侧导航栏（记忆管理 / Skill 管理 / MCP 管理，其中 Skill 与 MCP 当前为「规划中」占位界面，后续版本接入统一管理能力）
+- **界面**：复古像素印刷风（奶油纸底 + 墨紫描边 + 硬投影 + 点阵背景），与像素复古图标统一；全应用悬浮反馈统一为上浮 1px + 硬投影加深；主界面采用左侧导航栏（记忆管理 / Skill 管理 / MCP 管理；Skill 管理已上线，MCP 管理为「规划中」占位界面）
 - **自动扫描**：按官方文档固定路径读取 14 个主流 Agent 的全局记忆（见下表），跳过空文件与通用记忆本身，自动去重
 - **AI 整理**：调用大模型合并、去重、精简为一份通用全局记忆 `AGENTS.md`；**只支持 API Key 整理**，AI 失败或未配置 Key 时返回错误、不写主文件、不产生新版本（不提供本地拼接与静默回退）
 - **一键切换**：全部切为通用版 / 全部切回自带 / 单独切换某个 Agent；实时显示每个 Agent 的状态
@@ -24,7 +24,8 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏、可收费」：
 - **定时整理（免费）**：默认每天早上 05:00，打开设置即可直接勾选启用，也可修改时间并选择每天 / 每周（分段按钮）；应用关闭窗口后最小化到托盘继续后台运行。
 - **自动整理（Pro）**：每 60 秒比对各 Agent 记忆文件指纹（路径 + 大小 + mtime + 内容 SHA-1），有变化且去抖 60 秒后自动整理一次。
 - **方案选择弹窗**：点击顶部 Free / Pro 徽标可查看免费版与 Pro 版能力对比，并直接在弹窗内粘贴激活码升级 Pro。
-- **本地会话记录**：点击任意 Agent 卡片可弹出该 Agent 在本机保存的会话记录列表（标题 / 项目目录 / 更新时间 / 消息数），支持搜索并点开查看完整用户 / 助手消息（Markdown 排版）。已适配 Claude Code、Codex CLI（含 `.jsonl.zst`）、Grok CLI、OpenCode、WorkBuddy AI、WorkBuddy（旧版）；其余 Agent 显示「未发现本地会话记录目录」。全程只读，不修改任何会话文件。
+- **Skill 管理**：扫描全球主流 Agent（约 28 个，含 Claude Code、Codex CLI、Cursor、GitHub Copilot、Gemini CLI、OpenCode、Windsurf、Cline、Roo Code、Kilo Code、Continue、Amp、Goose、Kiro、Warp、Crush、Factory Droid、Augment Code、Junie、Zed、Grok CLI、Trae、Qoder、Zcode、CodeBuddy、WorkBuddy 国际版 / 国内版、Qwen Code、iFlow CLI 及共享目录 `~/.agents/skills`）的用户级 Skill 目录，按 `名称 + 内容 hash` 去重：同名同内容合并为一条并在下方一行展示安装的 Agent；同名但内容不一致不合并，拆成多条并标「内容不一致」。支持搜索、Agent 筛选、Markdown 详情与同名版本切换；「一键去重并注册到全局 Skill」会把去重后的 Skill 汇总到 `AGENTS.md` 同级的 `Skills/` 文件夹，并注册到 `~/.agents/skills/`（macOS 软链 / Windows 复制），不删除、不改写各 Agent 原目录。
+- **本地会话记录**：点击任意 Agent 卡片可弹出该 Agent 在本机保存的会话记录列表（标题 / 项目目录 / 更新时间 / 消息数），支持搜索并点开查看完整用户 / 助手消息（Markdown 排版）。已适配 Claude Code、Codex CLI（含 `.jsonl.zst`）、Grok CLI、OpenCode、WorkBuddy 国际版、WorkBuddy 国内版；其余 Agent 显示「未发现本地会话记录目录」。全程只读，不修改任何会话文件。
 - **离线许可（Pro）**：激活码为 Ed25519 签名载荷（含 plan、email、expiresAt），公钥内置、校验不联网；过期后 Pro 能力停用，已有数据与历史只读可用。
 - **单 Agent 自带记忆编辑**：每个 Agent 卡片提供「编辑自带记忆」——只改该 Agent 自己的文件（通用模式下即 `.own` 备份），**绝不修改通用版 `AGENTS.md`**，不改软链与切换状态；保存前展示脱敏报告，保存后该 Agent 标记「待整理」，顶部横幅提醒「有 N 个 Agent 记忆已更新，尚未整理进通用版」，下次整理后清除。
 - **退出提醒**：退出时若存在待整理变更或定时 / 自动整理启用，弹出确认框（取消 / 立即整理并退出 / 直接退出），并提醒退出后定时整理 / 自动整理将停止。
@@ -85,8 +86,8 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏、可收费」：
 | Grok CLI | `~/.grok/AGENTS.md`、`~/.grok/rules/*.md`、`~/.grok/memory-v2/global/*` | 原文件不动，用官方 `~/.grok/rules/universal-memory.md` |
 | CodeBuddy | `~/.codebuddy/CODEBUDDY.md`、`rules/`、`memories/global/`、`memery/` | 直接软链/复制到 `CODEBUDDY.md` |
 | GitHub Copilot | `~/.copilot/copilot-instructions.md`、`instructions/` | 直接软链/复制 |
-| WorkBuddy AI | `~/.workbuddy-ai/user-*/MEMORY.md`、`SOUL/USER/IDENTITY.md`、`memory/*_memory.md` | 直接软链/复制到用户级 `MEMORY.md` |
-| WorkBuddy（旧版） | `~/.workbuddy/user-*/MEMORY.md` 等 | 同上 |
+| WorkBuddy 国际版 | `~/.workbuddy-ai/user-*/MEMORY.md`、`SOUL/USER/IDENTITY.md`、`memory/*_memory.md` | 直接软链/复制到用户级 `MEMORY.md` |
+| WorkBuddy 国内版 | `~/.workbuddy/user-*/MEMORY.md` 等 | 同上 |
 | Trae / TRAE CN | `~/.trae/memory/user_profile.md`、`~/.trae-cn/...` | 直接软链/复制 |
 | Qoder | `~/.qoder-cn/AGENTS.md`、`memory/`、`projects/*/memory/`、`~/.qoder/memories/*/global/` | 直接软链/复制到 `~/.qoder-cn/AGENTS.md` |
 | Zcode | `~/.zcode/AGENTS.md`、`cli/memories/projects/*/memory/*` | 直接软链/复制 |

@@ -18,6 +18,7 @@ const consolidateLib = require('./lib/consolidate');
 const exitGuard = require('./lib/exit-guard');
 const diffLib = require('./lib/diff');
 const sessionsLib = require('./lib/sessions');
+const skillsLib = require('./lib/skills');
 
 app.setName('AgentMemoryHub');
 try {
@@ -548,6 +549,24 @@ function registerIpc() {
   ipcMain.handle('sessions:read', (_e, agentId, sessionId) => {
     try { return sessionsLib.readSession(agentId, sessionId, { home: HOME }); }
     catch (e) { return { ok: false, error: '读取会话失败：' + ((e && e.message) || e) }; }
+  });
+
+  // ---------- Skill 管理（FR-42~44：扫描去重 / 详情 / 一键去重并注册全局 Skill） ----------
+  ipcMain.handle('skills:list', () => {
+    try { return skillsLib.listSkills({ home: HOME }); }
+    catch (e) { return { ok: false, error: '扫描 Skill 失败：' + ((e && e.message) || e), total: 0, skills: [] }; }
+  });
+
+  ipcMain.handle('skills:read', (_e, key) => {
+    try { return skillsLib.readSkill(key, { home: HOME }); }
+    catch (e) { return { ok: false, error: '读取 Skill 失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('skills:register', () => {
+    try {
+      const cfg = getConfig();
+      return skillsLib.registerSkills({ home: HOME, memoryDir: cfg.memoryDir });
+    } catch (e) { return { ok: false, error: '注册 Skill 失败：' + ((e && e.message) || e) }; }
   });
 }
 

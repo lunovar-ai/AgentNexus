@@ -177,7 +177,6 @@
       <button class="side-item" data-view="skills" type="button">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l1.6 3.4 3.7.5-2.7 2.6.7 3.7L8 9.9l-3.3 1.8.7-3.7L2.7 5.4l3.7-.5L8 1.5z"/></svg>
         <span class="side-label">Skill 管理</span>
-        <span class="side-soon">规划中</span>
       </button>
       <button class="side-item" data-view="mcp" type="button">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2v4M10 2v4M4 6h8v3a4 4 0 0 1-8 0V6zM8 13v2"/></svg>
@@ -238,35 +237,31 @@
       <div class="agent-grid" id="agentGrid"></div>
     </section>
 
-    <!-- Skill 管理占位界面（后续实现） -->
+    <!-- Skill 管理（扫描去重总览 / 详情 / 一键去重并注册全局 Skill） -->
     <section id="viewSkills" class="wrap hidden">
       <div class="topbar">
         <div class="page-title">
           <h1>Skill 管理</h1>
-          <p>统一管理各 Agent 安装的 Skill（规划中）</p>
+          <p>统一查看各 Agent 已安装的 Skill · 按名称 + 内容去重</p>
         </div>
-        <span class="badge amber">即将上线</span>
+        <span class="badge gray" id="skillsStateBadge">本地扫描</span>
       </div>
-      <div class="placeholder-hero">
-        <div class="ph-tag">COMING SOON · SKILL HUB</div>
-        <h2>一个入口，管理所有 Agent 的 Skill</h2>
-        <p>后续版本将支持扫描各 Agent 已安装的 Skill、统一展示与去重、一键分发到多个 Agent、冲突检测与版本记录。当前先准备好界面骨架，不读写任何 Skill 文件。</p>
+      <div class="skill-stats">
+        <div class="big-stat a"><div class="n" id="skillsStatTotal">—</div><div class="l">去重后 Skill 数</div></div>
+        <div class="big-stat c"><div class="n" id="skillsStatConflict">—</div><div class="l">内容不一致条目</div></div>
       </div>
-      <div class="placeholder-stats">
-        <div class="big-stat a"><div class="n">—</div><div class="l">已安装 Skill</div></div>
-        <div class="big-stat b"><div class="n">—</div><div class="l">覆盖 Agent</div></div>
-        <div class="big-stat c"><div class="n">—</div><div class="l">可统一更新</div></div>
-      </div>
-      <div class="placeholder-card">
-        <div class="placeholder-tools">
-          <button class="btn sm primary" type="button" disabled>扫描已安装 Skill</button>
-          <button class="btn sm" type="button" disabled>添加 Skill</button>
-          <button class="btn sm" type="button" disabled>一键分发到 Agent</button>
+      <div class="card skill-card">
+        <div class="skill-tools">
+          <input class="input" id="skillsSearch" placeholder="搜索 Skill 名称或描述…" spellcheck="false">
+          <select class="input skill-agent-filter" id="skillsAgentFilter">
+            <option value="">全部 Agent</option>
+          </select>
+          <button class="btn sm" id="btnSkillsRefresh" type="button">刷新</button>
+          <button class="btn sm primary" id="btnSkillsRegister" type="button" title="把去重后的 Skill 汇总到 AGENTS.md 同级的 Skills 文件夹，并注册到 ~/.agents/skills">一键去重并注册到全局 Skill</button>
         </div>
-        <div class="placeholder-empty">
-          Skill 扫描与统一管理功能准备中
-          <span>规划能力：扫描各 Agent Skill 目录 · 统一展示与去重 · 一键安装 / 分发 · 启用停用与版本记录</span>
-        </div>
+        <div class="hint skill-hint">去重规则：同名同内容的 Skill 合并为一条（下方一行展示安装的 Agent）；同名但内容不一致的 Skill 不合并，拆成多条并标「内容不一致」。</div>
+        <div class="skill-result hidden" id="skillsResult"></div>
+        <div class="skill-list" id="skillsList"></div>
       </div>
     </section>
 
@@ -513,6 +508,25 @@
     </div>
     <div class="close-row">
       <button class="btn primary" id="btnSessionsClose" type="button">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- Skill 详情弹窗 -->
+<div class="overlay hidden" id="modalSkill">
+  <div class="modal modal-xwide">
+    <div class="sess-head">
+      <div style="min-width:0">
+        <h2 id="skillDetailTitle">Skill 详情</h2>
+        <p class="lead" id="skillDetailLead"></p>
+      </div>
+      <span class="badge amber hidden" id="skillDetailConflict">内容不一致</span>
+    </div>
+    <div class="skill-versions hidden" id="skillVersions"></div>
+    <div class="skill-installs" id="skillInstalls"></div>
+    <div id="skillDetailBody" class="md-body skill-md"></div>
+    <div class="close-row">
+      <button class="btn primary" id="btnSkillClose" type="button">关闭</button>
     </div>
   </div>
 </div>

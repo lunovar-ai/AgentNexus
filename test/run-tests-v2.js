@@ -1032,10 +1032,10 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     ok('AC-31 侧栏包含记忆管理 / Skill 管理 / MCP 管理三个 data-view 导航',
       /data-view="memory"/.test(htmlSrc) && /data-view="skills"/.test(htmlSrc) && /data-view="mcp"/.test(htmlSrc)
       && /记忆管理/.test(htmlSrc) && /Skill 管理/.test(htmlSrc) && /MCP 管理/.test(htmlSrc));
-    ok('AC-31 存在 Skill 与 MCP 占位视图（含规划说明、统计占位、禁用按钮、空状态）',
+    ok('AC-31 存在 Skill 管理视图与 MCP 占位视图（MCP 含规划说明、禁用按钮、空状态）',
       /id="viewSkills"/.test(htmlSrc) && /id="viewMcp"/.test(htmlSrc)
       && /规划中/.test(htmlSrc)
-      && /id="viewSkills"[\s\S]*?disabled[\s\S]*?id="viewMcp"/.test(htmlSrc)
+      && /id="viewMcp"[\s\S]*?disabled[\s\S]*?placeholder-empty/.test(htmlSrc)
       && /placeholder-empty/.test(htmlSrc));
     ok('AC-31 点击导航调用 switchView 切换激活态/标题/显隐',
       /function switchView\(/.test(appSrc)
@@ -1048,6 +1048,190 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
       /\.app-shell\s*\{[^}]*display:\s*flex/.test(cssSrc)
       && /\.sidebar\s*\{[^}]*border-right:\s*2px solid var\(--ink\)/.test(cssSrc)
       && /\.side-item\.active\s*\{/.test(cssSrc) && /\.placeholder-empty\s*\{/.test(cssSrc));
+  }
+
+  console.log('== AC-32 WorkBuddy 国内版 / 国际版改名（FR-41） ==');
+  {
+    const { AGENTS } = require('../lib/agents');
+    const wb = AGENTS.find((a) => a.id === 'workbuddy');
+    const wbAi = AGENTS.find((a) => a.id === 'workbuddy-ai');
+    ok('AC-32 workbuddy 显示名为 WorkBuddy 国内版', !!wb && wb.name === 'WorkBuddy 国内版', wb && wb.name);
+    ok('AC-32 workbuddy-ai 显示名为 WorkBuddy 国际版', !!wbAi && wbAi.name === 'WorkBuddy 国际版', wbAi && wbAi.name);
+    const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
+    ok('AC-32 README 不再出现旧显示名', !/WorkBuddy（旧版）/.test(readme) && !/WorkBuddy AI/.test(readme));
+  }
+
+  console.log('== AC-33 Skill 扫描与去重 / 同名不同内容拆分（FR-42） ==');
+  let skillsHome = null;
+  let skillsFixture = null;
+  {
+    const home = mkHome();
+    skillsHome = home;
+    const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
+    const skillMd = (name, desc, body) => `---\nname: ${name}\ndescription: ${desc}\n---\n\n# ${body || name}\n\n正文内容 ${name}\n`;
+    // 共享目录
+    w(path.join(home, '.agents', 'skills', 'find-skills', 'SKILL.md'), skillMd('find-skills', '发现并安装技能', 'Find Skills'));
+    w(path.join(home, '.agents', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', '共享版本', 'Kimi Shared'));
+    w(path.join(home, '.agents', 'skills', 'only-shared', 'SKILL.md'), skillMd('only-shared', '只在共享目录', 'Only Shared'));
+    // Claude：软链 + 不同内容 kimi + 无 frontmatter
+    fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true });
+    fs.symlinkSync(path.join(home, '.agents', 'skills', 'find-skills'), path.join(home, '.claude', 'skills', 'find-skills'), 'dir');
+    w(path.join(home, '.claude', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', 'Claude 版本', 'Kimi Claude'));
+    w(path.join(home, '.claude', 'skills', 'frontend-design', 'SKILL.md'), skillMd('frontend-design', '前端设计', 'Frontend Design'));
+    w(path.join(home, '.claude', 'skills', 'no-frontmatter', 'SKILL.md'), '# 没有 frontmatter\n\n纯正文\n');
+    // Codex：目录副本 + 内置目录（排除）
+    w(path.join(home, '.codex', 'skills', 'find-skills', 'SKILL.md'), skillMd('find-skills', '发现并安装技能', 'Find Skills'));
+    w(path.join(home, '.codex', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', 'Claude 版本', 'Kimi Claude'));
+    w(path.join(home, '.codex', 'skills', '.system', 'builtin-x', 'SKILL.md'), skillMd('builtin-x', '内置', 'Builtin'));
+    // CodeBuddy：软链 + 市场目录（排除）
+    fs.mkdirSync(path.join(home, '.codebuddy', 'skills'), { recursive: true });
+    fs.symlinkSync(path.join(home, '.agents', 'skills', 'find-skills'), path.join(home, '.codebuddy', 'skills', 'find-skills'), 'dir');
+    w(path.join(home, '.codebuddy', 'skills-marketplace', 'mkt-skill', 'SKILL.md'), skillMd('mkt-skill', '市场', 'Market'));
+    // OpenCode：两个根目录同名同内容 + 嵌套插件 Skill
+    w(path.join(home, '.config', 'opencode', 'skills', 'tabbit', 'SKILL.md'), skillMd('tabbit', '浏览器助手', 'Tabbit'));
+    w(path.join(home, '.opencode', 'skills', 'tabbit', 'SKILL.md'), skillMd('tabbit', '浏览器助手', 'Tabbit'));
+    w(path.join(home, '.opencode', 'skills', 'obsidian-skills', 'skills', 'obsidian-markdown', 'SKILL.md'), skillMd('obsidian-markdown', 'Obsidian Markdown', 'Obsidian'));
+    // Grok：内置 bundled 排除
+    w(path.join(home, '.grok', 'skills', 'grok-only', 'SKILL.md'), skillMd('grok-only', 'Grok 专属', 'Grok'));
+    w(path.join(home, '.grok', 'bundled', 'skills', 'grok-builtin', 'SKILL.md'), skillMd('grok-builtin', '内置', 'Builtin'));
+    // WorkBuddy 国际版 / 国内版
+    w(path.join(home, '.workbuddy-ai', 'skills', 'wb-intl', 'SKILL.md'), skillMd('wb-intl', '国际版技能', 'WB Intl'));
+    w(path.join(home, '.workbuddy', 'skills', 'wb-cn', 'SKILL.md'), skillMd('wb-cn', '国内版技能', 'WB CN'));
+    // 候选 Agent：Cursor
+    w(path.join(home, '.cursor', 'skills', 'cursor-skill', 'SKILL.md'), skillMd('cursor-skill', 'Cursor 技能', 'Cursor'));
+    // 多行 description 的 frontmatter
+    w(path.join(home, '.claude', 'skills', 'multi-desc', 'SKILL.md'), '---\nname: multi-desc\ndescription: >\n  第一行描述\n  第二行描述\n---\n\n# Multi\n');
+
+    const skills = require('../lib/skills');
+    const res = skills.listSkills({ home });
+    skillsFixture = { home, res, skills };
+    ok('AC-33 listSkills 返回 ok 与去重统计', res.ok === true && Array.isArray(res.skills) && res.skills.length === res.total, JSON.stringify({ total: res.total, conflict: res.conflictEntries }));
+    const find = res.skills.filter((s) => s.normalizedName === 'find-skills');
+    ok('AC-33 同名同内容跨 Claude/Codex/CodeBuddy/共享目录只返回 1 条',
+      find.length === 1 && find[0].agentIds.join(',') === 'claude,codex,codebuddy,shared' && find[0].installs === 4
+      && find[0].conflict === false, JSON.stringify(find));
+    const kimi = res.skills.filter((s) => s.normalizedName === 'kimi-webbridge');
+    ok('AC-33 同名不同内容拆成 2 条且均带 conflict 标识',
+      kimi.length === 2 && kimi.every((s) => s.conflict === true) && new Set(kimi.map((s) => s.hash)).size === 2, JSON.stringify(kimi));
+    ok('AC-33 kimi 两条分别归属 Claude+Codex 与共享目录',
+      kimi.some((s) => s.agentIds.join(',') === 'claude,codex') && kimi.some((s) => s.agentIds.join(',') === 'shared'), JSON.stringify(kimi.map((s) => s.agentIds)));
+    const tab = res.skills.filter((s) => s.normalizedName === 'tabbit');
+    ok('AC-33 同一 Agent 两个根目录同名同内容合并为 1 条且保留 2 个路径',
+      tab.length === 1 && tab[0].agentIds.join(',') === 'opencode' && tab[0].installs === 1 && tab[0].installPaths === 2, JSON.stringify(tab));
+    ok('AC-33 嵌套插件目录中的 Skill 能被发现', res.skills.some((s) => s.normalizedName === 'obsidian-markdown'));
+    ok('AC-33 内置 .system / bundled 与市场目录被排除',
+      !res.skills.some((s) => ['builtin-x', 'grok-builtin', 'mkt-skill'].includes(s.normalizedName)));
+    ok('AC-33 无 frontmatter 的 SKILL.md 回退目录名且不报错',
+      res.skills.some((s) => s.normalizedName === 'no-frontmatter' && s.name === 'no-frontmatter'));
+    ok('AC-33 多行 description 正确解析为一行文本',
+      (res.skills.find((s) => s.normalizedName === 'multi-desc') || {}).descriptionText === '第一行描述 第二行描述',
+      JSON.stringify((res.skills.find((s) => s.normalizedName === 'multi-desc') || {}).descriptionText));
+    ok('AC-33 候选 Agent（Cursor）目录存在时可被发现', res.skills.some((s) => s.normalizedName === 'cursor-skill' && s.agentIds.includes('cursor')));
+    ok('AC-33 只在共享目录的 Skill 也会展示', res.skills.some((s) => s.normalizedName === 'only-shared' && s.agentIds.join(',') === 'shared'));
+    const findEntry = find[0];
+    const rd = skills.readSkill(findEntry.key, { home });
+    ok('AC-33 readSkill 返回 Markdown 正文、安装来源（软链/目录）且无冲突版本',
+      rd.ok === true && /# Find Skills/.test(rd.content) && rd.installs.length === 4
+      && rd.installs.find((i) => i.agentId === 'claude').linkType === 'symlink'
+      && rd.installs.find((i) => i.agentId === 'codex').linkType === 'directory'
+      && rd.conflictVersions.length === 0, JSON.stringify({ ok: rd.ok, installs: rd.installs && rd.installs.length }));
+    const rdK = skills.readSkill(kimi[0].key, { home });
+    ok('AC-33 readSkill 对冲突条目返回 2 个同名版本 key',
+      rdK.ok === true && rdK.conflictVersions.length === 2 && rdK.conflictVersions.some((v) => v.key === kimi[1].key), JSON.stringify(rdK.conflictVersions));
+    ok('AC-33 readSkill 不存在的 key 返回 ok:false', skills.readSkill('nope#0000', { home }).ok === false);
+  }
+
+  console.log('== AC-34 Skill IPC 与界面接线（FR-42/43） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    ok('AC-34 主进程注册 skills:list / skills:read / skills:register 且 preload 暴露',
+      /ipcMain\.handle\('skills:list'/.test(mainSrc) && /ipcMain\.handle\('skills:read'/.test(mainSrc)
+      && /ipcMain\.handle\('skills:register'/.test(mainSrc)
+      && /skillsList:/.test(preloadSrc) && /skillsRead:/.test(preloadSrc) && /skillsRegister:/.test(preloadSrc));
+    ok('AC-34 #viewSkills 替换为真实总览（无「覆盖 Agent 数」，含搜索/筛选/刷新/一键注册按钮）',
+      /id="skillsStatTotal"/.test(htmlSrc) && /id="skillsStatConflict"/.test(htmlSrc)
+      && /id="skillsSearch"/.test(htmlSrc) && /id="skillsAgentFilter"/.test(htmlSrc)
+      && /id="btnSkillsRefresh"/.test(htmlSrc) && /id="btnSkillsRegister"/.test(htmlSrc)
+      && /id="skillsList"/.test(htmlSrc) && /一键去重并注册到全局 Skill/.test(htmlSrc));
+    const skillsSection = htmlSrc.slice(htmlSrc.indexOf('id="viewSkills"'), htmlSrc.indexOf('id="viewMcp"'));
+    ok('AC-34 Skill 界面不出现「覆盖 Agent 数」占位', !/覆盖\s*Agent\s*数/.test(skillsSection));
+    ok('AC-34 存在 Skill 详情弹窗与安装 Agent 行渲染',
+      /id="modalSkill"/.test(htmlSrc) && /id="skillDetailBody"/.test(htmlSrc)
+      && /安装的 Agent/.test(appSrc) && /内容不一致/.test(appSrc)
+      && /openSkillDetail/.test(appSrc) && /loadSkills/.test(appSrc) && /registerSkills/.test(appSrc));
+    ok('AC-34 Skill 列表与详情样式存在',
+      /\.skill-item\b/.test(cssSrc) && /\.skill-agents\b/.test(cssSrc) && /\.skill-flag\b/.test(cssSrc));
+  }
+
+  console.log('== AC-35 一键去重并注册到全局 Skill（FR-44） ==');
+  {
+    const home = mkHome();
+    const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
+    const skillMd = (name, body) => `---\nname: ${name}\ndescription: ${name} 描述\n---\n\n# ${body}\n`;
+    const memoryDir = path.join(home, 'memory');
+    fs.mkdirSync(memoryDir, { recursive: true });
+    w(path.join(memoryDir, 'AGENTS.md'), '# master\n');
+    // 共享目录已有 find-skills、kimi(shared 版)
+    w(path.join(home, '.agents', 'skills', 'find-skills', 'SKILL.md'), skillMd('find-skills', 'Find'));
+    w(path.join(home, '.agents', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', 'Kimi Shared'));
+    // Claude：find-skills 软链；kimi 不同内容；frontend-design 独有
+    fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true });
+    fs.symlinkSync(path.join(home, '.agents', 'skills', 'find-skills'), path.join(home, '.claude', 'skills', 'find-skills'), 'dir');
+    w(path.join(home, '.claude', 'skills', 'kimi-webbridge', 'SKILL.md'), skillMd('kimi-webbridge', 'Kimi Claude'));
+    w(path.join(home, '.claude', 'skills', 'frontend-design', 'SKILL.md'), skillMd('frontend-design', 'Frontend'));
+    // Codex 同名同内容 find-skills
+    w(path.join(home, '.codex', 'skills', 'find-skills', 'SKILL.md'), skillMd('find-skills', 'Find'));
+
+    const skills = require('../lib/skills');
+    const res = skills.registerSkills({ home, memoryDir, platform: 'darwin' });
+    const hubDir = path.join(memoryDir, 'Skills');
+    const globalDir = path.join(home, '.agents', 'skills');
+    ok('AC-35 registerSkills 返回 ok 与 hubDir/globalDir/统计',
+      res.ok === true && res.hubDir === hubDir && res.globalDir === globalDir
+      && typeof res.addedHub === 'number' && typeof res.addedGlobal === 'number' && Array.isArray(res.entries), JSON.stringify({ ok: res.ok, addedHub: res.addedHub, addedGlobal: res.addedGlobal }));
+    ok('AC-35 Skills 总文件夹位于 AGENTS.md 同级且名称为 Skills',
+      fs.existsSync(hubDir) && fs.statSync(hubDir).isDirectory());
+    ok('AC-35 find-skills 同名同内容只汇总 1 份到总文件夹',
+      fs.existsSync(path.join(hubDir, 'find-skills', 'SKILL.md')) && fs.readdirSync(hubDir).filter((n) => n.startsWith('find-skills')).length === 1);
+    const kimiFiles = fs.readdirSync(hubDir).filter((n) => n.startsWith('kimi-webbridge--'));
+    ok('AC-35 同名不同内容以 name--hash8 分目录汇总', kimiFiles.length === 2, JSON.stringify(kimiFiles));
+    ok('AC-35 已存在的同名同内容全局条目（find-skills）视为已注册不覆盖',
+      fs.statSync(path.join(globalDir, 'find-skills')).isDirectory() && !fs.lstatSync(path.join(globalDir, 'find-skills')).isSymbolicLink()
+      && res.entries.find((e) => e.name === 'find-skills').globalAction === 'already-registered');
+    const fdLink = path.join(globalDir, 'frontend-design');
+    ok('AC-35 新 Skill 注册到 ~/.agents/skills（macOS 软链指向总文件夹）',
+      fs.lstatSync(fdLink).isSymbolicLink() && path.resolve(globalDir, fs.readlinkSync(fdLink)) === path.join(hubDir, 'frontend-design'));
+    const kimiSharedLink = res.entries.filter((e) => e.name === 'kimi-webbridge').find((e) => /Shared/.test(e.hash) || true);
+    const kimiEntries = res.entries.filter((e) => e.name === 'kimi-webbridge');
+    ok('AC-35 kimi 共享版本复用已有全局条目，另一版本用 name--hash8 软链注册',
+      kimiEntries.length === 2
+      && kimiEntries.some((e) => e.globalAction === 'already-registered')
+      && kimiEntries.some((e) => e.globalAction === 'linked' && fs.lstatSync(path.join(globalDir, e.folder)).isSymbolicLink()),
+      JSON.stringify(kimiEntries));
+    ok('AC-35 原 Agent 目录保持不变（未删除/未改写）',
+      fs.readFileSync(path.join(home, '.claude', 'skills', 'kimi-webbridge', 'SKILL.md'), 'utf8').includes('Kimi Claude')
+      && fs.readFileSync(path.join(home, '.agents', 'skills', 'kimi-webbridge', 'SKILL.md'), 'utf8').includes('Kimi Shared')
+      && fs.existsSync(path.join(home, '.claude', 'skills', 'frontend-design', 'SKILL.md')));
+    const res2 = skills.registerSkills({ home, memoryDir, platform: 'darwin' });
+    ok('AC-35 第二次执行幂等（addedHub=0、addedGlobal=0）',
+      res2.ok === true && res2.addedHub === 0 && res2.addedGlobal === 0, JSON.stringify({ addedHub: res2.addedHub, addedGlobal: res2.addedGlobal, entries: res2.entries.map((e) => [e.name, e.hubAction, e.globalAction]) }));
+
+    // Windows 复制模式
+    const home2 = mkHome();
+    const memoryDir2 = path.join(home2, 'memory');
+    fs.mkdirSync(memoryDir2, { recursive: true });
+    w(path.join(home2, '.claude', 'skills', 'win-skill', 'SKILL.md'), skillMd('win-skill', 'Win'));
+    const resW = skills.registerSkills({ home: home2, memoryDir: memoryDir2, platform: 'win32' });
+    const winLink = path.join(home2, '.agents', 'skills', 'win-skill');
+    ok('AC-35 Windows 平台注册为目录复制而非软链',
+      resW.ok === true && fs.existsSync(path.join(winLink, 'SKILL.md')) && !fs.lstatSync(winLink).isSymbolicLink(), JSON.stringify(resW.entries));
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(home2, { recursive: true, force: true });
   }
 
   console.log(`\n全部通过：${passed} 项`);

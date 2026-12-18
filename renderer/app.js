@@ -19,7 +19,8 @@ const S = {
   schedule: null,
   native: { id: null, name: '', path: '', mode: '', confirm: false, tab: 'preview' },
   history: { versions: [], fromId: null, toId: null },
-  sessions: { agentId: null, agentName: '', supported: true, list: [], filter: '', note: '' }
+  sessions: { agentId: null, agentName: '', supported: true, list: [], filter: '', note: '' },
+  skills: { list: [], agents: [], total: 0, conflictEntries: 0, filter: '', agentFilter: '', loading: false }
 };
 
 let toastTimer = null;
@@ -610,6 +611,7 @@ function switchView(view) {
   const meta = VIEW_META[v];
   if ($('#pageTitle')) $('#pageTitle').textContent = meta.title;
   if ($('#pageSub')) $('#pageSub').textContent = meta.sub;
+  if (v === 'skills') loadSkills();
 }
 
 function renderDash() {
@@ -1161,6 +1163,133 @@ async function openSessionDetail(sessionId) {
   $$('#sessionsMessages .sess-md').forEach((el) => hardenMdLinks(el));
 }
 
+/* ===================== v2：Skill 管理（FR-42~44） ===================== */
+async function loadSkills() {
+  if (S.skills.loading) return;
+  S.skills.loading = true;
+  const listEl = $('#skillsList');
+  if (listEl && !S.skills.list.length) listEl.innerHTML = '<div class="skill-empty">正在扫描各 Agent 的 Skill 目录…</div>';
+  try {
+    const r = await window.api.skillsList();
+    if (!r || !r.ok) {
+      if (listEl) listEl.innerHTML = `<div class="skill-empty">${esc((r && r.error) || '扫描 Skill 失败')}</div>`;
+      return;
+    }
+    S.skills.list = r.skills || [];
+    S.skills.agents = r.agents || [];
+    S.skills.total = r.total || 0;
+    S.skills.conflictEntries = r.conflictEntries || 0;
+    renderSkills();
+  } catch (e) {
+    if (listEl) listEl.innerHTML = `<div class="skill-empty">${esc((e && e.message) || String(e))}</div>`;
+  } finally {
+    S.skills.loading = false;
+  }
+}
+
+function renderSkills() {
+  $('#skillsStatTotal').textContent = String(S.skills.total || 0);
+  $('#skillsStatConflict').textContent = String(S.skills.conflictEntries || 0);
+  const sel = $('#skillsAgentFilter');
+  if (sel) {
+    const opts = '<option value="">全部 Agent</option>' + (S.skills.agents || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+    if (sel.dataset.opts !== opts) { sel.innerHTML = opts; sel.dataset.opts = opts; }
+    sel.value = (S.skills.agents || []).some((a) => a.id === S.skills.agentFilter) ? S.skills.agentFilter : '';
+    S.skills.agentFilter = sel.value;
+  }
+  const q = (S.skills.filter || '').trim().toLowerCase();
+  const af = S.skills.agentFilter || '';
+  const list = (S.skills.list || []).filter((s) => {
+    if (af && !(s.agentIds || []).includes(af)) return false;
+    if (!q) return true;
+    return (String(s.name || '') + ' ' + String(s.descriptionText || '') + ' ' + (s.agents || []).map((a) => a.name).join(' ')).toLowerCase().includes(q);
+  });
+  const box = $('#skillsList');
+  if (!box) return;
+  if (!list.length) {
+    box.innerHTML = `<div class="skill-empty">${S.skills.list.length ? '没有匹配的 Skill' : '未发现任何 Skill：请确认各 Agent 的 Skill 目录（如 ~/.claude/skills、~/.codex/skills、~/.agents/skills）中是否存在含 SKILL.md 的目录'}</div>`;
+    return;
+  }
+  box.innerHTML = list.map((s) => {
+    const names = (s.agents || []).map((a) => a.name);
+    return `<div class="skill-item" data-skill-key="${esc(s.key)}" role="button" tabindex="0">
+      <div class="skill-top">
+        <div class="skill-name">${esc(s.name)}${s.conflict ? ' <span class="skill-flag">内容不一致</span>' : ''}</div>
+        <span class="small mono">${esc(s.hash8)} · ${esc(s.installs)} 个来源</span>
+      </div>
+      ${s.descriptionText ? `<div class="skill-desc">${esc(s.descriptionText)}</div>` : ''}
+      <div class="skill-agents">安装的 Agent：${esc(names.join(' · '))}</div>
+    </div>`;
+  }).join('');
+}
+
+async function openSkillDetail(key) {
+  const r = await window.api.skillsRead(key);
+  if (!r || !r.ok) { toast((r && r.error) || '读取 Skill 失败', true); return; }
+  S.skills.currentKey = key;
+  const s = r.skill;
+  $('#skillDetailTitle').textContent = s.name;
+  $('#skillDetailLead').textContent = [s.descriptionText, 'hash ' + s.hash8, (r.installs || []).length + ' 个安装来源'].filter(Boolean).join(' · ');
+  $('#skillDetailConflict').classList.toggle('hidden', !s.conflict);
+  const versions = r.conflictVersions || [];
+  const vb = $('#skillVersions');
+  if (versions.length > 1) {
+    vb.classList.remove('hidden');
+    vb.innerHTML = '<span class="small" style="align-self:center">同名版本：</span>' + versions.map((v) => {
+      const item = (S.skills.list || []).find((x) => x.key === v.key);
+      const names = item ? (item.agents || []).map((a) => a.name) : [];
+      return `<button class="btn sm ${v.key === key ? 'active' : ''}" data-skill-version="${esc(v.key)}" type="button">${esc(v.hash8)}（${esc(names.join('、') || v.agentIds.join('、'))}）</button>`;
+    }).join('');
+  } else {
+    vb.classList.add('hidden');
+    vb.innerHTML = '';
+  }
+  const rows = [];
+  for (const i of (r.installs || [])) {
+    const paths = i.paths && i.paths.length ? i.paths : [i.path];
+    paths.forEach((p, idx) => {
+      rows.push(`<div class="si-row"><span class="si-agent">${esc(i.agentName)}</span><span class="si-path">${esc(p)}${idx === 0 && paths.length > 1 ? '（等 ' + paths.length + ' 处）' : ''}</span><span class="si-type">${i.linkType === 'symlink' ? '软链' : '目录'}</span></div>`);
+    });
+  }
+  $('#skillInstalls').innerHTML = rows.join('') || '<div class="small">没有安装来源记录</div>';
+  // 去掉顶部 YAML frontmatter（name/description 已展示在上方），避免被 Markdown 当成标题渲染
+  const mdBody = String(r.content || '').replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+  renderDocInto($('#skillDetailBody'), mdBody, 'SKILL.md');
+  $('#modalSkill').classList.remove('hidden');
+}
+
+async function registerSkills() {
+  const btn = $('#btnSkillsRegister');
+  const box = $('#skillsResult');
+  if (!btn || btn.disabled) return;
+  const oldText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '正在去重并注册…';
+  try {
+    const r = await window.api.skillsRegister();
+    if (!r || !r.ok) {
+      box.className = 'skill-result err';
+      box.textContent = (r && r.error) || '注册失败';
+      box.classList.remove('hidden');
+      return;
+    }
+    const already = (r.entries || []).filter((e) => e.globalAction === 'already-registered').length;
+    box.className = 'skill-result';
+    box.innerHTML = `已去重并注册：新增汇总到 Skills 总文件夹 <b>${esc(r.addedHub)}</b> 个 · 注册到全局 Skill <b>${esc(r.addedGlobal)}</b> 个 · 已注册/已存在 ${esc(already)} 个${r.skipped ? ' · 跳过 ' + esc(r.skipped) + ' 个' : ''}` +
+      `<div class="mono">总文件夹：${esc(r.hubDir)}<br>全局 Skill：${esc(r.globalDir)}</div>` +
+      ((r.errors && r.errors.length) ? `<ul>${r.errors.slice(0, 6).map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : '');
+    box.classList.remove('hidden');
+    await loadSkills();
+  } catch (e) {
+    box.className = 'skill-result err';
+    box.textContent = (e && e.message) || String(e);
+    box.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldText;
+  }
+}
+
 /* ===================== v2：脱敏报告 / 许可与定时辅助 ===================== */
 function showRedactReport(title, lead, redactions, preview) {
   $('#redactTitle').textContent = title || '脱敏报告';
@@ -1250,6 +1379,27 @@ function bindV2() {
   });
   $('#btnSessionsClose').addEventListener('click', () => $('#modalSessions').classList.add('hidden'));
   $('#modalSessions').addEventListener('click', (e) => { if (e.target.id === 'modalSessions') $('#modalSessions').classList.add('hidden'); });
+
+  // Skill 管理（扫描去重总览 / 详情 / 一键去重并注册全局 Skill）
+  $('#skillsSearch').addEventListener('input', () => { S.skills.filter = $('#skillsSearch').value || ''; renderSkills(); });
+  $('#skillsAgentFilter').addEventListener('change', () => { S.skills.agentFilter = $('#skillsAgentFilter').value || ''; renderSkills(); });
+  $('#btnSkillsRefresh').addEventListener('click', loadSkills);
+  $('#btnSkillsRegister').addEventListener('click', registerSkills);
+  $('#skillsList').addEventListener('click', async (e) => {
+    const it = e.target.closest('[data-skill-key]');
+    if (it) await openSkillDetail(it.dataset.skillKey);
+  });
+  $('#skillsList').addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const it = e.target.closest('[data-skill-key]');
+    if (it) { e.preventDefault(); await openSkillDetail(it.dataset.skillKey); }
+  });
+  $('#skillVersions').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-skill-version]');
+    if (b) await openSkillDetail(b.dataset.skillVersion);
+  });
+  $('#btnSkillClose').addEventListener('click', () => $('#modalSkill').classList.add('hidden'));
+  $('#modalSkill').addEventListener('click', (e) => { if (e.target.id === 'modalSkill') $('#modalSkill').classList.add('hidden'); });
 
   // 设置：定时整理 / 自动整理 / 激活 Pro
   $('#setSchedTime').addEventListener('change', updateSchedUi);

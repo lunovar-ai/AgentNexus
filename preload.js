@@ -33,5 +33,8 @@ contextBridge.exposeInMainWorld('api', {
   requestExit: () => ipcRenderer.invoke('app:requestExit'),
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
   sessionsList: (agentId) => ipcRenderer.invoke('sessions:list', agentId),
-  sessionsRead: (agentId, sessionId) => ipcRenderer.invoke('sessions:read', agentId, sessionId)
+  sessionsRead: (agentId, sessionId) => ipcRenderer.invoke('sessions:read', agentId, sessionId),
+  skillsList: () => ipcRenderer.invoke('skills:list'),
+  skillsRead: (key) => ipcRenderer.invoke('skills:read', key),
+  skillsRegister: () => ipcRenderer.invoke('skills:register')
 });

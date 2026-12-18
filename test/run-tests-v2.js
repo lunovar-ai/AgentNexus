@@ -1275,7 +1275,48 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     fs.mkdirSync(path.join(home, '.cursor'), { recursive: true });
     const st2 = switcher.listStatus(ctx).map((s) => s.id);
     ok('AC-36 创建 ~/.cursor 检测目录后 Cursor 自动出现在记忆管理', st2.includes('cursor'), st2.join(','));
+    // 仅存在 skills/ 目录不算已安装 Goose / Crush
+    fs.mkdirSync(path.join(home, '.config', 'goose', 'skills'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.config', 'crush', 'skills'), { recursive: true });
+    const st3 = switcher.listStatus(ctx).map((s) => s.id);
+    ok('AC-36 仅存在 ~/.config/goose/skills 与 ~/.config/crush/skills 时不误显示 Goose/Crush',
+      !st3.includes('goose') && !st3.includes('crush'), st3.join(','));
+    fs.writeFileSync(path.join(home, '.config', 'goose', 'config.yaml'), 'extensions: {}\n', 'utf8');
+    fs.writeFileSync(path.join(home, '.config', 'crush', 'crush.json'), '{}\n', 'utf8');
+    const st4 = switcher.listStatus(ctx).map((s) => s.id);
+    ok('AC-36 生成 config.yaml / crush.json 后 Goose、Crush 自动出现',
+      st4.includes('goose') && st4.includes('crush'), st4.join(','));
     fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-37 Agent 官方图标 + 安装检测细化（FR-46） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const { AGENTS } = require('../lib/agents');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    const iconDir = path.join(root, 'assets', 'agents');
+    const missing = [];
+    for (const a of AGENTS) {
+      const okFile = ['.svg', '.png'].some((ext) => {
+        const p = path.join(iconDir, a.id + ext);
+        try { return fs.statSync(p).size > 50; } catch (e) { return false; }
+      });
+      if (!okFile) missing.push(a.id);
+    }
+    ok('AC-37 29 个 Agent 均有本地非空官方图标文件', missing.length === 0, missing.join(','));
+    ok('AC-37 定义 AGENT_ICON_FILES / agentIconImg 并在记忆卡片使用图标（不再用纯色 dot）',
+      /const AGENT_ICON_FILES = \{/.test(appSrc) && /function agentIconImg\(/.test(appSrc)
+      && /<div class="name">\$\{agentIconImg\(a\.id, a\.name\)\}/.test(appSrc)
+      && !/<div class="name"><span class="dot"/.test(appSrc));
+    ok('AC-37 Skill 安装 Agent 行使用图标（共享目录保留文字），详情来源行带图标',
+      /skill-agent-ico/.test(appSrc) && /skill-shared-tag">共享目录/.test(appSrc)
+      && /class="si-agent">\$\{agentIconImg\(i\.agentId, i\.agentName\)\}/.test(appSrc));
+    ok('AC-37 MCP 占位界面含 Agent 图标墙并由 renderMcpAgentIcons 填充',
+      /id="mcpAgentIcons"/.test(htmlSrc) && /function renderMcpAgentIcons\(/.test(appSrc)
+      && /mcp-agent-chip/.test(appSrc) && /renderMcpAgentIcons\(\);/.test(appSrc));
+    ok('AC-37 图标样式存在', /\.agent-ico\s*\{/.test(cssSrc) && /\.skill-agent-ico\s*\{/.test(cssSrc) && /\.mcp-agent-chip\s*\{/.test(cssSrc));
   }
 
   console.log(`\n全部通过：${passed} 项`);

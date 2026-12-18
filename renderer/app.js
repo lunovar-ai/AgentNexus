@@ -4,6 +4,37 @@ const $$ = (s) => Array.from(document.querySelectorAll(s));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/* ===================== Agent 官方图标（本地 assets/agents/，离线可用） ===================== */
+const AGENT_ICON_FILES = {
+  claude: 'claude.svg', codex: 'codex.svg', opencode: 'opencode.svg', grok: 'grok.svg',
+  codebuddy: 'codebuddy.svg', copilot: 'copilot.svg', 'workbuddy-ai': 'workbuddy-ai.svg',
+  workbuddy: 'workbuddy.svg', trae: 'trae.svg', qoder: 'qoder.svg', zcode: 'zcode.svg',
+  gemini: 'gemini.svg', qwen: 'qwen.svg', iflow: 'iflow.png', cursor: 'cursor.svg',
+  windsurf: 'windsurf.svg', cline: 'cline.svg', roo: 'roo.svg', kilocode: 'kilocode.svg',
+  continue: 'continue.png', amp: 'amp.svg', goose: 'goose.svg', kiro: 'kiro.svg',
+  warp: 'warp.svg', crush: 'crush.png', droid: 'droid.png', augment: 'augment.png',
+  junie: 'junie.svg', zed: 'zed.svg'
+};
+const AGENT_ICON_NAMES = {
+  claude: 'Claude Code', codex: 'Codex CLI', opencode: 'OpenCode', grok: 'Grok CLI',
+  codebuddy: 'CodeBuddy', copilot: 'GitHub Copilot', 'workbuddy-ai': 'WorkBuddy 国际版',
+  workbuddy: 'WorkBuddy 国内版', trae: 'Trae / TRAE CN', qoder: 'Qoder', zcode: 'Zcode',
+  gemini: 'Gemini CLI', qwen: 'Qwen Code', iflow: 'iFlow CLI', cursor: 'Cursor',
+  windsurf: 'Windsurf', cline: 'Cline', roo: 'Roo Code', kilocode: 'Kilo Code',
+  continue: 'Continue', amp: 'Amp', goose: 'Goose', kiro: 'Kiro', warp: 'Warp',
+  crush: 'Crush', droid: 'Factory Droid', augment: 'Augment Code', junie: 'Junie', zed: 'Zed'
+};
+function agentIconSrc(id) { return '../assets/agents/' + (AGENT_ICON_FILES[id] || (id + '.svg')); }
+function agentIconImg(id, name, cls) {
+  const nm = name || AGENT_ICON_NAMES[id] || id;
+  return `<img class="agent-ico${cls ? ' ' + cls : ''}" src="${esc(agentIconSrc(id))}" alt="${esc(nm)}" title="${esc(nm)}" draggable="false">`;
+}
+function renderMcpAgentIcons() {
+  const el = $('#mcpAgentIcons');
+  if (!el) return;
+  el.innerHTML = Object.keys(AGENT_ICON_FILES).map((id) => `<span class="mcp-agent-chip">${agentIconImg(id, AGENT_ICON_NAMES[id])}</span>`).join('');
+}
+
 const S = {
   info: null,
   cfg: null,
@@ -148,6 +179,7 @@ async function init() {
   S.info = await window.api.info();
   document.body.classList.add('platform-' + S.info.platform);
   renderProviderButtons();
+  renderMcpAgentIcons();
   const c = await window.api.getConfig();
   S.cfg = c.cfg; S.masterPath = c.masterPath; S.masterExists = c.masterExists; S.masterSize = c.masterSize;
   if (!S.cfg.initialized) startWizard();
@@ -671,7 +703,7 @@ function renderDash() {
     else note = a.original === 'present' ? '正在使用自带全局记忆' : a.original === 'own' ? '原文件待还原' : '原本没有自带全局记忆';
     return `<div class="agent" data-agent-card="${esc(a.id)}" title="点击查看该 Agent 的本地会话记录">
       <div class="row1">
-        <div class="name"><span class="dot" style="background:${esc(a.color)}"></span>${esc(a.name)}${dirtySet.has(a.id) ? ' <span class="badge amber" title="该 Agent 的自带记忆已编辑，尚未整理进通用版">待整理</span>' : ''}</div>
+        <div class="name">${agentIconImg(a.id, a.name)}${esc(a.name)}${dirtySet.has(a.id) ? ' <span class="badge amber" title="该 Agent 的自带记忆已编辑，尚未整理进通用版">待整理</span>' : ''}</div>
         <span class="badge ${isG ? 'green' : 'gray'}">${isG ? '通用版' : '自带'}</span>
       </div>
       <div class="target">${esc(a.target)}</div>
@@ -1211,14 +1243,16 @@ function renderSkills() {
     return;
   }
   box.innerHTML = list.map((s) => {
-    const names = (s.agents || []).map((a) => a.name);
+    const parts = (s.agents || []).map((a) => (a.id === 'shared'
+      ? '<span class="skill-shared-tag">共享目录</span>'
+      : agentIconImg(a.id, a.name, 'skill-agent-ico'))).join('');
     return `<div class="skill-item" data-skill-key="${esc(s.key)}" role="button" tabindex="0">
       <div class="skill-top">
         <div class="skill-name">${esc(s.name)}</div>
         <span class="small mono">${esc(s.hash8)} · ${esc(s.installs)} 个来源</span>
       </div>
       ${s.descriptionText ? `<div class="skill-desc">${esc(s.descriptionText)}</div>` : ''}
-      <div class="skill-agents">安装的 Agent：${esc(names.join(' · '))}</div>
+      <div class="skill-agents"><span class="skill-agents-label">安装的 Agent：</span><span class="skill-agent-icons">${parts}</span></div>
     </div>`;
   }).join('');
 }
@@ -1237,7 +1271,7 @@ async function openSkillDetail(key) {
     const isLatest = latest.agentId === i.agentId && paths.includes(latest.path || i.path);
     paths.forEach((p, idx) => {
       const tag = isLatest && (latest.path || i.path) === p ? ' <span class="skill-latest">最新</span>' : '';
-      rows.push(`<div class="si-row"><span class="si-agent">${esc(i.agentName)}${tag}</span><span class="si-path">${esc(p)}${idx === 0 && paths.length > 1 ? '（等 ' + paths.length + ' 处）' : ''}</span><span class="si-type">${i.linkType === 'symlink' ? '软链' : '目录'}</span></div>`);
+      rows.push(`<div class="si-row"><span class="si-agent">${agentIconImg(i.agentId, i.agentName)}${esc(i.agentName)}${tag}</span><span class="si-path">${esc(p)}${idx === 0 && paths.length > 1 ? '（等 ' + paths.length + ' 处）' : ''}</span><span class="si-type">${i.linkType === 'symlink' ? '软链' : '目录'}</span></div>`);
     });
   }
   $('#skillInstalls').innerHTML = rows.join('') || '<div class="small">没有安装来源记录</div>';

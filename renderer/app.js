@@ -26,6 +26,7 @@ const AGENT_ICON_NAMES = {
 };
 function agentIconSrc(id) { return '../assets/agents/' + (AGENT_ICON_FILES[id] || (id + '.svg')); }
 function agentIconImg(id, name, cls) {
+  if (!id || id === 'shared') return '';
   const nm = name || AGENT_ICON_NAMES[id] || id;
   return `<img class="agent-ico${cls ? ' ' + cls : ''}" src="${esc(agentIconSrc(id))}" alt="${esc(nm)}" title="${esc(nm)}" draggable="false">`;
 }
@@ -48,7 +49,7 @@ const S = {
   },
   plan: { plan: 'free' },
   schedule: null,
-  native: { id: null, name: '', path: '', mode: '', confirm: false, tab: 'preview' },
+  native: { id: null, name: '', path: '', mode: '', confirm: false, tab: 'preview', files: [], currentPath: '', entryPath: '', entryExists: true },
   history: { versions: [], fromId: null, toId: null },
   sessions: { agentId: null, agentName: '', supported: true, list: [], filter: '', note: '' },
   skills: { list: [], agents: [], total: 0, sourceTotal: 0, filter: '', agentFilter: '', loading: false }
@@ -1070,24 +1071,105 @@ function setNativeTab(tab) {
   } else if (S.native) {
     renderDocInto($('#nativePreview'), $('#nativeBody').value, S.native.path);
   }
+  updateNativeMissingNote();
+}
+
+// FR-47：当前选中的原始记忆文件角色说明
+function nativeFileRole(f) {
+  if (!f) return '';
+  if (f.isEntry) {
+    if (S.native.mode === 'global') {
+      return f.exists
+        ? '（当前为通用模式：这是该 Agent 切换为通用版前的原始全局记忆，编辑后切回自带版生效）'
+        : '（当前为通用模式：该 Agent 切换前没有自己的全局记忆文件，可在此创建，切回自带版后生效）';
+    }
+    return '（当前为自带模式：直接编辑该 Agent 的原生全局记忆文件）';
+  }
+  return `（${f.label || '原始记忆文件'} · 该 Agent 自己的原始记忆文件，不属于通用版）`;
+}
+
+function currentNativeFile() {
+  const files = (S.native && S.native.files) || [];
+  return files.find((x) => x.path === S.native.currentPath) || files[0] || null;
+}
+
+function updateNativeMissingNote() {
+  const el = $('#nativeMissing');
+  if (!el || !S.native) return;
+  const f = currentNativeFile();
+  let msg = '';
+  if (f && f.isEntry && S.native.mode === 'global' && !f.exists) {
+    msg = '该 Agent 切换为通用版前没有自己的全局记忆文件（.own 不存在）；可点「编辑」直接创建它的自带记忆，或切换到下方其他原始记忆文件。';
+  } else if (f && f.exists && !f.size) {
+    msg = '该文件当前为空（0 字节），可点「编辑」写入内容。';
+  }
+  el.textContent = msg;
+  el.classList.toggle('hidden', !msg);
+}
+
+function renderNativeFiles() {
+  const box = $('#nativeFiles');
+  if (!box) return;
+  const files = (S.native && S.native.files) || [];
+  if (files.length <= 1) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = '<span class="native-files-label">原始记忆文件</span>' + files.map((f) => {
+    const active = f.path === S.native.currentPath ? ' active' : '';
+    const base = String(f.path).split('/').pop();
+    const missing = f.exists ? '' : '（尚未创建）';
+    const icon = f.isEntry ? '' : '';
+    return `<button class="native-file-btn${active}" type="button" data-native-file="${esc(f.path)}" title="${esc(f.path)}">${icon}${esc(f.label)}${missing}<span class="native-file-name">${esc(base)}</span></button>`;
+  }).join('');
+}
+
+function renderNativePathInfo() {
+  const f = currentNativeFile() || { path: S.native.path, isEntry: true, exists: S.native.entryExists, label: '自带全局记忆' };
+  S.native.path = f.path;
+  $('#nativePath').textContent = f.path + nativeFileRole(f);
+  updateNativeMissingNote();
+}
+
+function resetNativeConfirm() {
+  S.native.confirm = false;
+  const box = $('#nativeRedact');
+  if (box) { box.innerHTML = ''; box.classList.add('hidden'); }
+  const btn = $('#btnNativeSave');
+  if (btn) { btn.textContent = '保存'; btn.dataset.confirm = ''; }
+}
+
+async function switchNativeFile(filePath) {
+  if (!S.native || !S.native.id || !filePath) return;
+  if (S.native.currentPath === filePath) return;
+  const r = await window.api.nativeRead(S.native.id, filePath);
+  if (!r || !r.ok) { toast((r && r.error) || '读取失败', true); return; }
+  S.native.currentPath = r.selectedPath || filePath;
+  S.native.path = r.path;
+  if (Array.isArray(r.files)) S.native.files = r.files;
+  $('#nativeBody').value = r.content || '';
+  resetNativeConfirm();
+  renderNativeFiles();
+  renderNativePathInfo();
+  setNativeTab('preview');
 }
 
 async function openNativeEditor(id) {
   const a = S.status.find((x) => x.id === id) || { id, name: id };
   const r = await window.api.nativeRead(id);
   if (!r.ok) { toast(r.error || '读取失败', true); return; }
-  S.native = { id, name: a.name, path: r.path, mode: r.mode, confirm: false, tab: 'preview' };
-  $('#nativeTitle').textContent = `编辑「${a.name}」自带全局记忆`;
-  $('#nativePath').textContent = r.path + (r.mode === 'global'
-    ? '（当前为通用模式：实际编辑的是该 Agent 的 .own 备份，切回自带版后生效）'
-    : '（当前为自带模式：直接编辑该 Agent 的原生文件）');
+  S.native = {
+    id, name: a.name, path: r.path, mode: r.mode, confirm: false, tab: 'preview',
+    files: r.files || [], currentPath: r.selectedPath || r.path,
+    entryPath: r.entryPath || r.path, entryExists: r.entryExists !== false
+  };
+  $('#nativeTitle').textContent = `编辑「${a.name}」自带记忆`;
   $('#nativeBody').value = r.content || '';
-  const box = $('#nativeRedact');
-  box.innerHTML = '';
-  box.classList.add('hidden');
-  const btn = $('#btnNativeSave');
-  btn.textContent = '保存';
-  btn.dataset.confirm = '';
+  resetNativeConfirm();
+  renderNativeFiles();
+  renderNativePathInfo();
   setNativeTab('preview');
   $('#modalNative').classList.remove('hidden');
 }
@@ -1096,8 +1178,9 @@ async function saveNativeEditor() {
   const btn = $('#btnNativeSave');
   const content = $('#nativeBody').value;
   if (!content.trim()) { toast('内容不能为空', true); return; }
+  const filePath = S.native.currentPath;
   if (!S.native.confirm) {
-    const dry = await window.api.nativeSave(S.native.id, content, { dryRun: true });
+    const dry = await window.api.nativeSave(S.native.id, content, { dryRun: true, filePath });
     if (!dry.ok) { toast(dry.error || '脱敏检查失败', true); return; }
     const total = (dry.redactions && dry.redactions.total) || 0;
     if (total > 0) {
@@ -1109,13 +1192,13 @@ async function saveNativeEditor() {
       return;
     }
   }
-  const r = await window.api.nativeSave(S.native.id, content);
+  const r = await window.api.nativeSave(S.native.id, content, { filePath });
   if (!r.ok) { toast(r.error || '保存失败', true); return; }
   $('#modalNative').classList.add('hidden');
   await refreshConfig();
   await refreshStatus();
   renderDash();
-  toast(`已保存到「${S.native.name}」自己的记忆，通用版未改动；该 Agent 已标记为待整理`);
+  toast(`已保存到「${S.native.name}」的原始记忆，通用版未改动；该 Agent 已标记为待整理`);
 }
 
 /* ===================== v2：Agent 本地会话记录（FR-39，只读） ===================== */
@@ -1243,9 +1326,13 @@ function renderSkills() {
     return;
   }
   box.innerHTML = list.map((s) => {
-    const parts = (s.agents || []).map((a) => (a.id === 'shared'
-      ? '<span class="skill-shared-tag">共享目录</span>'
-      : agentIconImg(a.id, a.name, 'skill-agent-ico'))).join('');
+    const agents = s.agents || [];
+    const shared = agents.some((a) => a.id === 'shared');
+    const others = agents.filter((a) => a.id !== 'shared');
+    const sharedHtml = shared ? '<span class="skill-shared-tag">共享目录</span>' : '';
+    const sep = (shared && others.length) ? '<span class="skill-agents-sep" aria-hidden="true"></span>' : '';
+    const icons = others.map((a) => agentIconImg(a.id, a.name, 'skill-agent-ico')).join('');
+    const parts = sharedHtml + sep + icons;
     return `<div class="skill-item" data-skill-key="${esc(s.key)}" role="button" tabindex="0">
       <div class="skill-top">
         <div class="skill-name">${esc(s.name)}</div>
@@ -1271,7 +1358,8 @@ async function openSkillDetail(key) {
     const isLatest = latest.agentId === i.agentId && paths.includes(latest.path || i.path);
     paths.forEach((p, idx) => {
       const tag = isLatest && (latest.path || i.path) === p ? ' <span class="skill-latest">最新</span>' : '';
-      rows.push(`<div class="si-row"><span class="si-agent">${agentIconImg(i.agentId, i.agentName)}${esc(i.agentName)}${tag}</span><span class="si-path">${esc(p)}${idx === 0 && paths.length > 1 ? '（等 ' + paths.length + ' 处）' : ''}</span><span class="si-type">${i.linkType === 'symlink' ? '软链' : '目录'}</span></div>`);
+      const ico = i.agentId === 'shared' ? '' : agentIconImg(i.agentId, i.agentName);
+      rows.push(`<div class="si-row"><span class="si-agent">${ico}${esc(i.agentName)}${tag}</span><span class="si-path">${esc(p)}${idx === 0 && paths.length > 1 ? '（等 ' + paths.length + ' 处）' : ''}</span><span class="si-type">${i.linkType === 'symlink' ? '软链' : '目录'}</span></div>`);
     });
   }
   $('#skillInstalls').innerHTML = rows.join('') || '<div class="small">没有安装来源记录</div>';
@@ -1353,6 +1441,10 @@ function bindV2() {
   $('#btnNativeCancel').addEventListener('click', () => $('#modalNative').classList.add('hidden'));
   $('#modalNative').addEventListener('click', (e) => { if (e.target.id === 'modalNative') $('#modalNative').classList.add('hidden'); });
   $('#btnNativeSave').addEventListener('click', saveNativeEditor);
+  $('#nativeFiles').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-native-file]');
+    if (b) await switchNativeFile(b.dataset.nativeFile);
+  });
   $('#nativeTabs').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-native-tab]');
     if (b) setNativeTab(b.dataset.nativeTab);

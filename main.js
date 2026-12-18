@@ -456,14 +456,24 @@ function registerIpc() {
   });
 
   // ---------- 单 Agent 自带全局记忆读写（绝不改通用版 AGENTS.md） ----------
-  ipcMain.handle('native:read', (_e, { id }) => {
+  ipcMain.handle('native:read', (_e, { id, filePath } = {}) => {
     const cfg = getConfig();
-    return nativeMem.readNativeMemory(id, ctxOf(cfg));
+    return nativeMem.readNativeMemory(id, ctxOf(cfg), filePath);
   });
 
-  ipcMain.handle('native:save', (_e, { id, content, dryRun }) => {
+  ipcMain.handle('native:save', (_e, { id, content, dryRun, filePath } = {}) => {
     const cfg = getConfig();
     if (typeof content !== 'string') return { ok: false, error: '内容无效' };
+    const ctx = ctxOf(cfg);
+    // FR-47：只允许写入该 Agent 清单内的原始记忆文件，防越权
+    if (filePath) {
+      const list = nativeMem.listNativeFiles(id, ctx);
+      if (!list) return { ok: false, error: '未知 Agent 或无法解析其记忆路径：' + id };
+      const rp = path.resolve(String(filePath));
+      if (!list.files.some((f) => path.resolve(f.path) === rp)) {
+        return { ok: false, error: '不允许编辑该文件：' + filePath };
+      }
+    }
     // 保存前脱敏（FR-31）：只写该 Agent 自己的文件，绝不改通用版
     const fin = redactor.redactText(content, redactOpts(cfg));
     const summary = combineRedactions(null, fin);
@@ -476,7 +486,7 @@ function registerIpc() {
         content: fin.text
       };
     }
-    const r = nativeMem.writeNativeMemory(id, ctxOf(cfg), fin.text);
+    const r = nativeMem.writeNativeMemory(id, ctx, fin.text, filePath);
     if (r.ok) {
       cfgLib.markDirtyAgent(cfg, id);
       cfgLib.saveConfig(app.getPath('userData'), cfg);

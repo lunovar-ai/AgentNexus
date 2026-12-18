@@ -1312,11 +1312,90 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
       && !/<div class="name"><span class="dot"/.test(appSrc));
     ok('AC-37 Skill 安装 Agent 行使用图标（共享目录保留文字），详情来源行带图标',
       /skill-agent-ico/.test(appSrc) && /skill-shared-tag">共享目录/.test(appSrc)
-      && /class="si-agent">\$\{agentIconImg\(i\.agentId, i\.agentName\)\}/.test(appSrc));
+      && /const ico = i\.agentId === 'shared' \? '' : agentIconImg\(i\.agentId, i\.agentName\)/.test(appSrc)
+      && /class="si-agent">\$\{ico\}/.test(appSrc));
     ok('AC-37 MCP 占位界面含 Agent 图标墙并由 renderMcpAgentIcons 填充',
       /id="mcpAgentIcons"/.test(htmlSrc) && /function renderMcpAgentIcons\(/.test(appSrc)
       && /mcp-agent-chip/.test(appSrc) && /renderMcpAgentIcons\(\);/.test(appSrc));
     ok('AC-37 图标样式存在', /\.agent-ico\s*\{/.test(cssSrc) && /\.skill-agent-ico\s*\{/.test(cssSrc) && /\.mcp-agent-chip\s*\{/.test(cssSrc));
+  }
+
+  console.log('== AC-38 编辑自带记忆：展示并编辑该 Agent 全部原始记忆文件（FR-47） ==');
+  {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-v2-'));
+    const { memoryDir, masterPath } = mkMaster(home, doc('通用版 U'));
+    const ctx = switcher.makeCtx({ home, masterPath, copyMode: false });
+    fs.mkdirSync(path.join(home, '.claude', 'projects', 'p1', 'memory'), { recursive: true });
+    const autoIndex = path.join(home, '.claude', 'projects', 'p1', 'memory', 'MEMORY.md');
+    const autoTopic = path.join(home, '.claude', 'projects', 'p1', 'memory', 'topic.md');
+    fs.writeFileSync(autoIndex, '# 自动记忆索引\n- 索引条目一\n', 'utf8');
+    fs.writeFileSync(autoTopic, '# 自动记忆主题\n- 主题内容二\n', 'utf8');
+    const sw = switcher.setAll(ctx, 'global');
+    ok('AC-38 夹具：Claude 处于 global 且无 .own', sw.ok !== false && fs.lstatSync(path.join(home, '.claude', 'CLAUDE.md')).isSymbolicLink()
+      && !fs.existsSync(path.join(home, '.claude', 'CLAUDE.md.own')));
+    const beforeMaster = fs.readFileSync(masterPath, 'utf8');
+    const list = nativeMem.listNativeFiles('claude', ctx);
+    ok('AC-38 listNativeFiles 第一项为入口 .own（exists:false）并包含自动记忆文件',
+      list && list.ok && list.files[0].isEntry === true && list.files[0].path === path.join(home, '.claude', 'CLAUDE.md.own')
+      && list.files[0].exists === false && list.files.some((f) => f.path === autoIndex)
+      && list.files.some((f) => f.path === autoTopic) && list.files.every((f) => typeof f.label === 'string' && f.label),
+      JSON.stringify(list && list.files));
+    const rd = nativeMem.readNativeMemory('claude', ctx);
+    ok('AC-38 .own 缺失时默认选中第一份存在的原始记忆文件并返回正文（不再空文件）',
+      rd.ok === true && rd.selectedPath === autoIndex && rd.content.includes('索引条目一')
+      && rd.entryPath === path.join(home, '.claude', 'CLAUDE.md.own') && rd.entryExists === false
+      && Array.isArray(rd.files) && rd.files.length >= 3, JSON.stringify({ ok: rd.ok, selectedPath: rd.selectedPath, content: rd.content }));
+    const rdTopic = nativeMem.readNativeMemory('claude', ctx, autoTopic);
+    ok('AC-38 指定 filePath 读取对应原始记忆文件', rdTopic.ok === true && rdTopic.path === autoTopic && rdTopic.content.includes('主题内容二'));
+    const rdBad = nativeMem.readNativeMemory('claude', ctx, '/etc/hosts');
+    ok('AC-38 读取清单外路径返回 ok:false', rdBad.ok === false);
+    const wAuto = nativeMem.writeNativeMemory('claude', ctx, '# 改过的自动记忆\n- 新内容\n', autoTopic);
+    ok('AC-38 指定 filePath 写入该 Agent 的原始记忆文件，通用版逐字节不变',
+      wAuto.ok === true && wAuto.path === autoTopic && fs.readFileSync(autoTopic, 'utf8').includes('新内容')
+      && fs.readFileSync(masterPath, 'utf8') === beforeMaster);
+    const outside = path.join(home, 'evil.md');
+    const wBad = nativeMem.writeNativeMemory('claude', ctx, 'x', outside);
+    ok('AC-38 写入清单外路径返回 ok:false 且不写文件', wBad.ok === false && !fs.existsSync(outside));
+    const ownPath = path.join(home, '.claude', 'CLAUDE.md.own');
+    fs.writeFileSync(ownPath, '# 切换前原始全局记忆\n- 原始内容\n', 'utf8');
+    const rdOwn = nativeMem.readNativeMemory('claude', ctx);
+    ok('AC-38 .own 存在且非空时默认选中 .own（兼容 AC-21）',
+      rdOwn.ok === true && rdOwn.selectedPath === ownPath && rdOwn.content.includes('切换前原始全局记忆') && rdOwn.entryExists === true);
+    const wOwn = nativeMem.writeNativeMemory('claude', ctx, '# 新 .own\n');
+    ok('AC-38 不传 filePath 仍写入入口 .own（兼容 FR-30）',
+      wOwn.ok === true && wOwn.path === ownPath && fs.readFileSync(ownPath, 'utf8') === '# 新 .own\n');
+
+    const root = path.join(__dirname, '..');
+    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    ok('AC-38 main.js native:read / native:save 支持 filePath 且保存经 listNativeFiles 白名单校验',
+      /ipcMain\.handle\('native:read', \(_e, \{ id, filePath \}/.test(mainSrc)
+      && /ipcMain\.handle\('native:save', \(_e, \{ id, content, dryRun, filePath \}/.test(mainSrc)
+      && /nativeMem\.listNativeFiles\(id, ctx\)/.test(mainSrc)
+      && /writeNativeMemory\(id, ctx, fin\.text, filePath\)/.test(mainSrc));
+    ok('AC-38 preload.nativeRead 支持 filePath 参数', /nativeRead: \(id, filePath\) => ipcRenderer\.invoke\('native:read', \{ id, filePath \}\)/.test(preloadSrc));
+    ok('AC-38 弹窗含 #nativeFiles 文件切换条，前端渲染 files 并支持切换与带 filePath 保存',
+      /id="nativeFiles"/.test(htmlSrc) && /renderNativeFiles/.test(appSrc)
+      && /switchNativeFile/.test(appSrc) && /filePath = S\.native\.currentPath/.test(appSrc)
+      && /原始全局记忆/.test(appSrc));
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-39 Skill 列表共享目录分隔线 + 共享目录不渲染图标（FR-48） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    ok('AC-39 agentIconImg 对 shared 返回空串（共享目录不渲染图标）',
+      /function agentIconImg\(id, name, cls\) \{\s*if \(!id \|\| id === 'shared'\) return '';/.test(appSrc));
+    ok('AC-39 Skill 列表在共享目录标签与 Agent 图标间输出 .skill-agents-sep 且仅在两者同时存在时',
+      /sharedHtml/.test(appSrc) && /shared && others\.length/.test(appSrc)
+      && /class="skill-agents-sep"/.test(appSrc) && /sharedHtml \+ sep \+ icons/.test(appSrc));
+    ok('AC-39 Skill 详情来源表对 shared 不输出图标', /i\.agentId === 'shared' \? '' : agentIconImg/.test(appSrc));
+    ok('AC-39 CSS 定义 .skill-agents-sep 细竖线样式', /\.skill-agents-sep\s*\{[^}]*width:\s*1px/.test(cssSrc));
+    ok('AC-39 界面源码不再引用 shared.svg', !/shared\.svg/.test(appSrc) && !/shared\.svg/.test(fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8')));
   }
 
   console.log(`\n全部通过：${passed} 项`);

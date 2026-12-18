@@ -272,7 +272,7 @@ a.link:hover { color: var(--ink); }
   font-size: 12.5px; user-select: text;
 }
 .native-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-.modal .md-body.native-md { min-height: 220px; max-height: 38vh; overflow: auto; }
+.modal .md-body.native-md { min-height: 120px; max-height: 24vh; overflow: auto; }
 .modal-xwide { max-width: 1060px; }
 
 /* 版本历史 */
@@ -606,3 +606,28 @@ a.link:hover { color: var(--ink); }
   border: 2px solid var(--ink); border-radius: 10px; background: var(--paper); box-shadow: 2px 2px 0 var(--ink);
 }
 .mcp-agent-chip .agent-ico { width: 21px; height: 21px; }
+
+/* ===================== Task 16：原始记忆文件切换条 / 共享目录分隔线 ===================== */
+.native-files {
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  margin: 0 0 8px; padding: 6px 9px; border: 2px dashed rgba(33, 24, 56, .22); border-radius: 11px;
+  background: var(--paper);
+}
+.native-files-label { font-size: 11.5px; font-weight: 800; color: var(--ink-2); margin-right: 2px; white-space: nowrap; }
+.native-file-btn {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  border: 1.5px solid rgba(33, 24, 56, .3); background: var(--card); color: var(--ink-2);
+  border-radius: 9px; padding: 3px 8px; font-family: var(--font-body); font-size: 12px; font-weight: 700;
+  cursor: pointer; transition: transform var(--hover-ease), box-shadow var(--hover-ease), background var(--hover-ease);
+}
+.native-file-btn:hover { transform: translate(-1px, -1px); box-shadow: 2px 2px 0 var(--ink); }
+.native-file-btn.active { background: var(--ink); color: #fff6e5; border-color: var(--ink); box-shadow: 2px 2px 0 var(--orange); }
+.native-file-name { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; opacity: .72; }
+.native-missing {
+  margin: 0 0 10px; padding: 9px 12px; border: 2px solid var(--ink); border-radius: 11px;
+  background: var(--yellow-soft); font-size: 12.5px; font-weight: 700; line-height: 1.65;
+}
+.skill-agents-sep {
+  display: inline-block; width: 1px; height: 13px; margin: 0 4px;
+  background: rgba(33, 24, 56, .28); vertical-align: middle; flex-shrink: 0;
+}

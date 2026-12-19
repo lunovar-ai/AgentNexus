@@ -1326,7 +1326,7 @@ function showSessionsNotice(title, res) {
   const rows = items.map((t) => `<div class="mono sess-notice-path">${esc(t.from)} → ${esc(t.to || (isWin ? '系统回收站' : trashDir))}</div>`).join('');
   const failRows = failed.length ? `<div class="sess-notice-fail">另有 ${failed.length} 项未能移入：${failed.map((f) => esc(f.error || f.from)).join('；')}</div>` : '';
   $('#sessionsNoticeText').innerHTML =
-    `已将会话「${esc(title || '')}」的会话记录移入系统${isWin ? '回收站' : '废纸篓'}（可随时还原）：` + rows + failRows;
+    `已移入${isWin ? '回收站' : '废纸篓'}（可还原）：` + rows + failRows;
   $('#btnOpenTrash').textContent = isWin ? '打开回收站' : '打开废纸篓';
   $('#sessionsNotice').classList.remove('hidden');
 }
@@ -1338,7 +1338,7 @@ async function deleteSessionFlow(sessionId, titleHint) {
   const title = titleHint || item.title || sessionId;
   const okGo = await confirmDialog({
     title: '删除会话记录',
-    message: `确定删除会话「${title}」吗？\n会话文件会先移入系统废纸篓（Windows 为回收站），可随时还原，不会永久删除。`,
+    message: `确定删除会话「${title}」吗？\n文件会移入废纸篓，可还原。`,
     confirmText: '移入废纸篓'
   });
   if (!okGo) return;
@@ -1348,7 +1348,7 @@ async function deleteSessionFlow(sessionId, titleHint) {
     showSessionsNotice(title, r);
     showSessionsView(false);
     await loadSessionList(st.agentId);
-    toast('已移入废纸篓，可在废纸篓中还原');
+    toast('已移入废纸篓');
   } catch (e) {
     toast((e && e.message) || String(e), true);
   }
@@ -1439,7 +1439,9 @@ async function openSkillDetail(key, opts) {
   const s = r.skill;
   const latest = r.latest || s.latest || {};
   $('#skillDetailTitle').textContent = s.name;
-  $('#skillDetailLead').textContent = [s.descriptionText, 'hash ' + s.hash8, '最新版本来自 ' + (latest.agentName || '—'), (r.installs || []).length + ' 个安装来源'].filter(Boolean).join(' · ');
+  const desc = String(s.descriptionText || '');
+  const descShort = desc.length > 72 ? desc.slice(0, 72) + '…' : desc;
+  $('#skillDetailLead').textContent = [descShort, '最新：' + (latest.agentName || '—'), (r.installs || []).length + ' 个来源'].filter(Boolean).join(' · ');
   const rows = [];
   for (const i of (r.installs || [])) {
     const paths = i.paths && i.paths.length ? i.paths : [i.path];
@@ -1464,12 +1466,11 @@ function setSkillTab(mode) {
   if (!S.skills.detail) return;
   $$('#skillTabs button').forEach((b) => b.classList.toggle('active', b.dataset.skillTabMode === m));
   const editing = m === 'edit';
+  $('#modalSkill').classList.toggle('skill-editing', editing);
   $('#skillDetailBody').classList.toggle('hidden', editing);
   $('#skillEditWrap').classList.toggle('hidden', !editing);
   $('#btnSkillSave').classList.toggle('hidden', !editing);
-  $('#skillModeHint').textContent = editing
-    ? '直接修改 SKILL.md 原文（含 YAML frontmatter）· 保存后立即写入真实文件生效'
-    : 'Markdown 排版预览 · 点「编辑」可直接修改 SKILL.md 原文，保存即生效';
+  $('#skillModeHint').textContent = editing ? '保存后立即写入文件' : 'Markdown 预览 · 点「编辑」修改原文';
   if (editing) {
     setTimeout(() => { const el = $('#skillEditBody'); if (el) el.focus({ preventScroll: true }); }, 20);
   } else {
@@ -1489,9 +1490,9 @@ function updateSkillEditTarget() {
   const latest = d.latest || (d.skill && d.skill.latest) || {};
   if (all) {
     const count = inst.reduce((n, i) => n + ((i.paths && i.paths.length) ? i.paths.length : 1), 0);
-    el.textContent = `将写入全部 ${count} 处安装位置（软链指向同一文件只写一次）`;
+    el.textContent = `写入全部 ${count} 处`;
   } else {
-    el.textContent = `将写入最新版本：${shortPath(latest.path || '')}/SKILL.md`;
+    el.textContent = `写入：${shortPath(latest.path || '')}/SKILL.md`;
   }
 }
 
@@ -1514,11 +1515,11 @@ async function saveSkillEdit() {
     await openSkillDetail(key, { tab: 'edit' });
     const box = $('#skillEditResult');
     box.className = 'skill-result';
-    box.innerHTML = `已保存并立即生效（hash <b>${esc(r.hash8 || '')}</b>）：` +
+    box.innerHTML = '已保存并生效：' +
       (r.written || []).map((w) => `<div class="mono">${esc(w.agentName || '')} → ${esc(w.path)}</div>`).join('') +
       ((r.failed && r.failed.length) ? `<ul>${r.failed.map((f) => `<li>${esc(f.path)}：${esc(f.error)}</li>`).join('')}</ul>` : '');
     box.classList.remove('hidden');
-    toast('已保存并立即生效');
+    toast('已保存并生效');
   } catch (e) {
     toast((e && e.message) || String(e), true);
   } finally {
@@ -1532,7 +1533,7 @@ function openSkillDelete() {
   if (!d) return;
   S.skills.del = { key: S.skills.currentKey, name: d.skill.name, installs: d.installs || [], latest: d.latest || {} };
   $('#skillDeleteTitle').textContent = `删除 Skill「${d.skill.name}」`;
-  $('#skillDeleteLead').textContent = '选择要删除的位置：可以只删共享目录、只删某些 Agent，或全选删除所有位置；未勾选的位置保持不变。';
+  $('#skillDeleteLead').textContent = '选择要删除的位置：可只删共享目录或部分 Agent。';
   $('#skillDeleteResult').classList.add('hidden');
   renderSkillDeleteOptions();
   $('#modalSkillDelete').classList.remove('hidden');
@@ -1546,7 +1547,7 @@ function renderSkillDeleteOptions() {
   for (const i of del.installs) {
     const paths = i.paths && i.paths.length ? i.paths : [i.path];
     const ico = i.agentId === 'shared' ? '' : agentIconImg(i.agentId, i.agentName);
-    const typeLabel = i.linkType === 'symlink' ? '软链（只删软链本身）' : '目录';
+    const typeLabel = i.linkType === 'symlink' ? '软链' : '目录';
     const checked = i.agentId === 'shared' ? ' checked' : '';
     rows.push(`<label class="skill-delete-row">
       <input type="checkbox" data-skill-del-target="${esc(i.agentId)}" value="${esc(i.agentId)}"${checked}>
@@ -1561,7 +1562,7 @@ function renderSkillDeleteOptions() {
 function updateSkillDeleteState() {
   const boxes = $$('#skillDeleteList input[data-skill-del-target]');
   const checked = boxes.filter((b) => b.checked);
-  $('#skillDeleteHint').textContent = `已选 ${checked.length} / ${boxes.length} 个位置`;
+  $('#skillDeleteHint').textContent = `已选 ${checked.length} / ${boxes.length}`;
   const btn = $('#btnSkillDeleteConfirm');
   btn.disabled = checked.length === 0;
   btn.textContent = checked.length ? `移入废纸篓（${checked.length} 处）` : '移入废纸篓';
@@ -1599,7 +1600,7 @@ async function confirmSkillDelete() {
     // 在 Skill 管理界面顶部持久提示去向
     const box = $('#skillsResult');
     box.className = 'skill-result';
-    box.innerHTML = `已将 Skill「${esc(r.name || del.name)}」移入系统废纸篓 <b>${esc((r.deleted || []).length)}</b> 处（可随时还原）：` +
+    box.innerHTML = `已移入废纸篓 <b>${esc((r.deleted || []).length)}</b> 处（可还原）：` +
       (r.deleted || []).map((x) => `<div class="mono">${esc(x.agentName)} · ${esc(shortPath(x.path))} → ${esc(shortPath(x.trashedTo || r.trashDir || '废纸篓'))}</div>`).join('') +
       ((r.failed && r.failed.length) ? `<ul>${r.failed.map((f) => `<li>${esc(f.agentName)} · ${esc(f.path)}：${esc(f.error)}</li>`).join('')}</ul>` : '');
     box.classList.remove('hidden');
@@ -1611,7 +1612,7 @@ async function confirmSkillDelete() {
       S.skills.detail = null;
       $('#modalSkill').classList.add('hidden');
     }
-    toast(`已移入废纸篓 ${(r.deleted || []).length} 处，可在废纸篓中还原`);
+    toast(`已移入废纸篓 ${(r.deleted || []).length} 处`);
   } catch (e) {
     toast((e && e.message) || String(e), true);
   } finally {
@@ -1670,7 +1671,7 @@ async function marketSearch() {
   m.query = q;
   m.loading = true;
   box.classList.add('hidden');
-  listEl.innerHTML = '<div class="skill-empty">正在搜索全世界的 Skill（skills.sh）…</div>';
+  listEl.innerHTML = '<div class="skill-empty">正在搜索…</div>';
   $('#btnMarketSearch').disabled = true;
   try {
     const r = await window.api.marketSearch(q, { limit: 30 });
@@ -1694,7 +1695,7 @@ function renderMarketList() {
   const list = S.skills.market.results || [];
   const q = S.skills.market.query || '';
   if (!list.length) {
-    box.innerHTML = `<div class="skill-empty">没有找到与「${esc(q)}」相关的 Skill，换个关键词试试（如 react、pdf、docx、翻译、seo）。</div>`;
+    box.innerHTML = `<div class="skill-empty">没有找到「${esc(q)}」，换个关键词试试。</div>`;
     return;
   }
   box.innerHTML = list.map((s) => `<div class="skill-item market-item" data-market-id="${esc(s.id)}" role="button" tabindex="0">
@@ -1714,7 +1715,7 @@ async function openMarketSkill(id) {
   m.detail = null;
   m.targets = ['shared'];
   $('#marketDetailTitle').textContent = item.name;
-  $('#marketDetailLead').textContent = `${item.source} · ${fmtInstalls(item.installs)} 次安装 · 正在读取 SKILL.md…`;
+  $('#marketDetailLead').textContent = `${item.source} · ${fmtInstalls(item.installs)} 次安装 · 读取中…`;
   $('#marketDetailLink').onclick = (e) => { e.preventDefault(); if (item.url) window.api.openExternal(item.url); };
   $('#marketDetailBody').innerHTML = '<p class="md-empty">正在从 skills.sh 读取 Skill 详情…</p>';
   $('#marketInstallResult').classList.add('hidden');
@@ -1731,7 +1732,8 @@ async function openMarketSkill(id) {
       return;
     }
     m.detail = r;
-    $('#marketDetailLead').textContent = [r.description, item.source, fmtInstalls(item.installs) + ' 次安装', (r.files || []).length + ' 个文件'].filter(Boolean).join(' · ');
+    const mdesc = String(r.description || '');
+    $('#marketDetailLead').textContent = [mdesc.length > 72 ? mdesc.slice(0, 72) + '…' : mdesc, item.source, fmtInstalls(item.installs) + ' 次安装'].filter(Boolean).join(' · ');
     const mdBody = String(r.skillMd || '').replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
     renderDocInto($('#marketDetailBody'), mdBody, 'SKILL.md');
     updateMarketTargetHint();
@@ -1764,7 +1766,7 @@ function updateMarketTargetHint() {
   const boxes = $$('#marketTargets input[data-market-target]');
   const checked = boxes.filter((b) => b.checked);
   S.skills.market.targets = checked.map((b) => b.value);
-  $('#marketInstallHint').textContent = checked.length ? `已选 ${checked.length} 个安装位置` : '请至少选择一个安装位置';
+  $('#marketInstallHint').textContent = checked.length ? `已选 ${checked.length} 个位置` : '请选择安装位置';
   const btn = $('#btnMarketInstall');
   if (btn) btn.disabled = !(S.skills.market.detail && checked.length > 0);
 }
@@ -1788,13 +1790,13 @@ async function installFromMarket() {
       box.classList.remove('hidden');
       return;
     }
-    const label = { installed: '已安装', updated: '已更新（旧版已备份到 .backups）', skipped: '已存在相同内容，跳过' };
+    const label = { installed: '已安装', updated: '已更新（旧版已备份）', skipped: '已存在，跳过' };
     box.className = 'skill-result';
-    box.innerHTML = `已安装「${esc(r.folder || m.current.name)}」到 ${esc((r.installed || []).length)} 个位置（立即生效）：` +
+    box.innerHTML = `已安装到 ${esc((r.installed || []).length)} 个位置：` +
       (r.installed || []).map((x) => `<div class="mono">${esc(x.targetName)} · ${esc(label[x.action] || x.action)} → ${esc(x.path)}</div>`).join('') +
       ((r.failed && r.failed.length) ? `<ul>${r.failed.map((f) => `<li>${esc(f.targetName || f.targetId)}：${esc(f.error)}</li>`).join('')}</ul>` : '');
     box.classList.remove('hidden');
-    toast(`已安装到 ${(r.installed || []).length} 个位置，立即生效`);
+    toast(`已安装到 ${(r.installed || []).length} 个位置`);
     await loadSkills();
   } catch (e) {
     toast((e && e.message) || String(e), true);
@@ -2056,6 +2058,61 @@ function resetModalGeometry(modal) {
   modal.classList.remove('resized');
 }
 
+// 拖动判定：按住弹窗标题 / 头部区域（h2、.sess-head）且不是按钮、链接、输入框时拖动整个弹窗
+function isModalDragTarget(e) {
+  const t = e.target;
+  if (!t || !t.closest) return false;
+  if (t.closest('button, a, input, textarea, select, label, .modal-resize-handle')) return false;
+  return !!t.closest('h2, .sess-head');
+}
+
+// 拖动整个弹窗（位置自由移动，限制在视口内）；松手后把位置与尺寸一并持久化，双击标题恢复默认
+function startModalDrag(e, modal) {
+  if (e.button != null && e.button !== 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const rect = modal.getBoundingClientRect();
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const start = { x: e.clientX, y: e.clientY, left: rect.left, top: rect.top, w: rect.width, h: rect.height };
+  let started = false;
+  const onMove = (ev) => {
+    const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+    if (!started) {
+      if (Math.abs(dx) + Math.abs(dy) < 3) return; // 只是点击标题，不转换成自由定位
+      started = true;
+      Object.assign(modal.style, {
+        position: 'fixed', margin: '0', left: start.left + 'px', top: start.top + 'px',
+        width: start.w + 'px', height: start.h + 'px', maxWidth: 'none', maxHeight: 'none'
+      });
+      modal.classList.add('resized', 'dragging');
+      document.body.classList.add('modal-dragging');
+    }
+    if (ev.cancelable) ev.preventDefault();
+    const maxL = Math.max(4, vw - start.w - 4), maxT = Math.max(4, vh - start.h - 4);
+    const left = Math.min(Math.max(start.left + dx, 4), maxL);
+    const top = Math.min(Math.max(start.top + dy, 4), maxT);
+    modal.style.left = Math.round(left) + 'px';
+    modal.style.top = Math.round(top) + 'px';
+  };
+  const onUp = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    if (!started) return;
+    modal.classList.remove('dragging');
+    document.body.classList.remove('modal-dragging');
+    try {
+      localStorage.setItem(modalStorageKey(modal), JSON.stringify({
+        left: parseFloat(modal.style.left), top: parseFloat(modal.style.top),
+        width: parseFloat(modal.style.width), height: parseFloat(modal.style.height)
+      }));
+    } catch (err) { /* ignore */ }
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+}
+
 // 拖拽 8 个方向的把手调整弹窗大小：按方向调整 left / top / width / height，限制在视口内，松手后持久化
 function startModalResize(e, modal, dir) {
   if (e.button != null && e.button !== 0) return;
@@ -2133,6 +2190,14 @@ function decorateModal(modal) {
     h.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); resetModalGeometry(modal); });
     modal.appendChild(h);
   }
+  // 按住标题 / 头部区域拖动整个弹窗；双击标题恢复默认位置与大小
+  modal.addEventListener('pointerdown', (e) => { if (isModalDragTarget(e)) startModalDrag(e, modal); });
+  modal.addEventListener('dblclick', (e) => {
+    if (!isModalDragTarget(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    resetModalGeometry(modal);
+  });
   applySavedModalGeometry(modal);
 }
 

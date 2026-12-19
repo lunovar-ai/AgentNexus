@@ -10,6 +10,7 @@
     "start": "electron .",
     "test": "node test/run-tests.js && node test/run-tests-v2.js",
     "build": "electron-packager . AgentMemoryHub --platform=darwin --arch=arm64 --icon=assets/icon.icns --out=dist --overwrite --app-bundle-id=com.agentmemoryhub.app --ignore='^/(test|docs|scripts|dist|\\.git)'",
+    "deploy": "node scripts/deploy-local.js",
     "check:public": "node scripts/check-public.js"
   },
   "devDependencies": {

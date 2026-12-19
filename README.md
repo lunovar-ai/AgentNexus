@@ -30,7 +30,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏、可收费」：
   - **Skill 市场（在线）**：新增「已安装 Skill / Skill 市场」分段页，联网搜索 [skills.sh](https://skills.sh) 开放目录中的全世界的 Skill，预览 `SKILL.md` 后一键下载安装到全局共享目录（`~/.agents/skills`）或任意指定 Agent；相同内容自动跳过，内容不同先备份到 `.backups/` 再更新；网络异常时给出明确提示且不写任何文件。
   - **一键注册所有 Skill 到全局共享文件夹**：把所有 Skill 的最新版本汇总到 `AGENTS.md` 同级的 `Skills/` 文件夹，并注册到全部 Agent 都能识别的共享 Skill 文件夹 `~/.agents/skills/`（macOS 软链 / Windows 复制）；已存在不同内容时先备份到 `.backups/` 再更新，不删除、不改写各 Agent 原目录。
 - **本地会话记录**：点击任意 Agent 卡片可弹出该 Agent 在本机保存的会话记录列表（标题 / 项目目录 / 更新时间 / 消息数），支持搜索并点开查看完整用户 / 助手消息（Markdown 排版）。已适配 Claude Code、Codex CLI（含 `.jsonl.zst`）、Grok CLI、OpenCode、WorkBuddy 国际版、WorkBuddy 国内版；其余 Agent 显示「未发现本地会话记录目录」。**删除会话记录一律移入系统废纸篓（Windows 为回收站）**，给出缓冲可随时还原，并在弹窗顶部提示会话记录被移到了哪里、提供「打开废纸篓」按钮。
-- **弹窗体验（全界面）**：任意弹窗打开后滚轮只在当前弹窗内容内滚动，弹窗滚到底后继续滚轮不会带动外部页面（滚动锁定 + `overscroll-behavior: contain` + wheel 兜底）；所有弹窗均可拖拽边缘或四角自由放大缩小，调整后的尺寸会被记住（`localStorage`），双击任意把手恢复默认大小。
+- **弹窗体验（全界面）**：任意弹窗打开后滚轮只在当前弹窗内容内滚动，弹窗滚到底后继续滚轮不会带动外部页面（滚动锁定 + `overscroll-behavior: contain` + wheel 兜底）；按住标题 / 头部区域可**随意拖动**弹窗位置，拖拽边缘或四角可自由放大缩小，位置与尺寸都会被记住（`localStorage`），双击标题或任意把手恢复默认。
 - **离线许可（Pro）**：激活码为 Ed25519 签名载荷（含 plan、email、expiresAt），公钥内置、校验不联网；过期后 Pro 能力停用，已有数据与历史只读可用。
 - **单 Agent 自带记忆编辑**：每个 Agent 卡片提供「编辑自带记忆」——只改该 Agent 自己的文件（通用模式下即 `.own` 备份），**绝不修改通用版 `AGENTS.md`**，不改软链与切换状态；保存前展示脱敏报告，保存后该 Agent 标记「待整理」，顶部横幅提醒「有 N 个 Agent 记忆已更新，尚未整理进通用版」，下次整理后清除。
 - **退出提醒**：退出时若存在待整理变更或定时 / 自动整理启用，弹出确认框（取消 / 立即整理并退出 / 直接退出），并提醒退出后定时整理 / 自动整理将停止。
@@ -127,8 +127,9 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏、可收费」：
 
 ```bash
 npm install          # 安装 Electron（国内可设 ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/）
-npm start            # 开发运行
+npm start            # 开发预览（直接用源码运行，改动即时可见，无需打包）
 npm test             # 全部单元测试（v1 核心库 + v2 历史/脱敏/密钥/调度/许可/退出/diff）
+npm run deploy       # 一键部署到本机安装版：退出旧版 → 构建 → 替换 /Applications/AgentMemoryHub.app → 重新启动
 npm run check:public # 公开仓库检查（SDD / 记忆 / 配置 / 明文 Key / 本机路径不得入库）
 ```
 
@@ -154,7 +155,17 @@ npx @electron/packager . AgentMemoryHub --platform=darwin --arch=arm64 --icon=as
 npx @electron/packager . AgentMemoryHub --platform=win32 --arch=x64 --icon=assets/icon.ico --out=dist --overwrite
 ```
 
-> 约定：**每次更新软件代码并测试通过后都要重新构建**，把 `dist/AgentMemoryHub-darwin-arm64/AgentMemoryHub.app` 替换到 `/Applications/AgentMemoryHub.app`（替换前先退出正在运行的旧版），避免实际运行的还是旧构建。
+### 一键部署（macOS）
+
+```bash
+npm run deploy                  # 退出旧版 → npm run build → 替换 /Applications/AgentMemoryHub.app → 重新启动
+npm run deploy -- --no-open     # 替换后不自动启动
+npm run deploy -- --skip-build  # 跳过打包，直接用 dist 里已有产物替换
+npm run deploy -- --dry-run     # 只打印将执行的步骤，不做改动
+npm run deploy -- --app=/path/to/AgentMemoryHub.app  # 自定义安装位置
+```
+
+> 约定：**每次更新软件代码并测试通过后执行 `npm run deploy`** 即可，不再需要手动删除旧程序、复制或重启。只改渲染层 / 想快速看效果时，直接 `npm start` 用源码运行即可（不用打包）。
 
 ## 目录结构
 
@@ -184,6 +195,7 @@ AgentMemoryHub/
 │   └── config.js        配置与默认存放位置、写主文件
 ├── scripts/
 │   ├── check-public.js  公开仓库敏感内容检查
+│   ├── deploy-local.js  一键部署（退出旧版 → 构建 → 替换安装版 → 重启）
 │   └── issue-license.js 离线签发 Pro 激活码（需外部私钥）
 ├── assets/              图标（png / icns / ico）
 └── test/                单元测试（run-tests.js + run-tests-v2.js）

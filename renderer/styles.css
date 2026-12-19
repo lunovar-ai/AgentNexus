@@ -237,6 +237,7 @@ body.modal-open { overflow: hidden; }
 .overlay { position: fixed; inset: 0; background: rgba(33, 24, 56, .5); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 24px; overscroll-behavior: contain; }
 .modal { position: relative; background: var(--card); border: 2px solid var(--ink); border-radius: 18px; width: 100%; max-width: 600px; max-height: 86vh; overflow: hidden; padding: 0; display: flex; flex-direction: column; box-shadow: 8px 8px 0 var(--ink); }
 .modal-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 24px 26px; display: flex; flex-direction: column; }
+.modal-body > * { flex-shrink: 0; }
 .modal h2 { font-family: var(--font-display); margin: 0 0 4px; font-size: 18px; font-weight: 800; }
 .modal .lead { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
 .modal .close-row { display: flex; justify-content: flex-end; gap: 9px; margin-top: 18px; }
@@ -714,3 +715,10 @@ body.modal-resizing { user-select: none !important; }
 .modal.resized .modal-body > .history-layout .diff-wrap { flex: 1 1 auto; min-height: 0; max-height: none; }
 .modal.resized .modal-body > .skill-installs { max-height: 18vh; flex-shrink: 0; }
 #marketDetailLink { white-space: nowrap; flex-shrink: 0; }
+
+/* ===================== 修复：Skill 编辑态遮挡 + 弹窗可拖动 ===================== */
+#modalSkill.skill-editing #skillInstalls { display: none; }
+.modal h2, .modal .sess-head { cursor: move; }
+.modal .sess-head .btn, .modal .sess-head .link, .modal .sess-head a, .modal .sess-head input { cursor: pointer; }
+.modal.dragging { box-shadow: 12px 12px 0 var(--ink); }
+body.modal-dragging { user-select: none !important; cursor: move; }

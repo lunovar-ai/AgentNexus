@@ -17,18 +17,21 @@
 
 - 测试：`npm test`（v1 `test/run-tests.js` + v2 `test/run-tests-v2.js`）
 - 构建：`npm run build`（macOS arm64，输出 `dist/AgentMemoryHub-darwin-arm64/AgentMemoryHub.app`）
+- 一键部署：`npm run deploy`（退出旧版 → 构建 → 替换 `/Applications/AgentMemoryHub.app` → 重新启动）
 - 公开仓库检查：`npm run check:public`
-- 开发启动：`npm start`
+- 开发启动：`npm start`（直接用源码运行，不打包，适合快速预览改动）
 
-## 每次更新软件代码后必须自动重新构建（硬性）
+## 每次更新软件代码后必须一键部署（硬性）
 
 代码改完并通过测试后，**必须**执行：
 
 ```bash
-npm run build
+npm run deploy
 ```
 
-然后把 `dist/AgentMemoryHub-darwin-arm64/AgentMemoryHub.app` 替换到 `/Applications/AgentMemoryHub.app`（替换前先退出正在运行的旧版），确保用户实际运行的是最新构建，而不是停留在旧版本。
+脚本 `scripts/deploy-local.js` 会自动完成：退出正在运行的旧版 → `npm run build` → 把 `dist/AgentMemoryHub-darwin-arm64/AgentMemoryHub.app` 替换到 `/Applications/AgentMemoryHub.app` → 重新启动，确保用户实际运行的是最新构建，不再需要手动删除旧程序 / 复制 / 重启。
+
+可选参数：`--no-open`（不自动启动）、`--skip-build`（跳过打包直接用已有产物）、`--dry-run`（只打印步骤）、`--app=<路径>`（自定义安装位置）。
 
 ## 硬性约束
 

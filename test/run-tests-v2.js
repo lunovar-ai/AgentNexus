@@ -1805,6 +1805,16 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
       && /MODAL_SIZE_PREFIX = 'amh\.modalSize\.'/.test(appSrc) && /localStorage\.setItem\(modalStorageKey\(modal\)/.test(appSrc)
       && /localStorage\.removeItem\(modalStorageKey\(modal\)\)/.test(appSrc) && /dblclick/.test(appSrc)
       && /addEventListener\('resize'/.test(appSrc) && /MODAL_MIN_W/.test(appSrc) && /MODAL_MIN_H/.test(appSrc));
+    ok('AC-44 JS：弹窗可按住标题 / 头部区域随意拖动（startModalDrag + isModalDragTarget），松手持久化位置与尺寸，双击标题复位',
+      /function isModalDragTarget\(/.test(appSrc) && /function startModalDrag\(/.test(appSrc)
+      && /modal\.addEventListener\('pointerdown', \(e\) => \{ if \(isModalDragTarget\(e\)\) startModalDrag\(e, modal\); \}\)/.test(appSrc)
+      && /h2, \.sess-head/.test(appSrc) && /modal-dragging/.test(appSrc)
+      && /modal\.style\.left = Math\.round\(left\) \+ 'px'/.test(appSrc) && /modal\.style\.top = Math\.round\(top\) \+ 'px'/.test(appSrc));
+    ok('AC-44 CSS：标题 / 头部显示可拖动光标，拖动时禁止选中',
+      /\.modal h2, \.modal \.sess-head\s*\{[^}]*cursor:\s*move/.test(cssSrc) && /body\.modal-dragging\s*\{[^}]*user-select:\s*none/.test(cssSrc));
+    ok('AC-44 修复编辑态遮挡：.modal-body 子元素不收缩（flex-shrink: 0），Skill 编辑态隐藏安装来源区',
+      /\.modal-body > \*\s*\{[^}]*flex-shrink:\s*0/.test(cssSrc) && /#modalSkill\.skill-editing #skillInstalls\s*\{[^}]*display:\s*none/.test(cssSrc)
+      && /\$\('#modalSkill'\)\.classList\.toggle\('skill-editing', editing\)/.test(appSrc));
   }
 
   console.log('== AC-45 MCP 管理沿用「预览 + 实时编辑 + 保存即生效」约定（FR-54） ==');
@@ -1822,6 +1832,39 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
       && /function setNativeTab\(/.test(appSrc) && /function setSkillTab\(/.test(appSrc));
     ok('AC-45 README 记录「预览 + 实时编辑 + 保存即生效」约定（含后续 MCP 管理）',
       /预览 \+ 实时编辑 \+ 保存即生效/.test(readme) && /MCP/.test(readme));
+  }
+
+  console.log('== AC-46 一键部署脚本 npm run deploy（FR-55） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const deployPath = path.join(root, 'scripts', 'deploy-local.js');
+    const deploySrc = fs.existsSync(deployPath) ? fs.readFileSync(deployPath, 'utf8') : '';
+    const agentsSrc = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+    const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+    ok('AC-46 package.json 定义 deploy 脚本指向 scripts/deploy-local.js',
+      !!pkg.scripts && pkg.scripts.deploy === 'node scripts/deploy-local.js' && fs.existsSync(deployPath));
+    let deploy = null;
+    try { deploy = require(deployPath); } catch (e) { deploy = null; }
+    ok('AC-46 deploy-local 导出 parseArgs 并支持 --dry-run / --no-open / --skip-build / --app=',
+      !!deploy && typeof deploy.parseArgs === 'function'
+      && deploy.parseArgs(['--dry-run']).dryRun === true && deploy.parseArgs(['--no-open']).open === false
+      && deploy.parseArgs(['--skip-build']).skipBuild === true
+      && deploy.parseArgs(['--app=/tmp/MyApp.app']).target === '/tmp/MyApp.app'
+      && deploy.parseArgs([]).target === '/Applications/AgentMemoryHub.app'
+      && /--help/.test(deploy.usage()));
+    ok('AC-46 脚本包含退出旧版（pgrep/kill）→ 构建（npm run build）→ 替换（cpSync）→ 启动（open）完整流程',
+      /pgrep/.test(deploySrc) && /SIGTERM/.test(deploySrc) && /SIGKILL/.test(deploySrc)
+      && /\['run', 'build'\]/.test(deploySrc) && /fs\.cpSync\(built, target/.test(deploySrc)
+      && /spawn\('open'/.test(deploySrc) && /ELECTRON_RUN_AS_NODE/.test(deploySrc));
+    if (process.platform === 'darwin') {
+      const r = spawnSync(process.execPath, [deployPath, '--dry-run'], { cwd: root, encoding: 'utf8', timeout: 15000 });
+      const out = String(r.stdout || '') + String(r.stderr || '');
+      ok('AC-46 --dry-run 正常退出并打印 退出旧版 / 构建 / 替换 / 启动 四步',
+        r.status === 0 && /退出旧版/.test(out) && /npm run build/.test(out) && /替换安装版/.test(out) && /启动/.test(out), out.slice(0, 300));
+    }
+    ok('AC-46 AGENTS.md 与 README 记录一键部署约定（npm run deploy）',
+      /npm run deploy/.test(agentsSrc) && /scripts\/deploy-local\.js/.test(agentsSrc) && /npm run deploy/.test(readme) && /--dry-run/.test(readme));
   }
 
   console.log(`\n全部通过：${passed} 项`);

@@ -237,31 +237,48 @@
       <div class="agent-grid" id="agentGrid"></div>
     </section>
 
-    <!-- Skill 管理（扫描去重总览 / 详情 / 一键注册所有 Skill 到全局共享文件夹） -->
+    <!-- Skill 管理（已安装 Skill / Skill 市场 / 详情预览与实时编辑 / 按位置删除） -->
     <section id="viewSkills" class="wrap hidden">
       <div class="topbar">
         <div class="page-title">
           <h1>Skill 管理</h1>
-          <p>统一查看各 Agent 已安装的 Skill · 按名称 + 内容去重</p>
+          <p>统一查看、编辑、删除各 Agent 已安装的 Skill · 在线发现并安装全世界的 Skill</p>
         </div>
         <span class="badge gray" id="skillsStateBadge">本地扫描</span>
       </div>
-      <div class="skill-stats">
-        <div class="big-stat a"><div class="n" id="skillsStatTotal">—</div><div class="l">去重后 Skill 数</div></div>
-        <div class="big-stat c"><div class="n" id="skillsStatSources">—</div><div class="l">安装来源总数</div></div>
+      <div class="skill-tabs seg" id="skillViewTabs" role="tablist" aria-label="Skill 管理视图">
+        <button type="button" data-skill-tab="installed" class="active">已安装 Skill</button>
+        <button type="button" data-skill-tab="market">Skill 市场</button>
       </div>
-      <div class="card skill-card">
-        <div class="skill-tools">
-          <input class="input" id="skillsSearch" placeholder="搜索 Skill 名称或描述…" spellcheck="false">
-          <select class="input skill-agent-filter" id="skillsAgentFilter">
-            <option value="">全部 Agent</option>
-          </select>
-          <button class="btn sm" id="btnSkillsRefresh" type="button">刷新</button>
-          <button class="btn sm primary" id="btnSkillsRegister" type="button" title="把所有 Skill 的最新版本注册到全部 Agent 都能识别的共享 Skill 文件夹 ~/.agents/skills（同时在 AGENTS.md 同级 Skills 文件夹保留规范副本）">一键注册所有 Skill 到全局共享文件夹</button>
+      <div id="skillPaneInstalled">
+        <div class="skill-stats">
+          <div class="big-stat a"><div class="n" id="skillsStatTotal">—</div><div class="l">去重后 Skill 数</div></div>
+          <div class="big-stat c"><div class="n" id="skillsStatSources">—</div><div class="l">安装来源总数</div></div>
         </div>
-        <div class="hint skill-hint">去重规则：同名 Skill 合并为一条，自动取最新版本（按 SKILL.md 修改时间）；下方一行展示安装的 Agent。</div>
-        <div class="skill-result hidden" id="skillsResult"></div>
-        <div class="skill-list" id="skillsList"></div>
+        <div class="card skill-card">
+          <div class="skill-tools">
+            <input class="input" id="skillsSearch" placeholder="搜索 Skill 名称或描述…" spellcheck="false">
+            <select class="input skill-agent-filter" id="skillsAgentFilter">
+              <option value="">全部 Agent</option>
+            </select>
+            <button class="btn sm" id="btnSkillsRefresh" type="button">刷新</button>
+            <button class="btn sm primary" id="btnSkillsRegister" type="button" title="把所有 Skill 的最新版本注册到全部 Agent 都能识别的共享 Skill 文件夹 ~/.agents/skills（同时在 AGENTS.md 同级 Skills 文件夹保留规范副本）">一键注册所有 Skill 到全局共享文件夹</button>
+          </div>
+          <div class="hint skill-hint">去重规则：同名 Skill 合并为一条，自动取最新版本（按 SKILL.md 修改时间）；下方一行展示安装的 Agent。点击任意 Skill 可预览、实时编辑（保存即生效）或按位置删除（共享目录 / 指定 Agent / 全部位置）。</div>
+          <div class="skill-result hidden" id="skillsResult"></div>
+          <div class="skill-list" id="skillsList"></div>
+        </div>
+      </div>
+      <div id="skillPaneMarket" class="hidden">
+        <div class="card skill-card market-card">
+          <div class="market-search-row">
+            <input class="input" id="marketSearch" placeholder="搜索全世界的 Skill（名称或用途，如 react、pdf、翻译）…" spellcheck="false">
+            <button class="btn primary" id="btnMarketSearch" type="button">搜索</button>
+          </div>
+          <div class="hint skill-hint">数据来自 skills.sh 开放目录（联网搜索）；点击任意结果可预览 SKILL.md，并选择安装到全局共享目录（~/.agents/skills）或任意 Agent。不会上传本机任何记忆、密钥或路径。</div>
+          <div class="skill-result hidden" id="marketResult"></div>
+          <div class="skill-list" id="marketList"><div class="skill-empty">输入关键词后按回车或点击「搜索」，发现全世界的 Agent Skill</div></div>
+        </div>
       </div>
     </section>
 
@@ -295,6 +312,7 @@
         <div class="placeholder-empty">
           MCP 配置管理与分发功能准备中
           <span>规划能力：扫描各 Agent MCP 配置 · 服务器清单与连接状态 · 启用 / 停用 · 多 Agent 同步 · 环境变量与密钥加密保存</span>
+          <span>交互约定：预览 + 实时编辑 + 保存即生效（与记忆管理、Skill 管理保持一致）；弹窗支持滚动锁定与自由调整大小。</span>
         </div>
       </div>
     </section>
@@ -421,7 +439,7 @@
     </div>
     <div class="native-missing hidden" id="nativeMissing"></div>
     <div id="nativePreview" class="md-body native-md"></div>
-    <div class="field hidden" id="nativeEditWrap">
+    <div class="field modal-edit-wrap hidden" id="nativeEditWrap">
       <textarea class="input mono native-area" id="nativeBody" spellcheck="false" rows="14"></textarea>
     </div>
     <div class="redact-box hidden" id="nativeRedact"></div>
@@ -497,13 +515,21 @@
         <h2 id="sessionsTitle">会话记录</h2>
         <p class="lead" id="sessionsLead"></p>
       </div>
-      <button class="btn sm hidden" id="btnSessionsBack" type="button">← 返回列表</button>
+      <div class="sess-head-actions">
+        <button class="btn sm danger hidden" id="btnSessionDeleteDetail" type="button">删除此会话</button>
+        <button class="btn sm hidden" id="btnSessionsBack" type="button">← 返回列表</button>
+      </div>
+    </div>
+    <div class="sess-notice hidden" id="sessionsNotice">
+      <div class="sess-notice-text" id="sessionsNoticeText"></div>
+      <button class="btn sm" id="btnOpenTrash" type="button">打开废纸篓</button>
     </div>
     <div id="sessionsListView">
       <div class="sess-tools">
         <input class="input" id="sessionsSearch" placeholder="搜索会话标题或项目目录…" spellcheck="false">
         <span class="small" id="sessionsCount"></span>
       </div>
+      <div class="hint sess-hint">删除会话会把对应会话文件移入系统废纸篓（Windows 为回收站），可随时还原；不会永久删除。</div>
       <div class="sess-list" id="sessionsList"></div>
     </div>
     <div id="sessionsDetailView" class="hidden">
@@ -516,7 +542,7 @@
   </div>
 </div>
 
-<!-- Skill 详情弹窗 -->
+<!-- Skill 详情弹窗（预览 / 编辑 / 删除） -->
 <div class="overlay hidden" id="modalSkill">
   <div class="modal modal-xwide">
     <div class="sess-head">
@@ -526,9 +552,86 @@
       </div>
     </div>
     <div class="skill-installs" id="skillInstalls"></div>
+    <div class="native-head">
+      <div class="seg native-tabs" id="skillTabs">
+        <button type="button" data-skill-tab-mode="preview" class="active">预览</button>
+        <button type="button" data-skill-tab-mode="edit">编辑</button>
+      </div>
+      <span class="small" id="skillModeHint">Markdown 排版预览 · 点「编辑」可直接修改 SKILL.md 原文，保存即生效</span>
+    </div>
     <div id="skillDetailBody" class="md-body skill-md"></div>
+    <div class="field modal-edit-wrap hidden" id="skillEditWrap">
+      <textarea class="input mono native-area" id="skillEditBody" spellcheck="false" rows="14"></textarea>
+      <div class="inline-row skill-edit-opts">
+        <label class="check"><input type="checkbox" id="skillEditAll"> 同时写入全部安装位置（同步所有副本）</label>
+        <span class="small" id="skillEditTarget"></span>
+      </div>
+    </div>
+    <div class="skill-result hidden" id="skillEditResult"></div>
+    <div class="close-row skill-close-row">
+      <button class="btn danger" id="btnSkillDelete" type="button">删除 Skill…</button>
+      <span class="close-spacer"></span>
+      <button class="btn" id="btnSkillClose" type="button">关闭</button>
+      <button class="btn primary hidden" id="btnSkillSave" type="button">保存并立即生效</button>
+    </div>
+  </div>
+</div>
+
+<!-- Skill 删除位置选择弹窗 -->
+<div class="overlay hidden" id="modalSkillDelete">
+  <div class="modal">
+    <h2 id="skillDeleteTitle">删除 Skill</h2>
+    <p class="lead" id="skillDeleteLead"></p>
+    <div class="skill-delete-list" id="skillDeleteList"></div>
+    <div class="inline-row skill-delete-quick">
+      <button class="btn sm" id="btnSkillDelShared" type="button">仅共享目录</button>
+      <button class="btn sm" id="btnSkillDelAll" type="button">全选（所有位置）</button>
+      <button class="btn sm" id="btnSkillDelNone" type="button">全不选</button>
+      <span class="small" id="skillDeleteHint"></span>
+    </div>
+    <div class="warn-note">删除会把所选位置的 Skill 移入系统废纸篓（Windows 为回收站），可随时还原，不会永久删除；未勾选的位置保持不变。软链位置只移走软链本身，不影响它指向的目录。</div>
+    <div class="skill-result err hidden" id="skillDeleteResult"></div>
     <div class="close-row">
-      <button class="btn primary" id="btnSkillClose" type="button">关闭</button>
+      <button class="btn" id="btnSkillDeleteCancel" type="button">取消</button>
+      <button class="btn danger" id="btnSkillDeleteConfirm" type="button">移入废纸篓</button>
+    </div>
+  </div>
+</div>
+
+<!-- Skill 市场详情 / 安装弹窗 -->
+<div class="overlay hidden" id="modalMarketSkill">
+  <div class="modal modal-xwide">
+    <div class="sess-head">
+      <div style="min-width:0">
+        <h2 id="marketDetailTitle">Skill 市场</h2>
+        <p class="lead" id="marketDetailLead"></p>
+      </div>
+      <a class="link" id="marketDetailLink" href="#" target="_blank" rel="noopener noreferrer">在 skills.sh 查看 ↗</a>
+    </div>
+    <div class="market-install-box">
+      <div class="market-install-head">安装到（可多选，默认全局共享目录）：</div>
+      <div class="market-targets" id="marketTargets"></div>
+      <div class="market-install-row">
+        <button class="btn primary" id="btnMarketInstall" type="button">安装到所选位置</button>
+        <span class="small" id="marketInstallHint"></span>
+      </div>
+      <div class="skill-result hidden" id="marketInstallResult"></div>
+    </div>
+    <div id="marketDetailBody" class="md-body skill-md"></div>
+    <div class="close-row">
+      <button class="btn primary" id="btnMarketClose" type="button">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 通用确认弹窗（删除会话等二次确认） -->
+<div class="overlay hidden" id="modalConfirm">
+  <div class="modal" style="max-width:460px">
+    <h2 id="confirmTitle">确认操作</h2>
+    <p class="lead" id="confirmMessage"></p>
+    <div class="close-row">
+      <button class="btn" id="btnConfirmCancel" type="button">取消</button>
+      <button class="btn danger" id="btnConfirmOk" type="button">确认</button>
     </div>
   </div>
 </div>

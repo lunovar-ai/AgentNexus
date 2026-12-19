@@ -34,7 +34,14 @@ contextBridge.exposeInMainWorld('api', {
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
   sessionsList: (agentId) => ipcRenderer.invoke('sessions:list', agentId),
   sessionsRead: (agentId, sessionId) => ipcRenderer.invoke('sessions:read', agentId, sessionId),
+  sessionsDelete: (agentId, sessionId) => ipcRenderer.invoke('sessions:delete', { agentId, sessionId }),
+  openTrash: () => ipcRenderer.invoke('trash:open'),
   skillsList: () => ipcRenderer.invoke('skills:list'),
   skillsRead: (key) => ipcRenderer.invoke('skills:read', key),
-  skillsRegister: () => ipcRenderer.invoke('skills:register')
+  skillsRegister: () => ipcRenderer.invoke('skills:register'),
+  skillsDelete: (key, targets) => ipcRenderer.invoke('skills:delete', { key, targets }),
+  skillsWrite: (key, content, opts) => ipcRenderer.invoke('skills:write', Object.assign({ key, content }, opts || {})),
+  marketSearch: (query, opts) => ipcRenderer.invoke('skills:marketSearch', Object.assign({ query }, opts || {})),
+  marketDetail: (item) => ipcRenderer.invoke('skills:marketDetail', item),
+  marketInstall: (item, targets) => ipcRenderer.invoke('skills:marketInstall', { item, targets })
 });

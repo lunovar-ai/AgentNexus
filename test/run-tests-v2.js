@@ -391,8 +391,8 @@ console.log('== AC-23 Agent 目录自检 ==');
 {
   const { AGENTS } = require('../lib/agents');
   const ids = AGENTS.map((a) => a.id);
-  ok('AC-23 共 29 个 Agent（14 原有 + 15 全球主流）', AGENTS.length === 29, ids.join(','));
-  const globalMust = ['cursor', 'windsurf', 'cline', 'roo', 'kilocode', 'continue', 'amp', 'goose', 'kiro', 'warp', 'crush', 'droid', 'augment', 'junie', 'zed'];
+  ok('AC-23 共 27 个 Agent（14 原有 + 13 全球主流）', AGENTS.length === 27, ids.join(','));
+  const globalMust = ['cursor', 'windsurf', 'cline', 'roo', 'kilocode', 'continue', 'amp', 'kiro', 'warp', 'droid', 'augment', 'junie', 'zed'];
   ok('AC-23 含全球主流新增 Agent', globalMust.every((id) => ids.includes(id)), globalMust.filter((id) => !ids.includes(id)).join(','));
   ok('AC-23 Agent id 唯一', new Set(ids).size === ids.length);
   const must = ['zcode', 'trae', 'qoder', 'codebuddy', 'workbuddy-ai', 'workbuddy', 'iflow', 'qwen'];
@@ -1262,9 +1262,9 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     const { AGENTS } = require('../lib/agents');
     const switcher = require('../lib/switcher');
     const ids = AGENTS.map((a) => a.id);
-    ok('AC-36 AGENTS 共 29 个且 id 唯一', AGENTS.length === 29 && new Set(ids).size === 29, String(AGENTS.length));
-    const globalMust = ['cursor', 'windsurf', 'cline', 'roo', 'kilocode', 'continue', 'amp', 'goose', 'kiro', 'warp', 'crush', 'droid', 'augment', 'junie', 'zed'];
-    ok('AC-36 包含 15 个全球主流新增 Agent', globalMust.every((id) => ids.includes(id)), globalMust.filter((id) => !ids.includes(id)).join(','));
+    ok('AC-36 AGENTS 共 27 个且 id 唯一', AGENTS.length === 27 && new Set(ids).size === 27, String(AGENTS.length));
+    const globalMust = ['cursor', 'windsurf', 'cline', 'roo', 'kilocode', 'continue', 'amp', 'kiro', 'warp', 'droid', 'augment', 'junie', 'zed'];
+    ok('AC-36 包含 13 个全球主流新增 Agent', globalMust.every((id) => ids.includes(id)), globalMust.filter((id) => !ids.includes(id)).join(','));
     ok('AC-36 每个 Agent 都有 detect / 全局记忆 read / sw 切换定义',
       AGENTS.every((a) => Array.isArray(a.detect) && a.detect.length && a.read.some((f) => f.kind === 'global') && a.sw && (a.sw.target || a.sw.aux)));
     const home = mkHome(); // 仅含 .claude/CLAUDE.md
@@ -1275,17 +1275,6 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     fs.mkdirSync(path.join(home, '.cursor'), { recursive: true });
     const st2 = switcher.listStatus(ctx).map((s) => s.id);
     ok('AC-36 创建 ~/.cursor 检测目录后 Cursor 自动出现在记忆管理', st2.includes('cursor'), st2.join(','));
-    // 仅存在 skills/ 目录不算已安装 Goose / Crush
-    fs.mkdirSync(path.join(home, '.config', 'goose', 'skills'), { recursive: true });
-    fs.mkdirSync(path.join(home, '.config', 'crush', 'skills'), { recursive: true });
-    const st3 = switcher.listStatus(ctx).map((s) => s.id);
-    ok('AC-36 仅存在 ~/.config/goose/skills 与 ~/.config/crush/skills 时不误显示 Goose/Crush',
-      !st3.includes('goose') && !st3.includes('crush'), st3.join(','));
-    fs.writeFileSync(path.join(home, '.config', 'goose', 'config.yaml'), 'extensions: {}\n', 'utf8');
-    fs.writeFileSync(path.join(home, '.config', 'crush', 'crush.json'), '{}\n', 'utf8');
-    const st4 = switcher.listStatus(ctx).map((s) => s.id);
-    ok('AC-36 生成 config.yaml / crush.json 后 Goose、Crush 自动出现',
-      st4.includes('goose') && st4.includes('crush'), st4.join(','));
     fs.rmSync(home, { recursive: true, force: true });
   }
 
@@ -1305,7 +1294,7 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
       });
       if (!okFile) missing.push(a.id);
     }
-    ok('AC-37 29 个 Agent 均有本地非空官方图标文件', missing.length === 0, missing.join(','));
+    ok('AC-37 27 个 Agent 均有本地非空官方图标文件', missing.length === 0, missing.join(','));
     ok('AC-37 定义 AGENT_ICON_FILES / agentIconImg 并在记忆卡片使用图标（不再用纯色 dot）',
       /const AGENT_ICON_FILES = \{/.test(appSrc) && /function agentIconImg\(/.test(appSrc)
       && /<div class="name">\$\{agentIconImg\(a\.id, a\.name\)\}/.test(appSrc)
@@ -1396,6 +1385,443 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     ok('AC-39 Skill 详情来源表对 shared 不输出图标', /i\.agentId === 'shared' \? '' : agentIconImg/.test(appSrc));
     ok('AC-39 CSS 定义 .skill-agents-sep 细竖线样式', /\.skill-agents-sep\s*\{[^}]*width:\s*1px/.test(cssSrc));
     ok('AC-39 界面源码不再引用 shared.svg', !/shared\.svg/.test(appSrc) && !/shared\.svg/.test(fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8')));
+  }
+
+  console.log('== AC-40 Skill 删除：按位置选择（共享目录 / 部分 Agent / 全部）+ 移入废纸篓（FR-49） ==');
+  {
+    const skills = require('../lib/skills');
+    const home = mkHome();
+    const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
+    const skillMd = (name, body) => `---\nname: ${name}\ndescription: ${name} 描述\n---\n\n# ${body}\n`;
+    const NEW = new Date('2026-10-24T10:47:15Z');
+    // 共享目录（真实目录）+ Claude（软链指向共享目录）+ Codex（目录副本）+ CodeBuddy（目录副本）
+    const sharedDir = path.join(home, '.agents', 'skills', 'find-skills');
+    w(path.join(sharedDir, 'SKILL.md'), skillMd('find-skills', 'Find Shared'));
+    fs.utimesSync(path.join(sharedDir, 'SKILL.md'), NEW, NEW);
+    fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true });
+    fs.symlinkSync(sharedDir, path.join(home, '.claude', 'skills', 'find-skills'), 'dir');
+    w(path.join(home, '.codex', 'skills', 'find-skills', 'SKILL.md'), skillMd('find-skills', 'Find Codex'));
+    w(path.join(home, '.codebuddy', 'skills', 'find-skills', 'SKILL.md'), skillMd('find-skills', 'Find CodeBuddy'));
+    // 仅共享目录的另一个 Skill
+    w(path.join(home, '.agents', 'skills', 'solo-skill', 'SKILL.md'), skillMd('solo-skill', 'Solo'));
+
+    const before = skills.listSkills({ home });
+    const entry = before.skills.find((s) => s.key === 'find-skills');
+    ok('AC-40 夹具：find-skills 同时存在于共享目录 / Claude / Codex / CodeBuddy',
+      !!entry && ['claude', 'codex', 'codebuddy', 'shared'].every((id) => entry.agentIds.includes(id)), entry && entry.agentIds.join(','));
+
+    ok('AC-40 导出 deleteSkill / writeSkill / skillRootOf', typeof skills.deleteSkill === 'function' && typeof skills.writeSkill === 'function' && typeof skills.skillRootOf === 'function');
+
+    // ① 只删共享目录
+    const r1 = typeof skills.deleteSkill === 'function' ? await skills.deleteSkill('find-skills', { home, targets: ['shared'] }) : { ok: false };
+    const trashDir = path.join(home, '.Trash');
+    ok('AC-40 只删共享目录：只移走共享目录条目，Agent 安装仍在，trashedTo 位于 ~/.Trash',
+      r1.ok === true && r1.deleted.length === 1 && r1.deleted[0].agentId === 'shared'
+      && String(r1.deleted[0].trashedTo || '').startsWith(trashDir)
+      && !fs.existsSync(sharedDir) && fs.existsSync(path.join(home, '.codex', 'skills', 'find-skills', 'SKILL.md'))
+      && fs.existsSync(path.join(home, '.codebuddy', 'skills', 'find-skills', 'SKILL.md'))
+      && r1.remaining && r1.remaining.agentIds.includes('codex') && !r1.remaining.agentIds.includes('shared'),
+      JSON.stringify({ ok: r1.ok, deleted: r1.deleted, remaining: r1.remaining, err: r1.error }));
+
+    // ② 新夹具：只删 Claude（软链），共享目录真实目录保留
+    const home2 = mkHome();
+    const shared2 = path.join(home2, '.agents', 'skills', 'find-skills');
+    fs.mkdirSync(shared2, { recursive: true });
+    fs.writeFileSync(path.join(shared2, 'SKILL.md'), skillMd('find-skills', 'Find Shared 2'), 'utf8');
+    fs.mkdirSync(path.join(home2, '.claude', 'skills'), { recursive: true });
+    const claudeLink = path.join(home2, '.claude', 'skills', 'find-skills');
+    fs.symlinkSync(shared2, claudeLink, 'dir');
+    fs.mkdirSync(path.join(home2, '.codex', 'skills', 'find-skills'), { recursive: true });
+    fs.writeFileSync(path.join(home2, '.codex', 'skills', 'find-skills', 'SKILL.md'), skillMd('find-skills', 'Find Codex 2'), 'utf8');
+    const r2 = typeof skills.deleteSkill === 'function' ? await skills.deleteSkill('find-skills', { home: home2, targets: ['claude'] }) : { ok: false };
+    ok('AC-40 只删 Claude：只移走软链本身，软链指向的共享目录保留',
+      r2.ok === true && r2.deleted.length === 1 && r2.deleted[0].agentId === 'claude' && r2.deleted[0].linkType === 'symlink'
+      && !fs.existsSync(claudeLink) && fs.existsSync(path.join(shared2, 'SKILL.md'))
+      && fs.existsSync(path.join(home2, '.codex', 'skills', 'find-skills', 'SKILL.md')),
+      JSON.stringify({ ok: r2.ok, deleted: r2.deleted, err: r2.error }));
+
+    // ③ 删除全部位置
+    const r3 = typeof skills.deleteSkill === 'function' ? await skills.deleteSkill('find-skills', { home: home2, targets: 'all' }) : { ok: false };
+    const after3 = skills.listSkills({ home: home2 });
+    const trash2 = fs.existsSync(path.join(home2, '.Trash')) ? fs.readdirSync(path.join(home2, '.Trash')) : [];
+    ok('AC-40 删除全部位置：remaining 为 null，listSkills 不再包含该 Skill，目录被移入废纸篓',
+      r3.ok === true && r3.deleted.length === 2 && r3.remaining === null
+      && !after3.skills.some((s) => s.key === 'find-skills')
+      && !fs.existsSync(shared2)
+      && trash2.some((n) => n.startsWith('find-skills') && fs.existsSync(path.join(home2, '.Trash', n, 'SKILL.md'))),
+      JSON.stringify({ ok: r3.ok, deleted: r3.deleted, remaining: r3.remaining, trash2, err: r3.error }));
+
+    // ④ 未安装的 target / 不存在的 key
+    const home4 = mkHome();
+    w(path.join(home4, '.agents', 'skills', 'x-skill', 'SKILL.md'), skillMd('x-skill', 'X'));
+    const r4 = typeof skills.deleteSkill === 'function' ? await skills.deleteSkill('x-skill', { home: home4, targets: ['cursor'] }) : { ok: false };
+    ok('AC-40 传入未安装的 target 返回 ok:false 且不删除任何文件',
+      r4.ok === false && /未安装|没有安装|不存在/.test(r4.error || '') && fs.existsSync(path.join(home4, '.agents', 'skills', 'x-skill', 'SKILL.md')), JSON.stringify(r4));
+    const r5 = typeof skills.deleteSkill === 'function' ? await skills.deleteSkill('no-such-skill', { home: home4, targets: 'all' }) : { ok: false };
+    ok('AC-40 不存在的 key 返回 ok:false', r5.ok === false && /不存在/.test(r5.error || ''), JSON.stringify(r5));
+    const r6 = typeof skills.deleteSkill === 'function' ? await skills.deleteSkill('x-skill', { home: home4, targets: [] }) : { ok: false };
+    ok('AC-40 未选择任何位置返回 ok:false', r6.ok === false && fs.existsSync(path.join(home4, '.agents', 'skills', 'x-skill', 'SKILL.md')), JSON.stringify(r6));
+
+    // ⑤ 废纸篓重名自动加序号
+    const home5 = mkHome();
+    w(path.join(home5, '.agents', 'skills', 'dup-skill', 'SKILL.md'), skillMd('dup-skill', 'Dup 1'));
+    await (typeof skills.deleteSkill === 'function' ? skills.deleteSkill('dup-skill', { home: home5, targets: 'all' }) : Promise.resolve());
+    w(path.join(home5, '.agents', 'skills', 'dup-skill', 'SKILL.md'), skillMd('dup-skill', 'Dup 2'));
+    const r7 = typeof skills.deleteSkill === 'function' ? await skills.deleteSkill('dup-skill', { home: home5, targets: 'all' }) : { ok: false };
+    ok('AC-40 废纸篓已有同名条目时自动改名（不覆盖已回收文件）',
+      r7.ok === true && r7.deleted[0].trashedTo !== path.join(home5, '.Trash', 'dup-skill')
+      && fs.existsSync(path.join(home5, '.Trash', 'dup-skill', 'SKILL.md')) && fs.existsSync(r7.deleted[0].trashedTo), JSON.stringify(r7.deleted));
+
+    // ⑥ 源码接线
+    const root = path.join(__dirname, '..');
+    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    ok('AC-40 主进程注册 skills:delete 且 preload 暴露 skillsDelete',
+      /ipcMain\.handle\('skills:delete'/.test(mainSrc) && /skillsDelete:/.test(preloadSrc));
+    ok('AC-40 界面含删除位置弹窗与「仅共享目录 / 全选（所有位置）」快捷选择',
+      /id="modalSkillDelete"/.test(htmlSrc) && /id="btnSkillDelete"/.test(htmlSrc)
+      && /仅共享目录/.test(htmlSrc) && /全选（所有位置）/.test(htmlSrc) && /data-skill-del-target/.test(appSrc)
+      && /skillsDelete\(/.test(appSrc) && /openSkillDelete/.test(appSrc) && /confirmSkillDelete/.test(appSrc));
+
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(home2, { recursive: true, force: true });
+    fs.rmSync(home4, { recursive: true, force: true });
+    fs.rmSync(home5, { recursive: true, force: true });
+  }
+
+  console.log('== AC-41 Skill 市场：在线搜索 + 下载安装到 Agent / 共享目录（FR-50，注入假 fetch） ==');
+  {
+    let market = null;
+    try { market = require('../lib/skill-market'); } catch (e) { market = null; }
+    const home = mkHome();
+    const calls = [];
+    const pkgFiles = (body) => ([
+      { path: 'SKILL.md', contents: `---\nname: pdf-tools\ndescription: 处理 PDF 文件\n---\n\n# PDF Tools\n\n${body}\n` },
+      { path: 'scripts/run.py', contents: 'print(1)\n' }
+    ]);
+    const mkFetch = (over) => async (url, init) => {
+      calls.push(String(url));
+      const u = String(url);
+      if (over && over[u]) return over[u];
+      if (u.includes('/api/search')) {
+        return { ok: true, status: 200, json: async () => ({ skills: [
+          { id: 'anthropics/skills/pdf', source: 'anthropics/skills', skillId: 'pdf', name: 'pdf', installs: 254093 },
+          { id: 'anthropics/skills/pdf', source: 'anthropics/skills', skillId: 'pdf', name: 'pdf', installs: 254093 },
+          { id: 'vercel-labs/agent-skills/react-best-practices', source: 'vercel-labs/agent-skills', skillId: 'react-best-practices', name: 'react-best-practices', installs: 1200 }
+        ] }) };
+      }
+      if (u.includes('/api/download/')) {
+        return { ok: true, status: 200, json: async () => ({ hash: 'abc123', files: pkgFiles('BODY') }) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+    const base = 'https://market.test';
+
+    const s1 = market ? await market.searchMarket('react', { fetch: mkFetch(), baseUrl: base, limit: 30 }) : { ok: false, skills: [] };
+    ok('AC-41 searchMarket 请求 /api/search?q=&limit= 并解析去重',
+      s1.ok === true && s1.skills.length === 2
+      && s1.skills[0].id === 'anthropics/skills/pdf' && s1.skills[0].source === 'anthropics/skills'
+      && s1.skills[0].owner === 'anthropics' && s1.skills[0].repo === 'skills' && s1.skills[0].skillId === 'pdf'
+      && s1.skills[0].installs === 254093 && s1.skills[1].skillId === 'react-best-practices'
+      && calls[0] === base + '/api/search?q=react&limit=30', JSON.stringify({ calls, s1 }));
+    const s2 = market ? await market.searchMarket('   ', { fetch: mkFetch(), baseUrl: base }) : { ok: true };
+    ok('AC-41 空关键词返回 ok:false', s2.ok === false && Array.isArray(s2.skills) && s2.skills.length === 0);
+    const sErr = market ? await market.searchMarket('react', { fetch: async () => { throw new Error('offline'); }, baseUrl: base }) : { ok: true };
+    ok('AC-41 网络异常返回明确错误且不抛异常', sErr.ok === false && /无法连接|网络|失败/.test(sErr.error || '') && Array.isArray(sErr.skills) && sErr.skills.length === 0, JSON.stringify(sErr));
+    const s500 = market ? await market.searchMarket('react', { fetch: async () => ({ ok: false, status: 500, json: async () => ({}) }), baseUrl: base }) : { ok: true };
+    ok('AC-41 非 2xx 返回 HTTP 错误', s500.ok === false && /HTTP 500/.test(s500.error || ''), JSON.stringify(s500));
+    const sBad = market ? await market.searchMarket('react', { fetch: async () => ({ ok: true, status: 200, json: async () => { throw new Error('bad json'); } }), baseUrl: base }) : { ok: true };
+    ok('AC-41 非 JSON 返回格式错误', sBad.ok === false && /无法解析|格式/.test(sBad.error || ''), JSON.stringify(sBad));
+
+    const item = { id: 'anthropics/skills/pdf', source: 'anthropics/skills', skillId: 'pdf', name: 'pdf', installs: 254093 };
+    const detail = market ? await market.fetchMarketSkill(item, { fetch: mkFetch(), baseUrl: base }) : { ok: false };
+    ok('AC-41 fetchMarketSkill 请求 /api/download/<owner>/<repo>/<skillId> 并解析 frontmatter 与文件',
+      detail.ok === true && detail.name === 'pdf-tools' && detail.description === '处理 PDF 文件'
+      && detail.files.length === 2 && /PDF Tools/.test(detail.skillMd || '') && detail.hash === 'abc123'
+      && calls.includes(base + '/api/download/anthropics/skills/pdf'), JSON.stringify({ calls, detail: detail.ok && { name: detail.name, desc: detail.description } }));
+    const noMd = market ? await market.fetchMarketSkill(item, { fetch: async () => ({ ok: true, status: 200, json: async () => ({ files: [{ path: 'README.md', contents: 'x' }] }) }), baseUrl: base }) : { ok: true };
+    ok('AC-41 下载包缺少 SKILL.md 返回 ok:false', noMd.ok === false && /SKILL\.md/.test(noMd.error || ''), JSON.stringify(noMd));
+    const badPath = market ? await market.fetchMarketSkill(item, { fetch: async () => ({ ok: true, status: 200, json: async () => ({ files: [{ path: 'SKILL.md', contents: 'x' }, { path: '../evil.sh', contents: 'rm -rf' }] }) }), baseUrl: base }) : { ok: true };
+    ok('AC-41 下载包含 ../ 非法路径返回 ok:false', badPath.ok === false && /非法|路径/.test(badPath.error || ''), JSON.stringify(badPath));
+
+    const i1 = market ? await market.installMarketSkill({ home, platform: 'darwin', pkg: detail, targets: ['shared', 'claude'] }) : { ok: false };
+    const sharedMd = path.join(home, '.agents', 'skills', 'pdf-tools', 'SKILL.md');
+    const claudeMd = path.join(home, '.claude', 'skills', 'pdf-tools', 'SKILL.md');
+    ok('AC-41 installMarketSkill 写入共享目录与指定 Agent 根目录（含子目录文件）',
+      i1.ok === true && i1.installed.length === 2 && i1.installed.every((x) => x.action === 'installed')
+      && fs.existsSync(sharedMd) && fs.existsSync(path.join(home, '.agents', 'skills', 'pdf-tools', 'scripts', 'run.py'))
+      && fs.existsSync(claudeMd) && /PDF Tools/.test(fs.readFileSync(sharedMd, 'utf8')), JSON.stringify(i1));
+    const listed = require('../lib/skills').listSkills({ home }).skills.find((s) => s.key === 'pdf-tools');
+    ok('AC-41 安装后可被 Skill 扫描发现（shared + claude）',
+      !!listed && listed.agentIds.includes('shared') && listed.agentIds.includes('claude'), listed && listed.agentIds.join(','));
+
+    const i2 = market ? await market.installMarketSkill({ home, platform: 'darwin', pkg: detail, targets: ['shared', 'claude'] }) : { ok: false };
+    ok('AC-41 相同内容再次安装为 skipped（幂等）',
+      i2.ok === true && i2.installed.length === 2 && i2.installed.every((x) => x.action === 'skipped'), JSON.stringify(i2));
+
+    const detailNew = { name: 'pdf-tools', files: pkgFiles('BODY NEW') };
+    const i3 = market ? await market.installMarketSkill({ home, platform: 'darwin', pkg: detailNew, targets: ['shared'] }) : { ok: false };
+    const backups = fs.existsSync(path.join(home, '.agents', 'skills', '.backups')) ? fs.readdirSync(path.join(home, '.agents', 'skills', '.backups')) : [];
+    ok('AC-41 内容不同时先备份到 .backups 再更新为 updated',
+      i3.ok === true && i3.installed[0].action === 'updated' && !!i3.installed[0].backedUpTo
+      && backups.some((n) => n.startsWith('pdf-tools-'))
+      && /BODY NEW/.test(fs.readFileSync(sharedMd, 'utf8'))
+      && /BODY/.test(fs.readFileSync(path.join(i3.installed[0].backedUpTo, 'SKILL.md'), 'utf8')), JSON.stringify({ i3, backups }));
+
+    const i4 = market ? await market.installMarketSkill({ home, platform: 'darwin', pkg: detail, targets: ['not-an-agent'] }) : { ok: true };
+    ok('AC-41 未知安装位置记入 failed 且 ok:false', i4.ok === false && i4.failed.length === 1 && i4.failed[0].targetId === 'not-an-agent', JSON.stringify(i4));
+    const i5 = market ? await market.installMarketSkill({ home, platform: 'darwin', pkg: detail, targets: [] }) : { ok: true };
+    ok('AC-41 未选择安装位置返回 ok:false', i5.ok === false && /安装位置/.test(i5.error || ''), JSON.stringify(i5));
+
+    const root = path.join(__dirname, '..');
+    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    ok('AC-41 主进程注册 skills:marketSearch / skills:marketDetail / skills:marketInstall 且 preload 暴露',
+      /ipcMain\.handle\('skills:marketSearch'/.test(mainSrc) && /ipcMain\.handle\('skills:marketDetail'/.test(mainSrc)
+      && /ipcMain\.handle\('skills:marketInstall'/.test(mainSrc)
+      && /marketSearch:/.test(preloadSrc) && /marketDetail:/.test(preloadSrc) && /marketInstall:/.test(preloadSrc));
+    ok('AC-41 界面含「Skill 市场」分段页、搜索框、结果列表与市场详情 / 安装弹窗',
+      /id="skillViewTabs"/.test(htmlSrc) && /id="skillPaneInstalled"/.test(htmlSrc) && /id="skillPaneMarket"/.test(htmlSrc)
+      && /id="marketSearch"/.test(htmlSrc) && /id="btnMarketSearch"/.test(htmlSrc) && /id="marketList"/.test(htmlSrc)
+      && /id="modalMarketSkill"/.test(htmlSrc) && /id="marketTargets"/.test(htmlSrc) && /id="btnMarketInstall"/.test(htmlSrc)
+      && /Skill 市场/.test(htmlSrc) && /switchSkillTab/.test(appSrc) && /marketSearch/.test(appSrc) && /openMarketSkill/.test(appSrc));
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-42 Skill 预览 / 实时编辑 / 保存即生效（FR-51） ==');
+  {
+    const skills = require('../lib/skills');
+    const home = mkHome();
+    const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
+    const OLD = new Date('2026-08-13T03:23:17Z');
+    const NEW = new Date('2026-10-24T10:47:15Z');
+    const sharedMd = path.join(home, '.agents', 'skills', 'alpha', 'SKILL.md');
+    w(sharedMd, '---\nname: alpha\ndescription: 新版\n---\n\n# Alpha Shared New\n');
+    fs.utimesSync(sharedMd, NEW, NEW);
+    fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true });
+    const claudeLink = path.join(home, '.claude', 'skills', 'alpha');
+    fs.symlinkSync(path.join(home, '.agents', 'skills', 'alpha'), claudeLink, 'dir');
+    const codexMd = path.join(home, '.codex', 'skills', 'alpha', 'SKILL.md');
+    w(codexMd, '---\nname: alpha\ndescription: 旧版\n---\n\n# Alpha Codex Old\n');
+    fs.utimesSync(codexMd, OLD, OLD);
+
+    const before = skills.readSkill('alpha', { home });
+    ok('AC-42 夹具：alpha 最新版本指向共享目录同一真实文件（Claude 软链与共享目录同 mtime，按注册表顺序取 Claude 软链路径）',
+      before.ok === true && before.latest.agentId === 'claude' && before.installs.length === 3
+      && fs.realpathSync(path.join(before.latest.path, 'SKILL.md')) === fs.realpathSync(sharedMd), JSON.stringify(before.latest));
+
+    const NEW_CONTENT = '---\nname: alpha\ndescription: 实时编辑\n---\n\n# Alpha Edited Latest\n';
+    const w1 = typeof skills.writeSkill === 'function' ? skills.writeSkill('alpha', NEW_CONTENT, { home }) : { ok: false };
+    ok('AC-42 writeSkill 默认只写最新版本 SKILL.md（经软链写真实文件，软链保持），其它副本不变',
+      w1.ok === true && w1.written.length === 1 && w1.written[0].realPath === fs.realpathSync(sharedMd)
+      && fs.readFileSync(sharedMd, 'utf8') === NEW_CONTENT && fs.lstatSync(claudeLink).isSymbolicLink()
+      && /Alpha Codex Old/.test(fs.readFileSync(codexMd, 'utf8'))
+      && w1.hash8 === require('crypto').createHash('sha256').update(NEW_CONTENT, 'utf8').digest('hex').slice(0, 8), JSON.stringify(w1));
+
+    const ALL_CONTENT = '---\nname: alpha\ndescription: 全部同步\n---\n\n# Alpha Edited All\n';
+    const w2 = typeof skills.writeSkill === 'function' ? skills.writeSkill('alpha', ALL_CONTENT, { home, scope: 'all' }) : { ok: false };
+    ok('AC-42 scope=all 写入全部安装位置：软链真实文件只写一次且软链保持为软链',
+      w2.ok === true && w2.written.length === 2
+      && fs.readFileSync(sharedMd, 'utf8') === ALL_CONTENT && fs.readFileSync(codexMd, 'utf8') === ALL_CONTENT
+      && fs.lstatSync(claudeLink).isSymbolicLink()
+      && fs.realpathSync(claudeLink) === fs.realpathSync(path.join(home, '.agents', 'skills', 'alpha')),
+      JSON.stringify(w2));
+
+    const wEmpty = typeof skills.writeSkill === 'function' ? skills.writeSkill('alpha', '   \n', { home }) : { ok: true };
+    ok('AC-42 空内容拒绝保存且原文件不变', wEmpty.ok === false && fs.readFileSync(sharedMd, 'utf8') === ALL_CONTENT, JSON.stringify(wEmpty));
+    const wMissing = typeof skills.writeSkill === 'function' ? skills.writeSkill('no-such', 'x', { home }) : { ok: true };
+    ok('AC-42 不存在的 key 返回 ok:false', wMissing.ok === false && /不存在/.test(wMissing.error || ''), JSON.stringify(wMissing));
+
+    const after = skills.readSkill('alpha', { home });
+    const listed = skills.listSkills({ home }).skills.find((s) => s.key === 'alpha');
+    ok('AC-42 保存后 readSkill / listSkills 立即返回新内容与新 hash',
+      after.ok === true && after.content === ALL_CONTENT && listed && listed.hash === require('crypto').createHash('sha256').update(ALL_CONTENT, 'utf8').digest('hex'), JSON.stringify({ h: listed && listed.hash }));
+
+    const root = path.join(__dirname, '..');
+    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    ok('AC-42 主进程注册 skills:write 且 preload 暴露 skillsWrite',
+      /ipcMain\.handle\('skills:write'/.test(mainSrc) && /skillsWrite:/.test(preloadSrc));
+    ok('AC-42 Skill 详情弹窗含预览 / 编辑分段切换、编辑文本域与「保存并立即生效」按钮',
+      /id="skillTabs"/.test(htmlSrc) && /data-skill-tab-mode="preview"/.test(htmlSrc) && /data-skill-tab-mode="edit"/.test(htmlSrc)
+      && /id="skillEditBody"/.test(htmlSrc) && /id="skillEditAll"/.test(htmlSrc) && /id="btnSkillSave"/.test(htmlSrc)
+      && /保存并立即生效/.test(htmlSrc) && /function setSkillTab\(/.test(appSrc) && /async function saveSkillEdit\(/.test(appSrc)
+      && /skillsWrite\(/.test(appSrc) && /renderDocInto\(\$\('#skillDetailBody'\)/.test(appSrc));
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-43 会话记录删除：移入废纸篓并提示去向（FR-52） ==');
+  {
+    const sessions = require('../lib/sessions');
+    const zlib = require('zlib');
+    const home = mkHome();
+    const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
+    const jl = (arr) => arr.map((o) => JSON.stringify(o)).join('\n') + '\n';
+    const trashDir = path.join(home, '.Trash');
+
+    // Claude（两个会话，用于验证只删目标、不误删其它）
+    const claudeSid = '11111111-2222-3333-4444-555555555555';
+    const claudeSid2 = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    const claudeFile = path.join(home, '.claude', 'projects', '-tmp-proj', claudeSid + '.jsonl');
+    const claudeFile2 = path.join(home, '.claude', 'projects', '-tmp-proj', claudeSid2 + '.jsonl');
+    const claudeBody = (sid, text) => jl([
+      { type: 'user', timestamp: '2026-12-18T01:00:00.000Z', cwd: '/tmp/proj', sessionId: sid, message: { role: 'user', content: text } },
+      { type: 'assistant', timestamp: '2026-12-18T01:00:05.000Z', sessionId: sid, message: { role: 'assistant', content: [{ type: 'text', text: '收到' }] } }
+    ]);
+    w(claudeFile, claudeBody(claudeSid, '要删除的 Claude 会话'));
+    w(claudeFile2, claudeBody(claudeSid2, '保留的 Claude 会话'));
+
+    // Codex（.jsonl）
+    const codexSid = '019e15a8-9471-7103-ba1d-d9fdaf39048f';
+    const codexFile = path.join(home, '.codex', 'sessions', '2026', '12', '18', 'rollout-2026-12-18T02-00-00-' + codexSid + '.jsonl');
+    w(codexFile, jl([
+      { timestamp: '2026-12-18T02:00:00.000Z', type: 'session_meta', payload: { session_id: codexSid, cwd: '/tmp/codexproj', timestamp: '2026-12-18T02:00:00.000Z' } },
+      { timestamp: '2026-12-18T02:00:03.000Z', type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '检查 codex 记忆' }] } }
+    ]));
+
+    // Grok（整个会话目录）
+    const grokSid = '01a20bf7-9bb3-7d12-8eaa-fcf3f427baca';
+    const grokDir = path.join(home, '.grok', 'sessions', '%2Ftmp', grokSid);
+    w(path.join(grokDir, 'summary.json'), JSON.stringify({ info: { id: grokSid, cwd: '/tmp/grokproj' }, session_summary: 'Grok 升级讨论', updated_at: '2026-12-18T03:00:00.000Z', num_chat_messages: 2 }));
+    w(path.join(grokDir, 'chat_history.jsonl'), jl([{ type: 'user', content: [{ type: 'text', text: '你好 Grok' }] }]));
+    w(path.join(grokDir, 'system_prompt.txt'), 'sys');
+
+    // OpenCode（session JSON + message 目录 + part 目录）
+    const ocSid = 'ses_test123';
+    const ocBase = path.join(home, '.local', 'share', 'opencode', 'storage');
+    const ocSessionFile = path.join(ocBase, 'session', 'global', ocSid + '.json');
+    w(ocSessionFile, JSON.stringify({ id: ocSid, title: 'OpenCode 会话标题', directory: '/tmp/ocproj', time: { created: 1766000000000, updated: 1766000005000 } }));
+    w(path.join(ocBase, 'message', ocSid, 'msg_1.json'), JSON.stringify({ id: 'msg_1', sessionID: ocSid, role: 'user', time: { created: 1766000000000 } }));
+    w(path.join(ocBase, 'message', ocSid, 'msg_2.json'), JSON.stringify({ id: 'msg_2', sessionID: ocSid, role: 'assistant', time: { created: 1766000001000 } }));
+    w(path.join(ocBase, 'part', 'msg_1', 'prt_1.json'), JSON.stringify({ id: 'prt_1', messageID: 'msg_1', type: 'text', text: '帮我看看 OpenCode' }));
+    w(path.join(ocBase, 'part', 'msg_2', 'prt_2.json'), JSON.stringify({ id: 'prt_2', messageID: 'msg_2', type: 'text', text: '看好了。' }));
+    w(path.join(ocBase, 'part', 'msg_other', 'prt_x.json'), JSON.stringify({ id: 'prt_x', messageID: 'msg_other', type: 'text', text: '别的会话' }));
+
+    // WorkBuddy 国内版
+    const wbSid = '38da3d33-2361-4714-a4da-71af35fa6f2c';
+    const wbFile = path.join(home, '.workbuddy', 'projects', 'proj', wbSid + '.jsonl');
+    w(wbFile, jl([
+      { type: 'ai-title', aiTitle: 'WorkBuddy 会话标题', cwd: '/tmp/wbproj', sessionId: wbSid },
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<user_query>检查 WorkBuddy 记忆</user_query>' }] }
+    ]));
+
+    // ① Claude：删除后原文件进入 ~/.Trash，列表不再出现，其它会话不受影响
+    const d1 = typeof sessions.deleteSession === 'function' ? await sessions.deleteSession('claude', claudeSid, { home }) : { ok: false };
+    ok('AC-43 删除 Claude 会话：原文件消失并出现在 ~/.Trash，返回 trashedTo 与 trashDir，其它会话保留',
+      d1.ok === true && d1.trashed.length === 1 && d1.trashed[0].from === claudeFile
+      && d1.trashed[0].to === path.join(trashDir, claudeSid + '.jsonl') && d1.trashDir === trashDir
+      && !fs.existsSync(claudeFile) && fs.existsSync(path.join(trashDir, claudeSid + '.jsonl'))
+      && fs.existsSync(claudeFile2)
+      && sessions.listSessions('claude', { home }).total === 1, JSON.stringify({ d1, left: sessions.listSessions('claude', { home }).total }));
+
+    // ② Codex
+    const d2 = typeof sessions.deleteSession === 'function' ? await sessions.deleteSession('codex', codexSid, { home }) : { ok: false };
+    ok('AC-43 删除 Codex 会话：.jsonl 移入废纸篓',
+      d2.ok === true && d2.trashed.length === 1 && !fs.existsSync(codexFile)
+      && fs.existsSync(path.join(trashDir, path.basename(codexFile))) && sessions.listSessions('codex', { home }).total === 0, JSON.stringify(d2));
+
+    // ③ Grok：整个会话目录
+    const d3 = typeof sessions.deleteSession === 'function' ? await sessions.deleteSession('grok', grokSid, { home }) : { ok: false };
+    ok('AC-43 删除 Grok 会话：整个会话目录移入废纸篓（summary.json / chat_history.jsonl 一起）',
+      d3.ok === true && d3.trashed.length === 1 && d3.trashed[0].from === grokDir && !fs.existsSync(grokDir)
+      && fs.existsSync(path.join(trashDir, grokSid, 'summary.json')) && fs.existsSync(path.join(trashDir, grokSid, 'chat_history.jsonl'))
+      && sessions.listSessions('grok', { home }).total === 0, JSON.stringify(d3));
+
+    // ④ OpenCode：session JSON + message 目录 + part 目录
+    const d4 = typeof sessions.deleteSession === 'function' ? await sessions.deleteSession('opencode', ocSid, { home }) : { ok: false };
+    ok('AC-43 删除 OpenCode 会话：session JSON、message/<id>/ 与对应 part/<msgId>/ 全部移入废纸篓，其它会话 part 不受影响',
+      d4.ok === true && d4.trashed.length === 4 && !fs.existsSync(ocSessionFile)
+      && !fs.existsSync(path.join(ocBase, 'message', ocSid)) && !fs.existsSync(path.join(ocBase, 'part', 'msg_1'))
+      && !fs.existsSync(path.join(ocBase, 'part', 'msg_2')) && fs.existsSync(path.join(ocBase, 'part', 'msg_other', 'prt_x.json'))
+      && fs.existsSync(path.join(trashDir, 'ses_test123.json')) && fs.existsSync(path.join(trashDir, 'ses_test123'))
+      && sessions.listSessions('opencode', { home }).total === 0, JSON.stringify(d4));
+
+    // ⑤ WorkBuddy
+    const d5 = typeof sessions.deleteSession === 'function' ? await sessions.deleteSession('workbuddy', wbSid, { home }) : { ok: false };
+    ok('AC-43 删除 WorkBuddy 会话：.jsonl 移入废纸篓', d5.ok === true && d5.trashed.length === 1 && !fs.existsSync(wbFile), JSON.stringify(d5));
+
+    // ⑥ 未知 Agent / 不存在的会话 / 文件已被移走
+    const d6 = typeof sessions.deleteSession === 'function' ? await sessions.deleteSession('trae', 'x', { home }) : { ok: true };
+    ok('AC-43 不支持的 Agent 返回 ok:false', d6.ok === false && /不支持/.test(d6.error || ''), JSON.stringify(d6));
+    const d7 = typeof sessions.deleteSession === 'function' ? await sessions.deleteSession('claude', 'no-such-session', { home }) : { ok: true };
+    ok('AC-43 不存在的会话返回 ok:false 且不移动任何文件', d7.ok === false && /不存在/.test(d7.error || '') && fs.existsSync(claudeFile2), JSON.stringify(d7));
+    fs.unlinkSync(claudeFile2);
+    const d8 = typeof sessions.deleteSession === 'function' ? await sessions.deleteSession('claude', claudeSid2, { home }) : { ok: true };
+    ok('AC-43 目标文件已被移走时返回 ok:false（不误删其它文件）', d8.ok === false, JSON.stringify(d8));
+
+    // ⑦ 源码接线
+    const root = path.join(__dirname, '..');
+    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    ok('AC-43 主进程注册 sessions:delete / trash:open 且 preload 暴露 sessionsDelete / openTrash',
+      /ipcMain\.handle\('sessions:delete'/.test(mainSrc) && /ipcMain\.handle\('trash:open'/.test(mainSrc)
+      && /sessionsDelete:/.test(preloadSrc) && /openTrash:/.test(preloadSrc));
+    ok('AC-43 会话弹窗含删除按钮、确认弹窗、废纸篓去向提示条与「打开废纸篓」按钮',
+      /data-sess-del=/.test(appSrc) && /id="btnSessionDeleteDetail"/.test(htmlSrc) && /id="modalConfirm"/.test(htmlSrc)
+      && /id="sessionsNotice"/.test(htmlSrc) && /id="btnOpenTrash"/.test(htmlSrc)
+      && /sessionsDelete\(/.test(appSrc) && /openTrash\(/.test(appSrc) && /移入废纸篓/.test(appSrc) && /移入系统废纸篓|移入废纸篓/.test(htmlSrc));
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-44 全界面弹窗：滚动锁定 + 可拖拽调整大小（FR-53） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    ok('AC-44 CSS：弹窗打开时锁定 body 滚动（modal-open → overflow hidden）',
+      /(?:html|body)\.modal-open[^{]*\{[^}]*overflow:\s*hidden/.test(cssSrc) && /body\.modal-open[^{]*\{[^}]*overflow:\s*hidden/.test(cssSrc));
+    ok('AC-44 CSS：.overlay 与 .modal-body 禁止滚动链穿透（overscroll-behavior: contain）',
+      /\.overlay\s*\{[^}]*overscroll-behavior:\s*contain/.test(cssSrc) && /\.modal-body\s*\{[^}]*overscroll-behavior:\s*contain/.test(cssSrc));
+    ok('AC-44 CSS：.modal 不再自身滚动（overflow: hidden），滚动交给 .modal-body',
+      /\.modal\s*\{[^}]*overflow:\s*hidden/.test(cssSrc) && /\.modal-body\s*\{[^}]*overflow:\s*auto/.test(cssSrc));
+    const dirs = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+    ok('AC-44 CSS：定义 .modal-resize-handle 与 8 个方向的把手样式与光标',
+      /\.modal-resize-handle\s*\{/.test(cssSrc) && dirs.every((d) => new RegExp('\\.modal-resize-handle\\.dir-' + d + '\\s*\\{').test(cssSrc))
+      && /cursor:\s*ns-resize/.test(cssSrc) && /cursor:\s*ew-resize/.test(cssSrc) && /cursor:\s*nwse-resize/.test(cssSrc) && /cursor:\s*nesw-resize/.test(cssSrc));
+    ok('AC-44 CSS：.modal.resized 下内容区随弹窗伸展、底部按钮行贴底',
+      /\.modal\.resized[^{]*\.modal-body\s*\{[^}]*display:\s*flex/.test(cssSrc)
+      && /\.modal\.resized[^{]*\.md-body\s*\{[^}]*flex:\s*1/.test(cssSrc)
+      && /\.modal\.resized[^{]*\.close-row\s*\{[^}]*margin-top:\s*auto/.test(cssSrc));
+    ok('AC-44 JS：syncModalOpenState 通过 MutationObserver 监听全部 .overlay 并切换 body.modal-open',
+      /function syncModalOpenState\(/.test(appSrc) && /new MutationObserver\(syncModalOpenState\)/.test(appSrc)
+      && /classList\.toggle\('modal-open'/.test(appSrc) && /attributeFilter:\s*\['class'\]/.test(appSrc));
+    ok('AC-44 JS：wheel 兜底监听为非 passive，无法继续滚动时 preventDefault（不带动外部页面）',
+      /addEventListener\('wheel'/.test(appSrc) && /\{\s*passive:\s*false\s*\}/.test(appSrc)
+      && /if\s*\(!canScroll\)\s*e\.preventDefault\(\)/.test(appSrc));
+    ok('AC-44 JS：decorateModal 包裹 .modal-body 并创建 8 个方向把手，所有 .modal 均被初始化',
+      /function decorateModal\(/.test(appSrc) && /modal-body/.test(appSrc) && /RESIZE_DIRS/.test(appSrc)
+      && /\$\$\('\.modal'\)\.forEach\(decorateModal\)/.test(appSrc) && /function initModalBehavior\(/.test(appSrc)
+      && /initModalBehavior\(\)/.test(appSrc));
+    ok('AC-44 JS：拖拽调整大小（startModalResize）、尺寸持久化到 localStorage、双击复位、窗口缩放收敛',
+      /function startModalResize\(/.test(appSrc) && /function applySavedModalGeometry\(/.test(appSrc) && /function resetModalGeometry\(/.test(appSrc)
+      && /MODAL_SIZE_PREFIX = 'amh\.modalSize\.'/.test(appSrc) && /localStorage\.setItem\(modalStorageKey\(modal\)/.test(appSrc)
+      && /localStorage\.removeItem\(modalStorageKey\(modal\)\)/.test(appSrc) && /dblclick/.test(appSrc)
+      && /addEventListener\('resize'/.test(appSrc) && /MODAL_MIN_W/.test(appSrc) && /MODAL_MIN_H/.test(appSrc));
+  }
+
+  console.log('== AC-45 MCP 管理沿用「预览 + 实时编辑 + 保存即生效」约定（FR-54） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+    const mcpSection = htmlSrc.slice(htmlSrc.indexOf('id="viewMcp"'), htmlSrc.indexOf('</section>', htmlSrc.indexOf('id="viewMcp"')));
+    ok('AC-45 #viewMcp 占位界面文案标注交互约定「预览 + 实时编辑 + 保存即生效」',
+      /预览 \+ 实时编辑 \+ 保存即生效/.test(mcpSection), mcpSection.slice(-260));
+    ok('AC-45 Skill 详情与编辑自带记忆使用同一 .seg 分段控件模式与 renderDocInto 预览',
+      /class="seg native-tabs" id="nativeTabs"/.test(htmlSrc) && /class="seg native-tabs" id="skillTabs"/.test(htmlSrc)
+      && /renderDocInto\(\$\('#nativePreview'\)/.test(appSrc) && /renderDocInto\(\$\('#skillDetailBody'\)/.test(appSrc)
+      && /function setNativeTab\(/.test(appSrc) && /function setSkillTab\(/.test(appSrc));
+    ok('AC-45 README 记录「预览 + 实时编辑 + 保存即生效」约定（含后续 MCP 管理）',
+      /预览 \+ 实时编辑 \+ 保存即生效/.test(readme) && /MCP/.test(readme));
   }
 
   console.log(`\n全部通过：${passed} 项`);

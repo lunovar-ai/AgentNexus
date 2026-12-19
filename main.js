@@ -19,6 +19,21 @@ const exitGuard = require('./lib/exit-guard');
 const diffLib = require('./lib/diff');
 const sessionsLib = require('./lib/sessions');
 const skillsLib = require('./lib/skills');
+const marketLib = require('./lib/skill-market');
+const trashLib = require('./lib/trash');
+
+// Skill 市场详情缓存（最近 20 条）：安装时复用已拉取的下载包，避免重复下载
+const marketCache = new Map();
+function rememberMarketPkg(pkg) {
+  const id = pkg && pkg.item && pkg.item.id;
+  if (!id) return;
+  if (marketCache.has(id)) marketCache.delete(id);
+  marketCache.set(id, pkg);
+  while (marketCache.size > 20) {
+    const first = marketCache.keys().next().value;
+    marketCache.delete(first);
+  }
+}
 
 app.setName('AgentMemoryHub');
 try {
@@ -577,6 +592,70 @@ function registerIpc() {
       const cfg = getConfig();
       return skillsLib.registerSkills({ home: HOME, memoryDir: cfg.memoryDir });
     } catch (e) { return { ok: false, error: '注册 Skill 失败：' + ((e && e.message) || e) }; }
+  });
+
+  // ---------- Skill 删除 / 编辑 / 市场（FR-49 ~ FR-51） ----------
+  ipcMain.handle('skills:delete', async (_e, opts) => {
+    const o = opts || {};
+    try {
+      return await skillsLib.deleteSkill(o.key, { home: HOME, targets: o.targets, trashItem: (p) => shell.trashItem(p) });
+    } catch (e) { return { ok: false, error: '删除 Skill 失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('skills:write', (_e, opts) => {
+    const o = opts || {};
+    try { return skillsLib.writeSkill(o.key, o.content, { home: HOME, scope: o.scope }); }
+    catch (e) { return { ok: false, error: '保存 Skill 失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('skills:marketSearch', async (_e, opts) => {
+    const o = opts || {};
+    try { return await marketLib.searchMarket(o.query, { limit: o.limit }); }
+    catch (e) { return { ok: false, error: '搜索 Skill 市场失败：' + ((e && e.message) || e), skills: [] }; }
+  });
+
+  ipcMain.handle('skills:marketDetail', async (_e, item) => {
+    try {
+      const r = await marketLib.fetchMarketSkill(item);
+      if (r.ok) rememberMarketPkg(r);
+      return r;
+    } catch (e) { return { ok: false, error: '读取 Skill 详情失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('skills:marketInstall', async (_e, opts) => {
+    const o = opts || {};
+    try {
+      const item = o.item || {};
+      let pkg = marketCache.get(String(item.id || ''));
+      if (!pkg) {
+        const d = await marketLib.fetchMarketSkill(item);
+        if (!d.ok) return { ok: false, error: d.error, installed: [], failed: [] };
+        rememberMarketPkg(d);
+        pkg = d;
+      }
+      return await marketLib.installMarketSkill({ home: HOME, platform: process.platform, pkg, targets: o.targets });
+    } catch (e) { return { ok: false, error: '安装 Skill 失败：' + ((e && e.message) || e), installed: [], failed: [] }; }
+  });
+
+  // ---------- 会话记录删除（FR-52：一律移入系统废纸篓 / 回收站） ----------
+  ipcMain.handle('sessions:delete', async (_e, opts) => {
+    const o = opts || {};
+    try {
+      return await sessionsLib.deleteSession(o.agentId, o.sessionId, { home: HOME, trashItem: (p) => shell.trashItem(p) });
+    } catch (e) { return { ok: false, error: '删除会话失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('trash:open', async () => {
+    try {
+      if (process.platform === 'win32') {
+        await shell.openExternal('shell:RecycleBinFolder');
+        return { ok: true };
+      }
+      const dir = trashLib.trashDirOf({ home: HOME, platform: process.platform });
+      fs.mkdirSync(dir, { recursive: true });
+      const err = await shell.openPath(dir);
+      return err ? { ok: false, error: err } : { ok: true, dir };
+    } catch (e) { return { ok: false, error: (e && e.message) || String(e) }; }
   });
 }
 

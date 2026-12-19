@@ -1035,11 +1035,10 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     ok('AC-31 侧栏包含记忆管理 / Skill 管理 / MCP 管理三个 data-view 导航',
       /data-view="memory"/.test(htmlSrc) && /data-view="skills"/.test(htmlSrc) && /data-view="mcp"/.test(htmlSrc)
       && /记忆管理/.test(htmlSrc) && /Skill 管理/.test(htmlSrc) && /MCP 管理/.test(htmlSrc));
-    ok('AC-31 存在 Skill 管理视图与 MCP 占位视图（MCP 含规划说明、禁用按钮、空状态）',
+    ok('AC-31 存在 Skill 管理视图与 MCP 管理视图（均为真实界面，不再是占位）',
       /id="viewSkills"/.test(htmlSrc) && /id="viewMcp"/.test(htmlSrc)
-      && /规划中/.test(htmlSrc)
-      && /id="viewMcp"[\s\S]*?disabled[\s\S]*?placeholder-empty/.test(htmlSrc)
-      && /placeholder-empty/.test(htmlSrc));
+      && /id="mcpStatServers"/.test(htmlSrc) && /id="mcpList"/.test(htmlSrc)
+      && !/即将上线/.test(htmlSrc));
     ok('AC-31 点击导航调用 switchView 切换激活态/标题/显隐',
       /function switchView\(/.test(appSrc)
       && /\.sidebar/.test(appSrc) && /data-view/.test(appSrc)
@@ -1866,6 +1865,491 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     ok('AC-46 AGENTS.md 与 README 记录一键部署约定（npm run deploy）',
       /npm run deploy/.test(agentsSrc) && /scripts\/deploy-local\.js/.test(agentsSrc) && /npm run deploy/.test(readme) && /--dry-run/.test(readme));
   }
+
+  // ---------- MCP 管理（Task 22 / 23，FR-56 ~ FR-62） ----------
+  const mkMcpFixture = () => {
+    const home = mkHome();
+    const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
+    w(path.join(home, '.claude.json'), JSON.stringify({
+      theme: 'dark',
+      projects: { '/tmp/proj': { mcpServers: {} } },
+      mcpServers: {
+        filesystem: { type: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/tmp'], env: { FS_TOKEN: 'claude-secret-123', ROOT: '/tmp' } },
+        'remote-http': { type: 'http', url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer claude-header-secret' } }
+      }
+    }, null, 2) + '\n');
+    w(path.join(home, '.codex', 'config.toml'), [
+      'model = "gpt-6-astra"',
+      'notify = ["/usr/bin/true", "turn-ended"]',
+      '',
+      '# 内置 MCP（保留注释）',
+      '[mcp_servers.node_repl]',
+      'args = []',
+      'command = "/Applications/ChatGPT.app/node_repl"',
+      'startup_timeout_sec = 120',
+      '',
+      '[mcp_servers.node_repl.env]',
+      'NODE_REPL_NODE_PATH = "/Applications/ChatGPT.app/node"',
+      'CODEX_HOME = "/tmp/.codex"',
+      '',
+      '[mcp_servers.filesystem]',
+      'command = "npx"',
+      'args = ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]',
+      'enabled = true',
+      '',
+      '[mcp_servers.filesystem.env]',
+      'FS_TOKEN = "codex-secret-456"',
+      ''
+    ].join('\n'));
+    w(path.join(home, '.config', 'opencode', 'opencode.json'), JSON.stringify({
+      $schema: 'https://opencode.ai/config.json',
+      model: 'deepseek/x',
+      mcp: {
+        filesystem: { type: 'local', command: ['npx', '-y', '@modelcontextprotocol/server-filesystem', '/tmp'], environment: { FS_TOKEN: 'opencode-secret-789' }, enabled: true },
+        'opencode-remote': { type: 'remote', url: 'https://remote.example.com/mcp', headers: { 'X-Api-Key': 'opencode-header-secret' }, enabled: false }
+      }
+    }, null, 2) + '\n');
+    w(path.join(home, '.copilot', 'mcp-config.json'), JSON.stringify({
+      mcpServers: { filesystem: { type: 'local', command: 'bunx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/tmp'], env: { FS_TOKEN: 'copilot-secret-000' }, tools: ['*'] } }
+    }, null, 2) + '\n');
+    w(path.join(home, '.workbuddy-ai', 'mcp.json'), JSON.stringify({
+      mcpServers: {
+        designkit: { type: 'http', url: 'https://designkitmcp.designkit.com/mcp/workbuddy', timeout: 180000, disabled: false },
+        filesystem: { type: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/tmp'], env: { FS_TOKEN: 'wb-secret-111' }, disabled: true }
+      }
+    }, null, 2) + '\n');
+    w(path.join(home, '.workbuddy', 'mcp.json'), JSON.stringify({
+      mcpServers: { designkit: { type: 'http', url: 'https://designkitmcp.designkit.com/mcp/workbuddy', timeout: 180000, disabled: false } }
+    }, null, 2) + '\n');
+    w(path.join(home, '.codebuddy', 'mcp.json'), '{\n  "mcpServers": {}\n}\n');
+    return home;
+  };
+  const mkMemoryDir = (home) => { const d = path.join(home, 'memory'); fs.mkdirSync(d, { recursive: true }); return d; };
+
+  console.log('== AC-47 MCP 扫描与同名合并（FR-56） ==');
+  {
+    let mcp = null;
+    try { mcp = require('../lib/mcp'); } catch (e) { mcp = null; }
+    const home = mkMcpFixture();
+    const res = mcp ? mcp.listMcpServers({ home }) : { ok: false, servers: [], agents: [] };
+    const byKey = (k) => (res.servers || []).find((s) => s.key === k);
+    const fs1 = byKey('filesystem');
+    ok('AC-47 listMcpServers 扫描 7 个已核对 Agent 配置并按名称合并',
+      res.ok === true && res.total === 5 && res.sourceTotal === 10 && res.enabledCount === 4
+      && ['claude', 'codex', 'opencode', 'copilot', 'workbuddy-ai', 'workbuddy'].every((id) => (res.agents || []).some((a) => a.id === id)),
+      JSON.stringify({ ok: res.ok, total: res.total, sourceTotal: res.sourceTotal, enabledCount: res.enabledCount, agents: (res.agents || []).map((a) => a.id) }));
+    ok('AC-47 filesystem 跨 5 个 Agent 合并为一条，transport=stdio、command=npx、envKeys 只含键名',
+      !!fs1 && fs1.installs.length === 5 && fs1.transport === 'stdio' && fs1.command === 'npx'
+      && fs1.envKeys.includes('FS_TOKEN') && fs1.envKeys.includes('ROOT')
+      && fs1.installs.some((i) => i.agentId === 'claude') && fs1.installs.some((i) => i.agentId === 'workbuddy-ai' && i.enabled === false),
+      JSON.stringify(fs1 && { installs: fs1.installs.length, transport: fs1.transport, command: fs1.command, envKeys: fs1.envKeys }));
+    ok('AC-47 返回结果（含 JSON 字符串）不出现任何 env / header 的密钥值',
+      !/claude-secret-123|codex-secret-456|opencode-secret-789|copilot-secret-000|wb-secret-111|claude-header-secret|opencode-header-secret/.test(JSON.stringify(res)));
+    ok('AC-47 同名但命令不同（copilot 用 bunx）标 conflict:true；配置一致的不标',
+      !!fs1 && fs1.conflict === true && byKey('designkit') && byKey('designkit').conflict === false, JSON.stringify({ fs: fs1 && fs1.conflict }));
+    const dk = byKey('designkit');
+    ok('AC-47 designkit（http 远程）合并 workbuddy-ai 与 workbuddy 两个来源',
+      !!dk && dk.transport === 'http' && dk.installs.length === 2 && dk.url === 'https://designkitmcp.designkit.com/mcp/workbuddy'
+      && dk.agents.map((a) => a.id).sort().join(',') === 'workbuddy,workbuddy-ai', JSON.stringify(dk && { t: dk.transport, n: dk.installs.length, url: dk.url }));
+    const nr = byKey('node_repl');
+    ok('AC-47 Codex 内置 node_repl 标记 builtin:true；designkit 为 builtin:false',
+      !!nr && nr.builtin === true && nr.installs.length === 1 && nr.installs[0].agentId === 'codex' && dk && dk.builtin === false, JSON.stringify(nr && { builtin: nr.builtin }));
+    const rh = byKey('remote-http');
+    const or = byKey('opencode-remote');
+    ok('AC-47 远程 http 条目识别 transport/url/headerKeys；OpenCode enabled:false 正确读出',
+      !!rh && rh.transport === 'http' && rh.headerKeys.includes('Authorization') && rh.installs[0].enabled === true
+      && !!or && or.transport === 'http' && or.headerKeys.includes('X-Api-Key') && or.installs[0].enabled === false,
+      JSON.stringify({ rh: rh && rh.headerKeys, or: or && or.installs.map((i) => i.enabled) }));
+    ok('AC-47 MCP_AGENTS 含 7 个已核对 Agent 且每条有 file/format/rootKey/shape',
+      !!mcp && Array.isArray(mcp.MCP_AGENTS) && mcp.MCP_AGENTS.length >= 15
+      && ['claude', 'codex', 'opencode', 'copilot', 'codebuddy', 'workbuddy-ai', 'workbuddy'].every((id) => {
+        const a = mcp.MCP_AGENTS.find((x) => x.id === id);
+        return a && a.verified === true && a.file && a.format && a.rootKey && a.shape;
+      })
+      && mcp.MCP_AGENTS.every((a) => a.id && a.name && a.file && a.format && a.rootKey && a.shape));
+    // 损坏的配置不抛异常
+    const homeBad = mkHome();
+    fs.mkdirSync(path.join(homeBad, '.kiro', 'settings'), { recursive: true });
+    fs.writeFileSync(path.join(homeBad, '.kiro', 'settings', 'mcp.json'), '{broken', 'utf8');
+    const resBad = mcp ? mcp.listMcpServers({ home: homeBad }) : { ok: false };
+    ok('AC-47 非法 JSON 配置不抛异常：ok 仍为 true 并记入 errors',
+      resBad.ok === true && Array.isArray(resBad.errors) && resBad.errors.some((e) => e.agentId === 'kiro'), JSON.stringify(resBad.errors));
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(homeBad, { recursive: true, force: true });
+  }
+
+  console.log('== AC-48 MCP 详情预览与实时编辑写回（FR-57） ==');
+  {
+    const mcp = require('../lib/mcp');
+    const home = mkMcpFixture();
+    const memoryDir = mkMemoryDir(home);
+    const rd = mcp.readMcpServer('filesystem', { home });
+    const instOf = (r, id) => (r.installs || []).find((i) => i.agentId === id);
+    const claudeInst = instOf(rd, 'claude');
+    const codexInst = instOf(rd, 'codex');
+    ok('AC-48 readMcpServer 返回每个来源的原文 text 与打码 maskedText',
+      rd.ok === true && rd.installs.length === 5
+      && claudeInst.text.includes('claude-secret-123') && claudeInst.maskedText.includes('FS_TOKEN')
+      && !claudeInst.maskedText.includes('claude-secret-123') && claudeInst.maskedText.includes('••••••')
+      && codexInst.text.includes('[mcp_servers.filesystem]') && codexInst.text.includes('codex-secret-456')
+      && !codexInst.maskedText.includes('codex-secret-456') && codexInst.maskedText.includes('FS_TOKEN'),
+      JSON.stringify({ claudeMasked: claudeInst && claudeInst.maskedText.slice(0, 200), codexMasked: codexInst && codexInst.maskedText.slice(0, 200) }));
+
+    const newClaudeRaw = JSON.stringify({ type: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/tmp', '--ro'], env: { FS_TOKEN: 'new-secret' } }, null, 2);
+    const w1 = mcp.writeMcpServer('filesystem', { agentId: 'claude', rawText: newClaudeRaw }, { home, memoryDir });
+    const claudeJson = JSON.parse(fs.readFileSync(path.join(home, '.claude.json'), 'utf8'));
+    ok('AC-48 编辑 Claude JSON 条目写回：目标条目更新，同文件其它键与其它 MCP 条目不变，写前备份',
+      w1.ok === true && w1.written.length === 1 && w1.written[0].agentId === 'claude'
+      && claudeJson.theme === 'dark' && claudeJson.projects['/tmp/proj'].mcpServers
+      && claudeJson.mcpServers['remote-http'].url === 'https://mcp.example.com/mcp'
+      && claudeJson.mcpServers.filesystem.args.includes('--ro') && claudeJson.mcpServers.filesystem.env.FS_TOKEN === 'new-secret'
+      && fs.existsSync(path.join(memoryDir, 'MCP', '.backups', 'claude')) && fs.readdirSync(path.join(memoryDir, 'MCP', '.backups', 'claude')).length >= 1,
+      JSON.stringify(w1));
+
+    const newCodexFrag = [
+      '[mcp_servers.filesystem]',
+      'command = "npx"',
+      'args = ["-y", "@modelcontextprotocol/server-filesystem", "/tmp", "--codex"]',
+      '',
+      '[mcp_servers.filesystem.env]',
+      'FS_TOKEN = "codex-new"',
+      ''
+    ].join('\n');
+    const w2 = mcp.writeMcpServer('filesystem', { agentId: 'codex', rawText: newCodexFrag }, { home, memoryDir });
+    const tomlText = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8');
+    ok('AC-48 编辑 Codex TOML 片段写回：其它段落 / 注释 / node_repl 原样保留，目标块被替换',
+      w2.ok === true && tomlText.includes('model = "gpt-6-astra"') && tomlText.includes('notify = ["/usr/bin/true", "turn-ended"]')
+      && tomlText.includes('# 内置 MCP（保留注释）') && tomlText.includes('[mcp_servers.node_repl]')
+      && tomlText.includes('NODE_REPL_NODE_PATH = "/Applications/ChatGPT.app/node"')
+      && tomlText.includes('--codex') && tomlText.includes('FS_TOKEN = "codex-new"') && !tomlText.includes('codex-secret-456')
+      && tomlText.split('[mcp_servers.filesystem]').length === 2, JSON.stringify({ ok: w2.ok, err: w2.error }));
+
+    const beforeJson = fs.readFileSync(path.join(home, '.claude.json'), 'utf8');
+    const beforeToml = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8');
+    const wBad1 = mcp.writeMcpServer('filesystem', { agentId: 'claude', rawText: '{bad json' }, { home, memoryDir });
+    const wBad2 = mcp.writeMcpServer('filesystem', { agentId: 'codex', rawText: '[mcp_servers.filesystem]\ncommand = ' }, { home, memoryDir });
+    ok('AC-48 非法 JSON / 非法 TOML 拒绝保存且原文件不变',
+      wBad1.ok === false && wBad2.ok === false && fs.readFileSync(path.join(home, '.claude.json'), 'utf8') === beforeJson
+      && fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8') === beforeToml, JSON.stringify({ wBad1: wBad1.error, wBad2: wBad2.error }));
+
+    const allRaw = JSON.stringify({ type: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/tmp', '--all'], env: { FS_TOKEN: 'all-secret' } }, null, 2);
+    const wAll = mcp.writeMcpServer('filesystem', { agentId: 'claude', rawText: allRaw, scope: 'all' }, { home, memoryDir });
+    const claude2 = JSON.parse(fs.readFileSync(path.join(home, '.claude.json'), 'utf8'));
+    const opencode2 = JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8'));
+    const copilot2 = JSON.parse(fs.readFileSync(path.join(home, '.copilot', 'mcp-config.json'), 'utf8'));
+    const wbAi2 = JSON.parse(fs.readFileSync(path.join(home, '.workbuddy-ai', 'mcp.json'), 'utf8'));
+    const toml2 = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8');
+    ok('AC-48 scope=all：各来源按原生格式同步更新（JSON / TOML / OpenCode local / Copilot），原禁用状态保留',
+      wAll.ok === true && wAll.written.length === 5
+      && claude2.mcpServers.filesystem.args.includes('--all')
+      && toml2.includes('--all') && toml2.includes('all-secret')
+      && opencode2.mcp.filesystem.command.includes('--all') && opencode2.mcp.filesystem.environment.FS_TOKEN === 'all-secret'
+      && copilot2.mcpServers.filesystem.args.includes('--all')
+      && wbAi2.mcpServers.filesystem.args.includes('--all') && wbAi2.mcpServers.filesystem.disabled === true,
+      JSON.stringify({ ok: wAll.ok, n: wAll.written && wAll.written.length, wb: wbAi2.mcpServers.filesystem, err: wAll.error }));
+
+    const rd2 = mcp.readMcpServer('filesystem', { home });
+    ok('AC-48 保存后 readMcpServer / listMcpServers 立即返回新内容',
+      rd2.ok === true && rd2.installs.find((i) => i.agentId === 'claude').text.includes('--all')
+      && mcp.listMcpServers({ home }).servers.find((s) => s.key === 'filesystem').installs.length === 5);
+    ok('AC-48 不存在 key / 未知 agent 返回 ok:false',
+      mcp.readMcpServer('no-such', { home }).ok === false
+      && mcp.writeMcpServer('filesystem', { agentId: 'not-agent', rawText: allRaw }, { home, memoryDir }).ok === false
+      && mcp.writeMcpServer('no-such', { agentId: 'claude', rawText: allRaw }, { home, memoryDir }).ok === false);
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-49 MCP 启停（按 Agent 原生字段，FR-58） ==');
+  {
+    const mcp = require('../lib/mcp');
+    const home = mkMcpFixture();
+    const memoryDir = mkMemoryDir(home);
+    const t1 = mcp.setMcpEnabled('filesystem', 'codex', false, { home, memoryDir });
+    const toml1 = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8');
+    const codexBlock = (toml1.match(/\[mcp_servers\.filesystem\]([\s\S]*?)(?=\n\[|$)/) || ['', ''])[1];
+    ok('AC-49 Codex 停用：在 [mcp_servers.filesystem] 写入 enabled = false，其它内容不变',
+      t1.ok === true && /enabled = false/.test(codexBlock) && toml1.includes('[mcp_servers.node_repl]') && toml1.includes('model = "gpt-6-astra"'),
+      JSON.stringify({ t1, codexBlock }));
+    ok('AC-49 listMcpServers 立即反映 Codex 已停用',
+      mcp.listMcpServers({ home }).servers.find((s) => s.key === 'filesystem').installs.find((i) => i.agentId === 'codex').enabled === false);
+    const t2 = mcp.setMcpEnabled('filesystem', 'codex', true, { home, memoryDir });
+    const toml2 = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8');
+    ok('AC-49 Codex 重新启用：移除 enabled = false，恢复为启用',
+      t2.ok === true && !/enabled = false/.test((toml2.match(/\[mcp_servers\.filesystem\]([\s\S]*?)(?=\n\[|$)/) || ['', ''])[1])
+      && mcp.listMcpServers({ home }).servers.find((s) => s.key === 'filesystem').installs.find((i) => i.agentId === 'codex').enabled === true);
+
+    const t3 = mcp.setMcpEnabled('filesystem', 'opencode', false, { home, memoryDir });
+    const oc = JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8'));
+    ok('AC-49 OpenCode 停用：enabled=false，其它键不变',
+      t3.ok === true && oc.mcp.filesystem.enabled === false && oc.model === 'deepseek/x' && oc.mcp['opencode-remote'].url === 'https://remote.example.com/mcp', JSON.stringify(t3));
+    const t4 = mcp.setMcpEnabled('filesystem', 'opencode', true, { home, memoryDir });
+    ok('AC-49 OpenCode 启用：enabled=true', t4.ok === true && JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8')).mcp.filesystem.enabled === true);
+
+    const t5 = mcp.setMcpEnabled('filesystem', 'workbuddy-ai', true, { home, memoryDir });
+    const wb1 = JSON.parse(fs.readFileSync(path.join(home, '.workbuddy-ai', 'mcp.json'), 'utf8'));
+    const t6 = mcp.setMcpEnabled('filesystem', 'workbuddy-ai', false, { home, memoryDir });
+    const wb2 = JSON.parse(fs.readFileSync(path.join(home, '.workbuddy-ai', 'mcp.json'), 'utf8'));
+    ok('AC-49 WorkBuddy 国际版启用 → disabled:false，停用 → disabled:true，designkit 不受影响',
+      t5.ok === true && wb1.mcpServers.filesystem.disabled === false && t6.ok === true && wb2.mcpServers.filesystem.disabled === true
+      && wb2.mcpServers.designkit.url === 'https://designkitmcp.designkit.com/mcp/workbuddy', JSON.stringify({ t5, t6 }));
+
+    const beforeClaude = fs.readFileSync(path.join(home, '.claude.json'), 'utf8');
+    const t7 = mcp.setMcpEnabled('filesystem', 'claude', false, { home, memoryDir });
+    ok('AC-49 Claude Code 无原生启停字段：返回 ok:false 且不改文件',
+      t7.ok === false && /不支持/.test(t7.error || '') && fs.readFileSync(path.join(home, '.claude.json'), 'utf8') === beforeClaude, JSON.stringify(t7));
+    ok('AC-49 未知 key / 未知 agent 返回 ok:false',
+      mcp.setMcpEnabled('no-such', 'codex', false, { home, memoryDir }).ok === false
+      && mcp.setMcpEnabled('filesystem', 'not-agent', false, { home, memoryDir }).ok === false);
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-50 新增 MCP 服务器 + 总库 + 分发到多个 Agent（FR-59） ==');
+  {
+    const mcp = require('../lib/mcp');
+    const home = mkMcpFixture();
+    const memoryDir = mkMemoryDir(home);
+    const def = { transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], env: { GITHUB_TOKEN: 'ghp_test_secret_value' } };
+    const r1 = mcp.saveMcpServer({ name: 'github', definition: def, targets: ['claude', 'codex', 'opencode', 'workbuddy-ai'] }, { home, memoryDir });
+    const hub = JSON.parse(fs.readFileSync(path.join(memoryDir, 'MCP', 'servers.json'), 'utf8'));
+    const claude = JSON.parse(fs.readFileSync(path.join(home, '.claude.json'), 'utf8'));
+    const toml = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8');
+    const oc = JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8'));
+    const wbAi = JSON.parse(fs.readFileSync(path.join(home, '.workbuddy-ai', 'mcp.json'), 'utf8'));
+    ok('AC-50 saveMcpServer 保存到 MCP 总库 <memoryDir>/MCP/servers.json',
+      r1.ok === true && hub.version === 1 && hub.servers.github.transport === 'stdio' && hub.servers.github.command === 'npx'
+      && hub.servers.github.env.GITHUB_TOKEN === 'ghp_test_secret_value' && r1.hubPath === path.join(memoryDir, 'MCP', 'servers.json'), JSON.stringify({ ok: r1.ok, hubPath: r1.hubPath }));
+    ok('AC-50 写入 Claude JSON（type/command/args/env）且原有条目与设置不变',
+      claude.mcpServers.github && claude.mcpServers.github.type === 'stdio' && claude.mcpServers.github.command === 'npx'
+      && claude.mcpServers.github.env.GITHUB_TOKEN === 'ghp_test_secret_value'
+      && claude.theme === 'dark' && claude.mcpServers['remote-http'].url === 'https://mcp.example.com/mcp');
+    ok('AC-50 写入 Codex TOML（[mcp_servers.github] + [mcp_servers.github.env]）且原段落保留',
+      /\[mcp_servers\.github\]/.test(toml) && /command = "npx"/.test(toml) && /@modelcontextprotocol\/server-github/.test(toml)
+      && /\[mcp_servers\.github\.env\]/.test(toml) && /GITHUB_TOKEN = "ghp_test_secret_value"/.test(toml)
+      && toml.includes('[mcp_servers.node_repl]') && toml.includes('model = "gpt-6-astra"'), toml.slice(-400));
+    ok('AC-50 写入 OpenCode（type:local, command 数组, environment）与 WorkBuddy（type:stdio）',
+      oc.mcp.github && oc.mcp.github.type === 'local' && Array.isArray(oc.mcp.github.command)
+      && oc.mcp.github.command[0] === 'npx' && oc.mcp.github.command.includes('@modelcontextprotocol/server-github')
+      && oc.mcp.github.environment.GITHUB_TOKEN === 'ghp_test_secret_value'
+      && wbAi.mcpServers.github && wbAi.mcpServers.github.type === 'stdio' && wbAi.mcpServers.github.args.includes('@modelcontextprotocol/server-github'),
+      JSON.stringify({ oc: oc.mcp.github, wb: wbAi.mcpServers.github }));
+    ok('AC-50 写前备份到 <memoryDir>/MCP/.backups/<agentId>/',
+      ['claude', 'codex', 'opencode', 'workbuddy-ai'].every((id) => fs.existsSync(path.join(memoryDir, 'MCP', '.backups', id)) && fs.readdirSync(path.join(memoryDir, 'MCP', '.backups', id)).length >= 1));
+
+    const rRemote = mcp.saveMcpServer({ name: 'notion', definition: { transport: 'http', url: 'https://mcp.notion.com/mcp', headers: { Authorization: 'Bearer notion-secret' } }, targets: ['workbuddy-ai', 'codex', 'opencode'] }, { home, memoryDir });
+    const wbAi2 = JSON.parse(fs.readFileSync(path.join(home, '.workbuddy-ai', 'mcp.json'), 'utf8'));
+    const toml2 = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8');
+    const oc2 = JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8'));
+    ok('AC-50 远程 http 定义写入：WorkBuddy（type:http,url,headers）、Codex（url + http_headers）、OpenCode（type:remote）',
+      rRemote.ok === true && wbAi2.mcpServers.notion.type === 'http' && wbAi2.mcpServers.notion.url === 'https://mcp.notion.com/mcp'
+      && wbAi2.mcpServers.notion.headers.Authorization === 'Bearer notion-secret'
+      && /\[mcp_servers\.notion\]/.test(toml2) && /url = "https:\/\/mcp\.notion\.com\/mcp"/.test(toml2) && /\[mcp_servers\.notion\.http_headers\]/.test(toml2)
+      && oc2.mcp.notion.type === 'remote' && oc2.mcp.notion.url === 'https://mcp.notion.com/mcp' && oc2.mcp.notion.headers.Authorization === 'Bearer notion-secret',
+      JSON.stringify({ wb: wbAi2.mcpServers.notion, err: rRemote.error }));
+
+    const r2 = mcp.saveMcpServer({ name: 'github', definition: def, targets: ['claude', 'codex', 'opencode', 'workbuddy-ai'] }, { home, memoryDir });
+    ok('AC-50 相同定义再次保存幂等：全部 skipped',
+      r2.ok === true && r2.installed.length === 4 && r2.installed.every((x) => x.action === 'skipped'), JSON.stringify(r2.installed));
+    const defV2 = { transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github', '--v2'], env: { GITHUB_TOKEN: 'ghp_test_secret_value' } };
+    const r3 = mcp.saveMcpServer({ name: 'github', definition: defV2, targets: ['claude'] }, { home, memoryDir });
+    const claude3 = JSON.parse(fs.readFileSync(path.join(home, '.claude.json'), 'utf8'));
+    ok('AC-50 定义变更后保存：备份旧文件并更新为 updated',
+      r3.ok === true && r3.installed[0].action === 'updated' && !!r3.installed[0].backedUpTo
+      && claude3.mcpServers.github.args.includes('--v2'), JSON.stringify(r3.installed));
+
+    const beforeCopilot = fs.readFileSync(path.join(home, '.copilot', 'mcp-config.json'), 'utf8');
+    const r4 = mcp.saveMcpServer({ name: 'hub-only', definition: { transport: 'sse', url: 'https://sse.example.com/mcp' }, targets: [] }, { home, memoryDir });
+    ok('AC-50 targets 为空时只写总库，不改任何 Agent 配置',
+      r4.ok === true && r4.installed.length === 0 && fs.readFileSync(path.join(home, '.copilot', 'mcp-config.json'), 'utf8') === beforeCopilot
+      && JSON.parse(fs.readFileSync(path.join(memoryDir, 'MCP', 'servers.json'), 'utf8')).servers['hub-only'].transport === 'sse', JSON.stringify(r4));
+    ok('AC-50 非法名称 / stdio 缺命令 / 远程缺 URL / 未知目标 被拒绝',
+      mcp.saveMcpServer({ name: 'bad name/x', definition: def, targets: ['claude'] }, { home, memoryDir }).ok === false
+      && mcp.saveMcpServer({ name: 'nocmd', definition: { transport: 'stdio', args: [] }, targets: ['claude'] }, { home, memoryDir }).ok === false
+      && mcp.saveMcpServer({ name: 'nourl', definition: { transport: 'http' }, targets: ['claude'] }, { home, memoryDir }).ok === false
+      && mcp.saveMcpServer({ name: 'bad-target', definition: def, targets: ['not-agent'] }, { home, memoryDir }).ok === false);
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-51 MCP 同步到其他 Agent（FR-59） ==');
+  {
+    const mcp = require('../lib/mcp');
+    const home = mkMcpFixture();
+    const memoryDir = mkMemoryDir(home);
+    const def = { transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], env: { GITHUB_TOKEN: 'ghp_test_secret_value' } };
+    mcp.saveMcpServer({ name: 'github', definition: def, targets: ['claude'] }, { home, memoryDir });
+    const s1 = mcp.syncMcpServer('github', ['copilot', 'codebuddy'], { home, memoryDir });
+    const copilot = JSON.parse(fs.readFileSync(path.join(home, '.copilot', 'mcp-config.json'), 'utf8'));
+    const cbuddy = JSON.parse(fs.readFileSync(path.join(home, '.codebuddy', 'mcp.json'), 'utf8'));
+    const listed = mcp.listMcpServers({ home }).servers.find((s) => s.key === 'github');
+    ok('AC-51 syncMcpServer 把总库定义同步到新 Agent（Copilot local / CodeBuddy stdio），来源数增加',
+      s1.ok === true && s1.installed.length === 2 && s1.installed.every((x) => x.action === 'installed')
+      && copilot.mcpServers.github && copilot.mcpServers.github.type === 'local' && copilot.mcpServers.github.command === 'npx'
+      && copilot.mcpServers.filesystem.command === 'bunx'
+      && cbuddy.mcpServers.github && cbuddy.mcpServers.github.type === 'stdio' && cbuddy.mcpServers.github.env.GITHUB_TOKEN === 'ghp_test_secret_value'
+      && listed && listed.installs.length === 3, JSON.stringify({ s1, n: listed && listed.installs.length }));
+    const s2 = mcp.syncMcpServer('github', ['copilot', 'codebuddy'], { home, memoryDir });
+    ok('AC-51 再次同步幂等（全部 skipped）', s2.ok === true && s2.installed.every((x) => x.action === 'skipped'), JSON.stringify(s2.installed));
+    mcp.saveMcpServer({ name: 'github', definition: { transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github', '--sync'], env: { GITHUB_TOKEN: 'ghp_test_secret_value' } }, targets: [] }, { home, memoryDir });
+    const s3 = mcp.syncMcpServer('github', ['claude'], { home, memoryDir });
+    const claude = JSON.parse(fs.readFileSync(path.join(home, '.claude.json'), 'utf8'));
+    ok('AC-51 总库定义更新后同步：目标不同则备份并更新为 updated',
+      s3.ok === true && s3.installed[0].action === 'updated' && !!s3.installed[0].backedUpTo && claude.mcpServers.github.args.includes('--sync'), JSON.stringify(s3.installed));
+    const s4 = mcp.syncMcpServer('designkit', ['claude'], { home, memoryDir });
+    const claude2 = JSON.parse(fs.readFileSync(path.join(home, '.claude.json'), 'utf8'));
+    ok('AC-51 总库没有的条目（designkit）按已扫描到的定义同步到新 Agent',
+      s4.ok === true && claude2.mcpServers.designkit && claude2.mcpServers.designkit.type === 'http'
+      && claude2.mcpServers.designkit.url === 'https://designkitmcp.designkit.com/mcp/workbuddy', JSON.stringify({ s4, dk: claude2.mcpServers.designkit }));
+    ok('AC-51 不存在的 key / 未选目标返回 ok:false',
+      mcp.syncMcpServer('no-such', ['claude'], { home, memoryDir }).ok === false && mcp.syncMcpServer('github', [], { home, memoryDir }).ok === false);
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-52 MCP 按位置删除：条目直接移入废纸篓（FR-60） ==');
+  {
+    const mcp = require('../lib/mcp');
+    const home = mkMcpFixture();
+    const memoryDir = mkMemoryDir(home);
+    const trashDir = path.join(home, '.Trash');
+    const d1 = await mcp.deleteMcpServer('designkit', { home, memoryDir, targets: ['workbuddy-ai'] });
+    const wbAi = JSON.parse(fs.readFileSync(path.join(home, '.workbuddy-ai', 'mcp.json'), 'utf8'));
+    const wb = JSON.parse(fs.readFileSync(path.join(home, '.workbuddy', 'mcp.json'), 'utf8'));
+    let snap = null;
+    try { snap = JSON.parse(fs.readFileSync(d1.deleted[0].trashedTo, 'utf8')); } catch (e) { snap = null; }
+    ok('AC-52 只删 workbuddy-ai：配置移除该条目、同文件其它条目保留、另一来源保留、remaining 指向 workbuddy',
+      d1.ok === true && d1.deleted.length === 1 && d1.deleted[0].agentId === 'workbuddy-ai'
+      && String(d1.deleted[0].trashedTo).startsWith(trashDir) && fs.existsSync(d1.deleted[0].trashedTo)
+      && !wbAi.mcpServers.designkit && wbAi.mcpServers.filesystem && wb.mcpServers.designkit
+      && d1.remaining && d1.remaining.agentIds.join(',') === 'workbuddy' && d1.trashDir === trashDir, JSON.stringify({ d1, wbAi: Object.keys(wbAi.mcpServers) }));
+    ok('AC-52 回收文件是 mcp-<name>@<agentId>.json，只含被删条目 + 所在文件 / 格式 / 删除时间（不含整个配置文件）',
+      !!snap && snap.kind === 'agent-memory-hub.mcp-trash' && snap.name === 'designkit' && snap.agentId === 'workbuddy-ai'
+      && snap.format === 'json' && snap.rootKey === 'mcpServers' && !!snap.deletedAt
+      && String(snap.configPath).endsWith(path.join('.workbuddy-ai', 'mcp.json'))
+      && snap.raw && snap.raw.url === 'https://designkitmcp.designkit.com/mcp/workbuddy' && snap.raw.timeout === 180000
+      && !('filesystem' in snap.raw) && !('mcpServers' in snap.raw) && path.basename(d1.deleted[0].trashedTo) === 'mcp-designkit@workbuddy-ai.json',
+      JSON.stringify(snap));
+    ok('AC-52 删除前安全备份到 <memoryDir>/MCP/.backups/workbuddy-ai/',
+      fs.existsSync(path.join(memoryDir, 'MCP', '.backups', 'workbuddy-ai')) && fs.readdirSync(path.join(memoryDir, 'MCP', '.backups', 'workbuddy-ai')).length >= 1);
+
+    const d2 = await mcp.deleteMcpServer('designkit', { home, memoryDir, targets: 'all' });
+    ok('AC-52 删除全部位置：remaining 为 null，listMcpServers 不再包含 designkit，废纸篓有回收文件',
+      d2.ok === true && d2.deleted.length === 1 && d2.remaining === null
+      && !mcp.listMcpServers({ home }).servers.some((s) => s.key === 'designkit')
+      && fs.readdirSync(trashDir).some((n) => n.startsWith('mcp-designkit@workbuddy')), JSON.stringify(d2));
+
+    const d3 = await mcp.deleteMcpServer('filesystem', { home, memoryDir, targets: ['codex'] });
+    const tomlAfter = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8');
+    let snap3 = null;
+    try { snap3 = JSON.parse(fs.readFileSync(d3.deleted[0].trashedTo, 'utf8')); } catch (e) { snap3 = null; }
+    ok('AC-52 删除 Codex TOML 条目：回收文件 format=toml 且 raw 为原始片段；配置文件其它段落保留',
+      d3.ok === true && d3.deleted[0].agentId === 'codex' && !!snap3 && snap3.format === 'toml'
+      && typeof snap3.raw === 'string' && snap3.raw.includes('[mcp_servers.filesystem]') && snap3.raw.includes('codex-secret-456')
+      && !tomlAfter.includes('[mcp_servers.filesystem]') && tomlAfter.includes('[mcp_servers.node_repl]')
+      && tomlAfter.includes('model = "gpt-6-astra"') && tomlAfter.includes('# 内置 MCP（保留注释）'), JSON.stringify({ snap3: snap3 && snap3.raw && snap3.raw.slice(0, 80), err: d3.error }));
+
+    const before = fs.readFileSync(path.join(home, '.claude.json'), 'utf8');
+    const trashBefore = fs.readdirSync(trashDir).sort().join(',');
+    const d4 = await mcp.deleteMcpServer('filesystem', { home, memoryDir, targets: ['trae'] });
+    const d5 = await mcp.deleteMcpServer('no-such', { home, memoryDir, targets: 'all' });
+    const d6 = await mcp.deleteMcpServer('filesystem', { home, memoryDir, targets: [] });
+    ok('AC-52 未安装 target / 不存在 key / 未选位置：ok:false 且不改文件、不产生回收文件',
+      d4.ok === false && d5.ok === false && d6.ok === false
+      && fs.readFileSync(path.join(home, '.claude.json'), 'utf8') === before
+      && fs.readdirSync(trashDir).sort().join(',') === trashBefore, JSON.stringify({ d4: d4.error, d5: d5.error, d6: d6.error }));
+
+    // 写回失败：撤回回收文件 + 配置回滚
+    const beforeClaude = fs.readFileSync(path.join(home, '.claude.json'), 'utf8');
+    const trashBefore2 = fs.readdirSync(trashDir).sort().join(',');
+    const d7 = await mcp.deleteMcpServer('remote-http', { home, memoryDir, targets: ['claude'], writeText: () => { throw new Error('disk full'); } });
+    ok('AC-52 配置写回失败：回收文件被撤回、配置文件回滚、记入 failed',
+      d7.ok === false && d7.failed && d7.failed.length === 1 && /disk full/.test(d7.failed[0].error || '')
+      && fs.readFileSync(path.join(home, '.claude.json'), 'utf8') === beforeClaude
+      && fs.readdirSync(trashDir).sort().join(',') === trashBefore2, JSON.stringify(d7));
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-54 MCP 废纸篓还原（FR-60） ==');
+  {
+    const mcp = require('../lib/mcp');
+    const home = mkMcpFixture();
+    const memoryDir = mkMemoryDir(home);
+    const d1 = await mcp.deleteMcpServer('designkit', { home, memoryDir, targets: ['workbuddy-ai'] });
+    const trashPath = d1.deleted[0].trashedTo;
+    const list1 = mcp.listMcpTrash({ home });
+    ok('AC-54 listMcpTrash 列出废纸篓中的 MCP 回收文件（name / agentId / configPath / format / raw / trashPath）',
+      list1.ok === true && list1.items.length === 1 && list1.items[0].trashPath === trashPath
+      && list1.items[0].name === 'designkit' && list1.items[0].agentId === 'workbuddy-ai'
+      && String(list1.items[0].configPath).endsWith(path.join('.workbuddy-ai', 'mcp.json'))
+      && list1.items[0].format === 'json' && list1.items[0].raw.url === 'https://designkitmcp.designkit.com/mcp/workbuddy'
+      && !!list1.items[0].deletedAt, JSON.stringify(list1.items.map((x) => ({ n: x.name, a: x.agentId }))));
+
+    const r1 = mcp.restoreMcpFromTrash(trashPath, { home, memoryDir });
+    const wbAi = JSON.parse(fs.readFileSync(path.join(home, '.workbuddy-ai', 'mcp.json'), 'utf8'));
+    ok('AC-54 restoreMcpFromTrash 把条目按原格式插回原配置文件，其它条目不变，还原后移除回收文件',
+      r1.ok === true && wbAi.mcpServers.designkit && wbAi.mcpServers.designkit.url === 'https://designkitmcp.designkit.com/mcp/workbuddy'
+      && wbAi.mcpServers.designkit.timeout === 180000 && wbAi.mcpServers.designkit.disabled === false
+      && wbAi.mcpServers.filesystem && !fs.existsSync(trashPath)
+      && mcp.listMcpServers({ home }).servers.find((s) => s.key === 'designkit').installs.length === 2, JSON.stringify({ r1, wbAi: Object.keys(wbAi.mcpServers) }));
+
+    // 同名冲突：默认拒绝，overwrite 才先备份再替换
+    const d2 = await mcp.deleteMcpServer('designkit', { home, memoryDir, targets: ['workbuddy-ai'] });
+    const trashPath2 = d2.deleted[0].trashedTo;
+    const wbPath = path.join(home, '.workbuddy-ai', 'mcp.json');
+    const cur = JSON.parse(fs.readFileSync(wbPath, 'utf8'));
+    cur.mcpServers.designkit = { type: 'http', url: 'https://changed.example.com/mcp' };
+    fs.writeFileSync(wbPath, JSON.stringify(cur, null, 2) + '\n', 'utf8');
+    const r2 = mcp.restoreMcpFromTrash(trashPath2, { home, memoryDir });
+    ok('AC-54 原文件已有同名条目且未 overwrite：ok:false 且不改文件、回收文件保留',
+      r2.ok === false && /已存在/.test(r2.error || '') && JSON.parse(fs.readFileSync(wbPath, 'utf8')).mcpServers.designkit.url === 'https://changed.example.com/mcp'
+      && fs.existsSync(trashPath2), JSON.stringify(r2));
+    const r3 = mcp.restoreMcpFromTrash(trashPath2, { home, memoryDir, overwrite: true });
+    ok('AC-54 overwrite:true：先备份再替换为回收文件里的原条目，回收文件移除',
+      r3.ok === true && JSON.parse(fs.readFileSync(wbPath, 'utf8')).mcpServers.designkit.url === 'https://designkitmcp.designkit.com/mcp/workbuddy'
+      && !fs.existsSync(trashPath2) && fs.existsSync(path.join(memoryDir, 'MCP', '.backups', 'workbuddy-ai')), JSON.stringify(r3));
+
+    // TOML 还原
+    const d3 = await mcp.deleteMcpServer('filesystem', { home, memoryDir, targets: ['codex'] });
+    const r4 = mcp.restoreMcpFromTrash(d3.deleted[0].trashedTo, { home, memoryDir });
+    const tomlBack = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8');
+    ok('AC-54 TOML 回收文件还原：重新写回 [mcp_servers.filesystem] 块，其它内容不变',
+      r4.ok === true && /\[mcp_servers\.filesystem\]/.test(tomlBack) && tomlBack.includes('codex-secret-456')
+      && tomlBack.includes('[mcp_servers.node_repl]') && tomlBack.includes('model = "gpt-6-astra"')
+      && mcp.listMcpServers({ home }).servers.find((s) => s.key === 'filesystem').installs.some((i) => i.agentId === 'codex'), JSON.stringify({ r4, err: r4.error }));
+
+    const outside = path.join(home, 'outside.json');
+    fs.writeFileSync(outside, JSON.stringify({ kind: 'agent-memory-hub.mcp-trash', name: 'x', agentId: 'claude', configPath: path.join(home, '.claude.json'), format: 'json', raw: { command: 'x' } }), 'utf8');
+    ok('AC-54 废纸篓之外的路径 / 非回收文件被拒绝',
+      mcp.restoreMcpFromTrash(outside, { home, memoryDir }).ok === false
+      && mcp.restoreMcpFromTrash(path.join(home, '.Trash', 'not-exist.json'), { home, memoryDir }).ok === false);
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-53 MCP 界面与 IPC 接线（FR-56 ~ FR-60） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const mcpSection = htmlSrc.slice(htmlSrc.indexOf('id="viewMcp"'), htmlSrc.indexOf('</section>', htmlSrc.indexOf('id="viewMcp"')));
+    ok('AC-53 主进程注册 mcp:list/read/write/toggle/save/sync/delete/trashList/restore 且 preload 暴露',
+      ['mcp:list', 'mcp:read', 'mcp:write', 'mcp:toggle', 'mcp:save', 'mcp:sync', 'mcp:delete', 'mcp:trashList', 'mcp:restore'].every((c) => new RegExp("ipcMain\\.handle\\('" + c + "'").test(mainSrc))
+      && ['mcpList:', 'mcpRead:', 'mcpWrite:', 'mcpToggle:', 'mcpSave:', 'mcpSync:', 'mcpDelete:', 'mcpTrashList:', 'mcpRestore:'].every((k) => new RegExp(k).test(preloadSrc)));
+    ok('AC-53 #viewMcp 为真实总览（统计卡 / 搜索 / 筛选 / 刷新 / 新增 / 废纸篓回收 / 列表），不再是占位界面',
+      /id="mcpStatServers"/.test(mcpSection) && /id="mcpStatSources"/.test(mcpSection) && /id="mcpStatEnabled"/.test(mcpSection)
+      && /id="mcpSearch"/.test(mcpSection) && /id="mcpAgentFilter"/.test(mcpSection) && /id="btnMcpRefresh"/.test(mcpSection)
+      && /id="btnMcpAdd"/.test(mcpSection) && /id="btnMcpTrash"/.test(mcpSection) && /id="mcpList"/.test(mcpSection)
+      && /预览 \+ 实时编辑 \+ 保存即生效/.test(mcpSection)
+      && !/规划中/.test(mcpSection) && !/即将上线/.test(mcpSection));
+    ok('AC-53 详情弹窗 #modalMcp 含预览 / 编辑分段、原文文本域、保存并立即生效、来源区、密钥显示切换、同步 / 删除',
+      /id="modalMcp"/.test(htmlSrc) && /id="mcpTabs"/.test(htmlSrc) && /data-mcp-tab="preview"/.test(htmlSrc) && /data-mcp-tab="edit"/.test(htmlSrc)
+      && /id="mcpEditBody"/.test(htmlSrc) && /id="btnMcpSave"/.test(htmlSrc) && /保存并立即生效/.test(htmlSrc)
+      && /id="mcpSources"/.test(htmlSrc) && /id="btnMcpReveal"/.test(htmlSrc) && /id="btnMcpDelete"/.test(htmlSrc) && /id="btnMcpSync"/.test(htmlSrc));
+    ok('AC-53 新增 / 同步 / 删除 / 废纸篓还原弹窗与前端函数齐全',
+      /id="modalMcpAdd"/.test(htmlSrc) && /id="modalMcpSync"/.test(htmlSrc) && /id="modalMcpDelete"/.test(htmlSrc) && /id="modalMcpTrash"/.test(htmlSrc)
+      && /id="mcpTrashList"/.test(htmlSrc) && /id="mcpAddTargets"/.test(htmlSrc) && /id="mcpSyncTargets"/.test(htmlSrc) && /id="mcpDeleteList"/.test(htmlSrc)
+      && ['loadMcp', 'renderMcpList', 'openMcpDetail', 'setMcpTab', 'saveMcpEdit', 'toggleMcpSource', 'openMcpAdd', 'submitMcpAdd', 'openMcpSync', 'confirmMcpSync', 'openMcpDelete', 'confirmMcpDelete', 'openMcpTrash', 'restoreMcpFromTrash'].every((fn) => new RegExp('(?:async )?function ' + fn + '\\(').test(appSrc))
+      && /switchView\('mcp'\)/.test(appSrc) && /loadMcp\(\)/.test(appSrc) && /mcpList\(/.test(appSrc) && /mcpWrite\(/.test(appSrc) && /mcpDelete\(/.test(appSrc) && /mcpRestore\(/.test(appSrc));
+  }
+
 
   console.log(`\n全部通过：${passed} 项`);
 })();

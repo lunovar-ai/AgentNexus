@@ -181,7 +181,6 @@
       <button class="side-item" data-view="mcp" type="button">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2v4M10 2v4M4 6h8v3a4 4 0 0 1-8 0V6zM8 13v2"/></svg>
         <span class="side-label">MCP 管理</span>
-        <span class="side-soon">规划中</span>
       </button>
     </nav>
     <div class="side-foot">
@@ -282,38 +281,37 @@
       </div>
     </section>
 
-    <!-- MCP 管理占位界面（后续实现） -->
+    <!-- MCP 管理（扫描总览 / 详情预览与实时编辑 / 启停 / 新增与同步 / 删除到废纸篓与还原） -->
     <section id="viewMcp" class="wrap hidden">
       <div class="topbar">
         <div class="page-title">
           <h1>MCP 管理</h1>
-          <p>统一管理各 Agent 的 MCP 服务器配置（规划中）</p>
+          <p>查看、编辑、启停各 Agent 的 MCP 服务器，或一次配置同步到多个 Agent</p>
         </div>
-        <span class="badge amber">即将上线</span>
+        <span class="badge gray" id="mcpStateBadge">本地配置</span>
       </div>
-      <div class="placeholder-hero">
-        <div class="ph-tag">COMING SOON · MCP HUB</div>
-        <h2>一次配置，多个 Agent 共用 MCP</h2>
-        <p>后续版本将支持扫描各 Agent 的 MCP 配置、统一查看服务器清单与连接状态、启停与分发到多个 Agent，并安全管理环境变量与密钥。当前先准备好界面骨架，不读写任何 MCP 配置。</p>
+      <div class="skill-stats mcp-stats">
+        <div class="big-stat a"><div class="n" id="mcpStatServers">—</div><div class="l">MCP 服务器</div></div>
+        <div class="big-stat b"><div class="n" id="mcpStatSources">—</div><div class="l">安装来源</div></div>
+        <div class="big-stat c"><div class="n" id="mcpStatEnabled">—</div><div class="l">已启用</div></div>
       </div>
-      <div class="placeholder-stats">
-        <div class="big-stat a"><div class="n">—</div><div class="l">MCP 服务器</div></div>
-        <div class="big-stat b"><div class="n">—</div><div class="l">覆盖 Agent</div></div>
-        <div class="big-stat c"><div class="n">—</div><div class="l">已启用</div></div>
+      <div class="card skill-card mcp-card">
+        <div class="skill-tools">
+          <input class="input" id="mcpSearch" placeholder="搜索 MCP 名称、命令或 URL…" spellcheck="false">
+          <select class="input skill-agent-filter" id="mcpAgentFilter">
+            <option value="">全部 Agent</option>
+          </select>
+          <button class="btn sm" id="btnMcpRefresh" type="button">刷新</button>
+          <button class="btn sm" id="btnMcpTrash" type="button" title="查看废纸篓里的 MCP 回收文件并还原">废纸篓回收</button>
+          <button class="btn sm primary" id="btnMcpAdd" type="button">新增 MCP 服务器</button>
+        </div>
+        <div class="hint skill-hint">同名服务器合并为一条，点开可预览 + 实时编辑 + 保存即生效；支持启停、同步与删除。</div>
+        <div class="skill-result hidden" id="mcpResult"></div>
+        <div class="skill-list" id="mcpList"></div>
       </div>
-      <div class="placeholder-card">
-        <div class="mcp-agent-label">将支持的 Agent（自动识别已安装）</div>
+      <div class="card mcp-agents-card">
+        <div class="mcp-agent-label">支持的 Agent（自动识别已配置的 MCP 文件）</div>
         <div class="mcp-agent-strip" id="mcpAgentIcons"></div>
-        <div class="placeholder-tools">
-          <button class="btn sm primary" type="button" disabled>扫描 MCP 配置</button>
-          <button class="btn sm" type="button" disabled>新增 MCP 服务器</button>
-          <button class="btn sm" type="button" disabled>同步到 Agent</button>
-        </div>
-        <div class="placeholder-empty">
-          MCP 配置管理与分发功能准备中
-          <span>规划能力：扫描各 Agent MCP 配置 · 服务器清单与连接状态 · 启用 / 停用 · 多 Agent 同步 · 环境变量与密钥加密保存</span>
-          <span>交互约定：预览 + 实时编辑 + 保存即生效；弹窗可拖动与调整大小。</span>
-        </div>
       </div>
     </section>
   </main>
@@ -594,6 +592,148 @@
     <div class="close-row">
       <button class="btn" id="btnSkillDeleteCancel" type="button">取消</button>
       <button class="btn danger" id="btnSkillDeleteConfirm" type="button">移入废纸篓</button>
+    </div>
+  </div>
+</div>
+
+<!-- MCP 详情弹窗（预览 / 编辑 / 启停 / 同步 / 删除） -->
+<div class="overlay hidden" id="modalMcp">
+  <div class="modal modal-xwide">
+    <div class="sess-head">
+      <div style="min-width:0">
+        <h2 id="mcpDetailTitle">MCP 服务器</h2>
+        <p class="lead" id="mcpDetailLead"></p>
+      </div>
+      <div class="sess-head-actions">
+        <button class="btn sm" id="btnMcpSync" type="button">同步到…</button>
+        <button class="btn sm danger" id="btnMcpDelete" type="button">删除 MCP…</button>
+      </div>
+    </div>
+    <div class="skill-installs mcp-sources" id="mcpSources"></div>
+    <div class="native-head">
+      <div class="seg native-tabs" id="mcpTabs">
+        <button type="button" data-mcp-tab="preview" class="active">预览</button>
+        <button type="button" data-mcp-tab="edit">编辑</button>
+      </div>
+      <div class="inline-row">
+        <button class="btn sm" id="btnMcpReveal" type="button">显示密钥</button>
+        <span class="small" id="mcpModeHint">配置原文预览 · 密钥已打码</span>
+      </div>
+    </div>
+    <pre class="mcp-code" id="mcpPreview"></pre>
+    <div class="field modal-edit-wrap hidden" id="mcpEditWrap">
+      <textarea class="input mono native-area" id="mcpEditBody" spellcheck="false" rows="12"></textarea>
+      <div class="inline-row skill-edit-opts">
+        <label class="check"><input type="checkbox" id="mcpEditAll"> 同时写入全部安装位置（按各 Agent 格式转换）</label>
+        <span class="small" id="mcpEditTarget"></span>
+      </div>
+    </div>
+    <div class="skill-result hidden" id="mcpEditResult"></div>
+    <div class="close-row skill-close-row">
+      <span class="close-spacer"></span>
+      <button class="btn" id="btnMcpClose" type="button">关闭</button>
+      <button class="btn primary hidden" id="btnMcpSave" type="button">保存并立即生效</button>
+    </div>
+  </div>
+</div>
+
+<!-- 新增 MCP 服务器弹窗 -->
+<div class="overlay hidden" id="modalMcpAdd">
+  <div class="modal modal-wide">
+    <h2>新增 MCP 服务器</h2>
+    <p class="lead">保存到 MCP 总库，并按所选 Agent 的原生格式写入配置文件。</p>
+    <div class="field">
+      <label>名称</label>
+      <input class="input mono" id="mcpAddName" placeholder="例如 github、filesystem" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label>传输方式</label>
+      <div class="seg" id="mcpAddTransport">
+        <button type="button" data-transport="stdio" class="active">stdio（本地命令）</button>
+        <button type="button" data-transport="http">http（远程）</button>
+        <button type="button" data-transport="sse">sse（远程）</button>
+      </div>
+    </div>
+    <div id="mcpAddStdio">
+      <div class="field">
+        <label>命令</label>
+        <input class="input mono" id="mcpAddCommand" placeholder="npx" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label>参数（每行一个）</label>
+        <textarea class="input mono mcp-add-area" id="mcpAddArgs" rows="3" placeholder="-y&#10;@modelcontextprotocol/server-filesystem&#10;/path/to/dir" spellcheck="false"></textarea>
+      </div>
+      <div class="field">
+        <label>环境变量（KEY=VALUE，每行一个，可留空）</label>
+        <textarea class="input mono mcp-add-area" id="mcpAddEnv" rows="3" spellcheck="false"></textarea>
+      </div>
+    </div>
+    <div id="mcpAddRemote" class="hidden">
+      <div class="field">
+        <label>URL</label>
+        <input class="input mono" id="mcpAddUrl" placeholder="https://example.com/mcp" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label>请求头（Key: Value，每行一个，可留空）</label>
+        <textarea class="input mono mcp-add-area" id="mcpAddHeaders" rows="3" spellcheck="false"></textarea>
+      </div>
+    </div>
+    <div class="field">
+      <label>写入到（可多选；不选则只保存到总库）</label>
+      <div class="market-targets" id="mcpAddTargets"></div>
+    </div>
+    <div class="skill-result err hidden" id="mcpAddResult"></div>
+    <div class="close-row">
+      <button class="btn" id="btnMcpAddCancel" type="button">取消</button>
+      <button class="btn primary" id="btnMcpAddSave" type="button">保存并写入</button>
+    </div>
+  </div>
+</div>
+
+<!-- 同步 MCP 到其他 Agent 弹窗 -->
+<div class="overlay hidden" id="modalMcpSync">
+  <div class="modal">
+    <h2 id="mcpSyncTitle">同步到其他 Agent</h2>
+    <p class="lead" id="mcpSyncLead"></p>
+    <div class="market-targets" id="mcpSyncTargets"></div>
+    <div class="skill-result hidden" id="mcpSyncResult"></div>
+    <div class="close-row">
+      <button class="btn" id="btnMcpSyncCancel" type="button">取消</button>
+      <button class="btn primary" id="btnMcpSyncConfirm" type="button">同步</button>
+    </div>
+  </div>
+</div>
+
+<!-- 删除 MCP 位置选择弹窗 -->
+<div class="overlay hidden" id="modalMcpDelete">
+  <div class="modal">
+    <h2 id="mcpDeleteTitle">删除 MCP</h2>
+    <p class="lead" id="mcpDeleteLead"></p>
+    <div class="skill-delete-list" id="mcpDeleteList"></div>
+    <div class="inline-row skill-delete-quick">
+      <button class="btn sm" id="btnMcpDelAll" type="button">全选（所有位置）</button>
+      <button class="btn sm" id="btnMcpDelNone" type="button">全不选</button>
+      <span class="small" id="mcpDeleteHint"></span>
+    </div>
+    <div class="warn-note">所选位置的条目会移入废纸篓（可还原），配置文件其它内容不动。</div>
+    <div class="skill-result err hidden" id="mcpDeleteResult"></div>
+    <div class="close-row">
+      <button class="btn" id="btnMcpDeleteCancel" type="button">取消</button>
+      <button class="btn danger" id="btnMcpDeleteConfirm" type="button">移入废纸篓</button>
+    </div>
+  </div>
+</div>
+
+<!-- MCP 废纸篓回收弹窗 -->
+<div class="overlay hidden" id="modalMcpTrash">
+  <div class="modal modal-wide">
+    <h2>废纸篓回收</h2>
+    <p class="lead">删除 MCP 时生成的回收文件（只含被删的那一条，不含整个配置文件）。点「还原」会把它插回原配置文件。</p>
+    <div class="mcp-trash-list" id="mcpTrashList"></div>
+    <div class="skill-result hidden" id="mcpTrashResult"></div>
+    <div class="close-row">
+      <label class="check" style="margin-right:auto"><input type="checkbox" id="mcpTrashOverwrite"> 覆盖已有同名条目</label>
+      <button class="btn primary" id="btnMcpTrashClose" type="button">关闭</button>
     </div>
   </div>
 </div>

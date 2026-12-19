@@ -43,5 +43,14 @@ contextBridge.exposeInMainWorld('api', {
   skillsWrite: (key, content, opts) => ipcRenderer.invoke('skills:write', Object.assign({ key, content }, opts || {})),
   marketSearch: (query, opts) => ipcRenderer.invoke('skills:marketSearch', Object.assign({ query }, opts || {})),
   marketDetail: (item) => ipcRenderer.invoke('skills:marketDetail', item),
-  marketInstall: (item, targets) => ipcRenderer.invoke('skills:marketInstall', { item, targets })
+  marketInstall: (item, targets) => ipcRenderer.invoke('skills:marketInstall', { item, targets }),
+  mcpList: () => ipcRenderer.invoke('mcp:list'),
+  mcpRead: (key) => ipcRenderer.invoke('mcp:read', key),
+  mcpWrite: (key, agentId, rawText, opts) => ipcRenderer.invoke('mcp:write', Object.assign({ key, agentId, rawText }, opts || {})),
+  mcpToggle: (key, agentId, enabled) => ipcRenderer.invoke('mcp:toggle', { key, agentId, enabled }),
+  mcpSave: (name, definition, targets) => ipcRenderer.invoke('mcp:save', { name, definition, targets }),
+  mcpSync: (key, targets) => ipcRenderer.invoke('mcp:sync', { key, targets }),
+  mcpDelete: (key, targets) => ipcRenderer.invoke('mcp:delete', { key, targets }),
+  mcpTrashList: () => ipcRenderer.invoke('mcp:trashList'),
+  mcpRestore: (trashPath, overwrite) => ipcRenderer.invoke('mcp:restore', { trashPath, overwrite: !!overwrite })
 });

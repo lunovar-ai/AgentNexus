@@ -56,6 +56,11 @@ const S = {
     list: [], agents: [], total: 0, sourceTotal: 0, filter: '', agentFilter: '', loading: false,
     tab: 'installed', currentKey: '', detail: null, del: null,
     market: { query: '', results: [], loading: false, current: null, detail: null, targets: ['shared'] }
+  },
+  mcp: {
+    list: [], agents: [], registry: [], total: 0, sourceTotal: 0, enabledCount: 0, errors: [],
+    filter: '', agentFilter: '', loading: false, detail: null, currentKey: '', sourceId: '',
+    tab: 'preview', reveal: false, addTransport: 'stdio', del: null, syncKey: '', trashCount: 0
   }
 };
 
@@ -635,8 +640,8 @@ async function showDash() {
 /* ===================== 左侧导航：记忆管理 / Skill 管理 / MCP 管理（FR-40） ===================== */
 const VIEW_META = {
   memory: { title: '记忆管理', sub: '全局记忆扫描、整理与一键切换' },
-  skills: { title: 'Skill 管理', sub: '统一管理各 Agent 安装的 Skill（规划中）' },
-  mcp: { title: 'MCP 管理', sub: '统一管理各 Agent 的 MCP 服务器配置（规划中）' }
+  skills: { title: 'Skill 管理', sub: '统一管理各 Agent 安装的 Skill' },
+  mcp: { title: 'MCP 管理', sub: '统一管理各 Agent 的 MCP 服务器配置' }
 };
 
 function switchView(view) {
@@ -649,6 +654,7 @@ function switchView(view) {
   if ($('#pageTitle')) $('#pageTitle').textContent = meta.title;
   if ($('#pageSub')) $('#pageSub').textContent = meta.sub;
   if (v === 'skills') loadSkills();
+  if (v === 'mcp') loadMcp();
 }
 
 function renderDash() {
@@ -1806,6 +1812,544 @@ async function installFromMarket() {
   }
 }
 
+/* ===================== MCP 管理（FR-56 ~ FR-62：扫描 / 预览编辑 / 启停 / 新增 / 同步 / 删除 / 废纸篓还原） ===================== */
+function mcpTransportLabel(t) { return t === 'sse' ? 'sse' : (t === 'http' ? 'http' : 'stdio'); }
+
+async function loadMcp() {
+  if (S.mcp.loading) return;
+  S.mcp.loading = true;
+  const listEl = $('#mcpList');
+  if (listEl && !S.mcp.list.length) listEl.innerHTML = '<div class="skill-empty">正在扫描各 Agent 的 MCP 配置…</div>';
+  try {
+    const r = await window.api.mcpList();
+    if (!r || !r.ok) {
+      if (listEl) listEl.innerHTML = `<div class="skill-empty">${esc((r && r.error) || '扫描 MCP 配置失败')}</div>`;
+      return;
+    }
+    S.mcp.list = r.servers || [];
+    S.mcp.agents = r.agents || [];
+    S.mcp.registry = r.registry || [];
+    S.mcp.total = r.total || 0;
+    S.mcp.sourceTotal = r.sourceTotal || 0;
+    S.mcp.enabledCount = r.enabledCount || 0;
+    S.mcp.errors = r.errors || [];
+    renderMcpList();
+    refreshMcpTrashCount();
+  } catch (e) {
+    if (listEl) listEl.innerHTML = `<div class="skill-empty">${esc((e && e.message) || String(e))}</div>`;
+  } finally {
+    S.mcp.loading = false;
+  }
+}
+
+async function refreshMcpTrashCount() {
+  try {
+    const r = await window.api.mcpTrashList();
+    const n = (r && r.ok && r.items) ? r.items.length : 0;
+    S.mcp.trashCount = n;
+    const btn = $('#btnMcpTrash');
+    if (btn) btn.textContent = n ? `废纸篓回收（${n}）` : '废纸篓回收';
+  } catch (e) { /* ignore */ }
+}
+
+function renderMcpList() {
+  $('#mcpStatServers').textContent = String(S.mcp.total || 0);
+  $('#mcpStatSources').textContent = String(S.mcp.sourceTotal || 0);
+  $('#mcpStatEnabled').textContent = String(S.mcp.enabledCount || 0);
+  const sel = $('#mcpAgentFilter');
+  if (sel) {
+    const opts = '<option value="">全部 Agent</option>' + (S.mcp.agents || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+    if (sel.dataset.opts !== opts) { sel.innerHTML = opts; sel.dataset.opts = opts; }
+    sel.value = (S.mcp.agents || []).some((a) => a.id === S.mcp.agentFilter) ? S.mcp.agentFilter : '';
+    S.mcp.agentFilter = sel.value;
+  }
+  const q = (S.mcp.filter || '').trim().toLowerCase();
+  const af = S.mcp.agentFilter || '';
+  const list = (S.mcp.list || []).filter((s) => {
+    if (af && !(s.installs || []).some((i) => i.agentId === af)) return false;
+    if (!q) return true;
+    return (String(s.name || '') + ' ' + String(s.summary || '') + ' ' + (s.agents || []).map((a) => a.name).join(' ')).toLowerCase().includes(q);
+  });
+  const box = $('#mcpList');
+  if (!box) return;
+  if (!list.length) {
+    box.innerHTML = `<div class="skill-empty">${S.mcp.list.length ? '没有匹配的 MCP 服务器' : '未发现任何 MCP 配置：各 Agent 的 MCP 配置文件（如 ~/.claude.json、~/.codex/config.toml、~/.workbuddy-ai/mcp.json）中还没有服务器条目，可点「新增 MCP 服务器」添加'}</div>`;
+    return;
+  }
+  box.innerHTML = list.map((s) => {
+    const icons = (s.agents || []).map((a) => agentIconImg(a.id, a.name, 'skill-agent-ico')).join('');
+    const badges = [];
+    if (s.builtin) badges.push('<span class="mcp-badge builtin">内置</span>');
+    if (s.conflict) badges.push('<span class="mcp-badge warn">配置不一致</span>');
+    if (s.enabledCount === 0) badges.push('<span class="mcp-badge off">已停用</span>');
+    return `<div class="skill-item mcp-item" data-mcp-key="${esc(s.key)}" role="button" tabindex="0">
+      <div class="skill-top">
+        <div class="skill-name">${esc(s.name)} <span class="mcp-badge t-${esc(s.transport)}">${esc(mcpTransportLabel(s.transport))}</span>${badges.join('')}</div>
+        <span class="small mono">${esc(s.installCount)} 个来源 · 已启用 ${esc(s.enabledCount)}</span>
+      </div>
+      <div class="skill-desc mono mcp-summary">${esc(s.summary || '')}</div>
+      <div class="skill-agents"><span class="skill-agents-label">安装的 Agent：</span><span class="skill-agent-icons">${icons}</span></div>
+    </div>`;
+  }).join('');
+}
+
+function currentMcpInstall() {
+  const d = S.mcp.detail;
+  if (!d) return null;
+  return (d.installs || []).find((i) => i.agentId === S.mcp.sourceId) || (d.installs || [])[0] || null;
+}
+
+async function openMcpDetail(key, opts) {
+  const o = opts || {};
+  const r = await window.api.mcpRead(key);
+  if (!r || !r.ok) { toast((r && r.error) || '读取 MCP 详情失败', true); return; }
+  S.mcp.currentKey = key;
+  S.mcp.detail = r;
+  const s = r.server || {};
+  S.mcp.sourceId = o.agentId || r.latestAgentId || (r.installs[0] && r.installs[0].agentId) || '';
+  S.mcp.reveal = false;
+  $('#mcpDetailTitle').textContent = s.name || key;
+  const parts = [mcpTransportLabel(s.transport), s.summary, (s.envKeys || []).length ? 'env: ' + s.envKeys.join(', ') : '', (s.headerKeys || []).length ? 'headers: ' + s.headerKeys.join(', ') : ''].filter(Boolean);
+  $('#mcpDetailLead').textContent = parts.join(' · ');
+  $('#mcpEditResult').classList.add('hidden');
+  $('#mcpEditAll').checked = false;
+  renderMcpSources();
+  setMcpSource(S.mcp.sourceId);
+  setMcpTab(o.tab === 'edit' ? 'edit' : 'preview');
+  $('#modalMcp').classList.remove('hidden');
+}
+
+function renderMcpSources() {
+  const d = S.mcp.detail;
+  const box = $('#mcpSources');
+  if (!d || !box) return;
+  box.innerHTML = (d.installs || []).map((i) => {
+    const ico = agentIconImg(i.agentId, i.agentName);
+    const active = i.agentId === S.mcp.sourceId ? ' active' : '';
+    const tags = [];
+    if (i.builtin) tags.push('<span class="mcp-badge builtin">内置</span>');
+    if (i.agentId === d.latestAgentId) tags.push('<span class="skill-latest">最新</span>');
+    tags.push(`<span class="mcp-badge ${i.enabled ? 'on' : 'off'}">${i.enabled ? '已启用' : '已停用'}</span>`);
+    const toggle = i.canToggle
+      ? `<button class="btn sm${i.enabled ? '' : ' primary'} mcp-toggle" data-mcp-toggle="${esc(i.agentId)}" data-mcp-enabled="${i.enabled ? '1' : '0'}" type="button">${i.enabled ? '停用' : '启用'}</button>`
+      : '<span class="mcp-noswitch" title="该 Agent 的配置格式没有原生启停字段，无法在文件层面启停；可删除（移入废纸篓）或使用 Agent 自带命令">不可启停</span>';
+    return `<div class="mcp-source-row${active}" data-mcp-source="${esc(i.agentId)}" role="button" tabindex="0">
+      <span class="si-agent">${ico}${esc(i.agentName)}${tags.join('')}</span>
+      <span class="si-path">${esc(shortPath(i.path))}</span>
+      <span class="si-type">${esc(String(i.format || '').toUpperCase())}</span>
+      <span class="mcp-source-act">${toggle}</span>
+    </div>`;
+  }).join('');
+}
+
+function setMcpSource(agentId) {
+  S.mcp.sourceId = agentId;
+  renderMcpSources();
+  const inst = currentMcpInstall();
+  if (!inst) return;
+  $('#mcpEditBody').value = inst.text || '';
+  updateMcpEditTarget();
+  setMcpTab(S.mcp.tab || 'preview');
+}
+
+function setMcpTab(mode) {
+  const m = mode === 'edit' ? 'edit' : 'preview';
+  if (!S.mcp.detail) return;
+  S.mcp.tab = m;
+  const editing = m === 'edit';
+  $$('#mcpTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mcpTab === m));
+  $('#mcpPreview').classList.toggle('hidden', editing);
+  $('#mcpEditWrap').classList.toggle('hidden', !editing);
+  $('#btnMcpSave').classList.toggle('hidden', !editing);
+  const inst = currentMcpInstall();
+  if (!inst) return;
+  if (editing) {
+    $('#mcpEditBody').value = inst.text || '';
+    $('#mcpEditResult').classList.add('hidden');
+    setTimeout(() => { const el = $('#mcpEditBody'); if (el) el.focus({ preventScroll: true }); }, 20);
+  } else {
+    const raw = $('#mcpEditBody').value;
+    let text = raw;
+    if (!S.mcp.reveal) text = raw === (inst.text || '') ? (inst.maskedText || raw) : maskMcpTextLocal(raw, inst.format);
+    $('#mcpPreview').textContent = text || '';
+  }
+  updateMcpRevealUi();
+}
+
+// 本地打码（与 lib/mcp.js 规则一致）：编辑中的内容切回预览时也能隐藏密钥
+function maskMcpTextLocal(text, format) {
+  if (format === 'toml') {
+    let inSecret = false;
+    return String(text || '').split('\n').map((line) => {
+      const t = line.trim();
+      if (/^\[.+\]$/.test(t)) { inSecret = /\.(env|http_headers|env_http_headers)\]$/i.test(t); return line; }
+      if (!inSecret) return line;
+      const eq = line.indexOf('=');
+      if (eq < 0) return line;
+      return line.slice(0, eq) + '= "••••••"';
+    }).join('\n');
+  }
+  try {
+    const obj = JSON.parse(text);
+    if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+      for (const k of Object.keys(obj)) {
+        if (/^(env|environment|headers|http_headers|env_http_headers)$/i.test(k) && obj[k] && typeof obj[k] === 'object' && !Array.isArray(obj[k])) {
+          for (const kk of Object.keys(obj[k])) obj[k][kk] = '••••••';
+        }
+      }
+    }
+    return JSON.stringify(obj, null, 2);
+  } catch (e) { return text; }
+}
+
+function updateMcpRevealUi() {
+  const btn = $('#btnMcpReveal');
+  if (btn) btn.textContent = S.mcp.reveal ? '隐藏密钥' : '显示密钥';
+  const hint = $('#mcpModeHint');
+  if (hint) hint.textContent = S.mcp.tab === 'edit' ? '保存后立即写入文件' : (S.mcp.reveal ? '配置原文预览 · 密钥已显示' : '配置原文预览 · 密钥已打码');
+}
+
+function toggleMcpReveal() {
+  S.mcp.reveal = !S.mcp.reveal;
+  setMcpTab(S.mcp.tab || 'preview');
+}
+
+function updateMcpEditTarget() {
+  const d = S.mcp.detail;
+  const inst = currentMcpInstall();
+  const el = $('#mcpEditTarget');
+  if (!d || !inst || !el) return;
+  if ($('#mcpEditAll').checked) el.textContent = `写入全部 ${(d.installs || []).length} 处（按各 Agent 格式转换）`;
+  else el.textContent = `写入：${shortPath(inst.path)}`;
+}
+
+async function toggleMcpSource(agentId) {
+  const d = S.mcp.detail;
+  const inst = ((d && d.installs) || []).find((i) => i.agentId === agentId);
+  if (!inst) return;
+  const r = await window.api.mcpToggle(S.mcp.currentKey, agentId, !inst.enabled);
+  if (!r || !r.ok) { toast((r && r.error) || '启停失败', true); return; }
+  toast(r.enabled ? '已启用' : '已停用');
+  await openMcpDetail(S.mcp.currentKey, { agentId: S.mcp.sourceId, tab: S.mcp.tab });
+  loadMcp();
+}
+
+async function saveMcpEdit() {
+  const d = S.mcp.detail;
+  const inst = currentMcpInstall();
+  if (!d || !inst) return;
+  const rawText = $('#mcpEditBody').value;
+  if (!rawText.trim()) { toast('内容不能为空', true); return; }
+  const btn = $('#btnMcpSave');
+  if (btn.disabled) return;
+  const oldText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '正在保存…';
+  try {
+    const scope = $('#mcpEditAll').checked ? 'all' : 'one';
+    const r = await window.api.mcpWrite(S.mcp.currentKey, inst.agentId, rawText, { scope });
+    if (!r || !r.ok) { toast((r && r.error) || '保存失败', true); return; }
+    await loadMcp();
+    await openMcpDetail(S.mcp.currentKey, { agentId: S.mcp.sourceId, tab: 'edit' });
+    const box = $('#mcpEditResult');
+    box.className = 'skill-result';
+    box.innerHTML = '已保存并生效：' + (r.written || []).map((w) => `<div class="mono">${esc(w.agentName || '')} → ${esc(shortPath(w.path))}</div>`).join('') +
+      ((r.failed && r.failed.length) ? `<ul>${r.failed.map((f) => `<li>${esc(f.agentName || f.agentId)}：${esc(f.error)}</li>`).join('')}</ul>` : '');
+    box.classList.remove('hidden');
+    toast('已保存并生效');
+  } catch (e) {
+    toast((e && e.message) || String(e), true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldText;
+  }
+}
+
+/* ---------- MCP 新增 / 同步 / 删除 / 废纸篓还原 ---------- */
+function renderMcpTargets(boxId, selected) {
+  const box = $('#' + boxId);
+  if (!box) return;
+  const sel = new Set(selected || []);
+  box.innerHTML = (S.mcp.registry || []).map((a) => {
+    const ico = agentIconImg(a.id, a.name);
+    return `<label class="market-target" title="${esc(a.name + ' · ' + a.file + (a.verified ? '' : '（候选路径）'))}">
+      <input type="checkbox" data-mcp-target="${esc(a.id)}" value="${esc(a.id)}"${sel.has(a.id) ? ' checked' : ''}>
+      <span class="mt-name">${ico}${esc(a.name)}</span>
+    </label>`;
+  }).join('');
+}
+
+function mcpTargetsOf(boxId) {
+  return $$('#' + boxId + ' input[data-mcp-target]').filter((b) => b.checked).map((b) => b.value);
+}
+
+function setMcpAddTransport(t) {
+  S.mcp.addTransport = t === 'http' || t === 'sse' ? t : 'stdio';
+  $$('#mcpAddTransport button').forEach((b) => b.classList.toggle('active', b.dataset.transport === S.mcp.addTransport));
+  $('#mcpAddStdio').classList.toggle('hidden', S.mcp.addTransport !== 'stdio');
+  $('#mcpAddRemote').classList.toggle('hidden', S.mcp.addTransport === 'stdio');
+}
+
+function openMcpAdd() {
+  $('#mcpAddName').value = '';
+  $('#mcpAddCommand').value = '';
+  $('#mcpAddArgs').value = '';
+  $('#mcpAddEnv').value = '';
+  $('#mcpAddUrl').value = '';
+  $('#mcpAddHeaders').value = '';
+  $('#mcpAddResult').classList.add('hidden');
+  setMcpAddTransport('stdio');
+  renderMcpTargets('mcpAddTargets', []);
+  $('#modalMcpAdd').classList.remove('hidden');
+}
+
+function parseLines(text) { return String(text || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean); }
+function parseKeyValues(text, sep) {
+  const out = {};
+  for (const line of parseLines(text)) {
+    const i = line.indexOf(sep);
+    if (i <= 0) continue;
+    const k = line.slice(0, i).trim();
+    const v = line.slice(i + 1).trim();
+    if (k) out[k] = v;
+  }
+  return out;
+}
+
+async function submitMcpAdd() {
+  const name = ($('#mcpAddName').value || '').trim();
+  const transport = S.mcp.addTransport || 'stdio';
+  const definition = transport === 'stdio'
+    ? { transport, command: ($('#mcpAddCommand').value || '').trim(), args: parseLines($('#mcpAddArgs').value), env: parseKeyValues($('#mcpAddEnv').value, '=') }
+    : { transport, url: ($('#mcpAddUrl').value || '').trim(), headers: parseKeyValues($('#mcpAddHeaders').value, ':') };
+  const targets = mcpTargetsOf('mcpAddTargets');
+  const btn = $('#btnMcpAddSave');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const oldText = btn.textContent;
+  btn.textContent = '正在保存…';
+  try {
+    const r = await window.api.mcpSave(name, definition, targets);
+    const box = $('#mcpAddResult');
+    if (!r || !r.ok) {
+      box.className = 'skill-result err';
+      box.textContent = (r && r.error) || '保存失败';
+      box.classList.remove('hidden');
+      return;
+    }
+    const label = { installed: '已写入', updated: '已更新（旧版已备份）', skipped: '已存在，跳过' };
+    const lines = (r.installed || []).map((x) => `<div class="mono">${esc(x.agentName)} · ${esc(label[x.action] || x.action)} → ${esc(shortPath(x.path))}</div>`).join('');
+    const fails = (r.failed || []).map((f) => `<li>${esc(f.targetName || f.targetId)}：${esc(f.error)}</li>`).join('');
+    const html = `已保存到 MCP 总库${(r.installed || []).length ? '，写入 ' + (r.installed || []).length + ' 个 Agent' : ''}：` + lines + (fails ? `<ul>${fails}</ul>` : '');
+    if (fails) {
+      box.className = 'skill-result err';
+      box.innerHTML = html;
+      box.classList.remove('hidden');
+    } else {
+      box.classList.add('hidden');
+      $('#modalMcpAdd').classList.add('hidden');
+      const res = $('#mcpResult');
+      res.className = 'skill-result';
+      res.innerHTML = html;
+      res.classList.remove('hidden');
+    }
+    toast('已保存到 MCP 总库');
+    await loadMcp();
+  } catch (e) {
+    toast((e && e.message) || String(e), true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldText;
+  }
+}
+
+function openMcpSync() {
+  const d = S.mcp.detail;
+  if (!d) return;
+  const s = d.server || {};
+  S.mcp.syncKey = S.mcp.currentKey;
+  $('#mcpSyncTitle').textContent = `同步「${s.name || S.mcp.currentKey}」到其他 Agent`;
+  $('#mcpSyncLead').textContent = s.builtin
+    ? '这是内置 MCP（定义绑定了本机路径），通常只对当前 Agent 有效；如确需同步请手动勾选。'
+    : '把这条定义按各 Agent 的原生格式写入所选 Agent（相同跳过、不同先备份再更新）。';
+  const installed = new Set((d.installs || []).map((i) => i.agentId));
+  const preselect = s.builtin ? [] : (S.mcp.registry || []).filter((a) => !installed.has(a.id)).map((a) => a.id);
+  renderMcpTargets('mcpSyncTargets', preselect);
+  $('#mcpSyncResult').classList.add('hidden');
+  $('#modalMcpSync').classList.remove('hidden');
+}
+
+async function confirmMcpSync() {
+  const key = S.mcp.syncKey || S.mcp.currentKey;
+  const targets = mcpTargetsOf('mcpSyncTargets');
+  if (!targets.length) { toast('请至少选择一个 Agent', true); return; }
+  const btn = $('#btnMcpSyncConfirm');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const oldText = btn.textContent;
+  btn.textContent = '正在同步…';
+  try {
+    const r = await window.api.mcpSync(key, targets);
+    const box = $('#mcpSyncResult');
+    if (!r || !r.ok) {
+      box.className = 'skill-result err';
+      box.textContent = (r && r.error) || '同步失败';
+      box.classList.remove('hidden');
+      return;
+    }
+    const label = { installed: '已写入', updated: '已更新（旧版已备份）', skipped: '已存在，跳过' };
+    box.className = 'skill-result';
+    box.innerHTML = `已同步到 ${(r.installed || []).length} 个位置：` +
+      (r.installed || []).map((x) => `<div class="mono">${esc(x.agentName)} · ${esc(label[x.action] || x.action)} → ${esc(shortPath(x.path))}</div>`).join('') +
+      ((r.failed && r.failed.length) ? `<ul>${r.failed.map((f) => `<li>${esc(f.targetName || f.targetId)}：${esc(f.error)}</li>`).join('')}</ul>` : '');
+    box.classList.remove('hidden');
+    toast(`已同步到 ${(r.installed || []).length} 个位置`);
+    await loadMcp();
+    await openMcpDetail(key, { agentId: S.mcp.sourceId, tab: 'preview' });
+  } catch (e) {
+    toast((e && e.message) || String(e), true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldText;
+  }
+}
+
+function openMcpDelete() {
+  const d = S.mcp.detail;
+  if (!d) return;
+  S.mcp.del = { key: S.mcp.currentKey, name: (d.server && d.server.name) || S.mcp.currentKey, installs: d.installs || [] };
+  $('#mcpDeleteTitle').textContent = `删除 MCP「${S.mcp.del.name}」`;
+  $('#mcpDeleteLead').textContent = '选择要删除的位置：可只删某些 Agent，或全选删除所有位置。';
+  $('#mcpDeleteResult').classList.add('hidden');
+  renderMcpDeleteOptions();
+  $('#modalMcpDelete').classList.remove('hidden');
+}
+
+function renderMcpDeleteOptions() {
+  const del = S.mcp.del;
+  if (!del) return;
+  $('#mcpDeleteList').innerHTML = del.installs.map((i) => {
+    const ico = agentIconImg(i.agentId, i.agentName);
+    const tags = (i.builtin ? ' <span class="mcp-badge builtin">内置</span>' : '') + (i.enabled ? '' : ' <span class="mcp-badge off">已停用</span>');
+    return `<label class="skill-delete-row">
+      <input type="checkbox" data-mcp-del-target="${esc(i.agentId)}" value="${esc(i.agentId)}">
+      <span class="si-agent">${ico}${esc(i.agentName)}${tags}</span>
+      <span class="si-path">${esc(shortPath(i.path))} · ${esc(String(i.format || '').toUpperCase())}</span>
+    </label>`;
+  }).join('') || '<div class="small">没有安装来源记录</div>';
+  updateMcpDeleteState();
+}
+
+function updateMcpDeleteState() {
+  const boxes = $$('#mcpDeleteList input[data-mcp-del-target]');
+  const checked = boxes.filter((b) => b.checked);
+  $('#mcpDeleteHint').textContent = `已选 ${checked.length} / ${boxes.length}`;
+  const btn = $('#btnMcpDeleteConfirm');
+  btn.disabled = checked.length === 0;
+  btn.textContent = checked.length ? `移入废纸篓（${checked.length} 处）` : '移入废纸篓';
+}
+
+function setMcpDeleteTargets(mode) {
+  $$('#mcpDeleteList input[data-mcp-del-target]').forEach((b) => { b.checked = mode === 'all'; });
+  updateMcpDeleteState();
+}
+
+async function confirmMcpDelete() {
+  const del = S.mcp.del;
+  if (!del) return;
+  const targets = $$('#mcpDeleteList input[data-mcp-del-target]').filter((b) => b.checked).map((b) => b.value);
+  if (!targets.length) { toast('请至少选择一个要删除的位置', true); return; }
+  const btn = $('#btnMcpDeleteConfirm');
+  if (btn.disabled) return;
+  const oldText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '正在移入废纸篓…';
+  try {
+    const r = await window.api.mcpDelete(del.key, targets);
+    if (!r || (!r.ok && !(r.deleted && r.deleted.length))) {
+      const errBox = $('#mcpDeleteResult');
+      errBox.className = 'skill-result err';
+      errBox.textContent = (r && r.error) || '删除失败';
+      errBox.classList.remove('hidden');
+      return;
+    }
+    const box = $('#mcpResult');
+    box.className = 'skill-result';
+    box.innerHTML = `已移入废纸篓 <b>${esc((r.deleted || []).length)}</b> 处（可还原）：` +
+      (r.deleted || []).map((x) => `<div class="mono">${esc(x.agentName)} · ${esc(shortPath(x.trashedTo || r.trashDir || '废纸篓'))}</div>`).join('') +
+      ((r.failed && r.failed.length) ? `<ul>${r.failed.map((f) => `<li>${esc(f.agentName || f.agentId)}：${esc(f.error)}</li>`).join('')}</ul>` : '') +
+      '<div style="margin-top:6px"><button class="btn sm" data-open-trash type="button">打开废纸篓</button></div>';
+    box.classList.remove('hidden');
+    $('#modalMcpDelete').classList.add('hidden');
+    await loadMcp();
+    if (r.remaining) await openMcpDetail(del.key);
+    else { S.mcp.detail = null; $('#modalMcp').classList.add('hidden'); }
+    toast(`已移入废纸篓 ${(r.deleted || []).length} 处`);
+  } catch (e) {
+    toast((e && e.message) || String(e), true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldText;
+  }
+}
+
+async function openMcpTrash() {
+  $('#mcpTrashResult').classList.add('hidden');
+  $('#mcpTrashOverwrite').checked = false;
+  $('#mcpTrashList').innerHTML = '<div class="skill-empty">正在读取废纸篓…</div>';
+  $('#modalMcpTrash').classList.remove('hidden');
+  await renderMcpTrashList();
+}
+
+async function renderMcpTrashList() {
+  const box = $('#mcpTrashList');
+  try {
+    const r = await window.api.mcpTrashList();
+    const items = (r && r.ok && r.items) || [];
+    S.mcp.trashCount = items.length;
+    const btn = $('#btnMcpTrash');
+    if (btn) btn.textContent = items.length ? `废纸篓回收（${items.length}）` : '废纸篓回收';
+    if (!items.length) {
+      box.innerHTML = `<div class="skill-empty">${r && r.supported === false ? 'Windows 回收站不支持读取，请手动从回收站还原回收文件。' : '废纸篓里没有 MCP 回收文件。'}</div>`;
+      return;
+    }
+    box.innerHTML = items.map((it) => {
+      const ico = agentIconImg(it.agentId, it.agentName);
+      return `<div class="mcp-trash-item">
+        <div class="mcp-trash-main">
+          <div class="mcp-trash-name">${esc(it.name)} <span class="small mono">${esc(it.fileName || '')}</span></div>
+          <div class="mcp-trash-sub"><span class="si-agent">${ico}${esc(it.agentName || it.agentId)}</span><span class="mono">${esc(shortPath(it.configPath || ''))}</span><span>${esc(fmtTime(it.deletedAt))}</span></div>
+        </div>
+        <button class="btn sm primary" data-mcp-restore="${esc(it.trashPath)}" type="button">还原</button>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    box.innerHTML = `<div class="skill-empty">${esc((e && e.message) || String(e))}</div>`;
+  }
+}
+
+async function restoreMcpFromTrash(trashPath) {
+  const overwrite = !!$('#mcpTrashOverwrite').checked;
+  const r = await window.api.mcpRestore(trashPath, overwrite);
+  const box = $('#mcpTrashResult');
+  if (!r || !r.ok) {
+    box.className = 'skill-result err';
+    box.textContent = (r && r.error) || '还原失败';
+    box.classList.remove('hidden');
+    return;
+  }
+  box.className = 'skill-result';
+  box.innerHTML = `已还原「${esc(r.restored.name)}」到 ${esc(r.restored.agentName)}：<div class="mono">${esc(shortPath(r.restored.path))}</div>`;
+  box.classList.remove('hidden');
+  toast('已还原到原配置文件');
+  await renderMcpTrashList();
+  await loadMcp();
+  if (S.mcp.currentKey && !$('#modalMcp').classList.contains('hidden')) {
+    if ((S.mcp.list || []).some((x) => x.key === S.mcp.currentKey)) await openMcpDetail(S.mcp.currentKey);
+    else $('#modalMcp').classList.add('hidden');
+  }
+}
+
 /* ===================== v2：脱敏报告 / 许可与定时辅助 ===================== */
 function showRedactReport(title, lead, redactions, preview) {
   $('#redactTitle').textContent = title || '脱敏报告';
@@ -1960,6 +2504,70 @@ function bindV2() {
   $('#btnMarketInstall').addEventListener('click', installFromMarket);
   $('#btnMarketClose').addEventListener('click', () => $('#modalMarketSkill').classList.add('hidden'));
   $('#modalMarketSkill').addEventListener('click', (e) => { if (e.target.id === 'modalMarketSkill') $('#modalMarketSkill').classList.add('hidden'); });
+
+  // MCP 管理（扫描总览 / 详情预览编辑 / 启停 / 新增 / 同步 / 删除 / 废纸篓还原）
+  $('#mcpSearch').addEventListener('input', () => { S.mcp.filter = $('#mcpSearch').value || ''; renderMcpList(); });
+  $('#mcpAgentFilter').addEventListener('change', () => { S.mcp.agentFilter = $('#mcpAgentFilter').value || ''; renderMcpList(); });
+  $('#btnMcpRefresh').addEventListener('click', loadMcp);
+  $('#btnMcpAdd').addEventListener('click', openMcpAdd);
+  $('#btnMcpTrash').addEventListener('click', openMcpTrash);
+  $('#mcpList').addEventListener('click', async (e) => {
+    const it = e.target.closest('[data-mcp-key]');
+    if (it) await openMcpDetail(it.dataset.mcpKey);
+  });
+  $('#mcpList').addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const it = e.target.closest('[data-mcp-key]');
+    if (it) { e.preventDefault(); await openMcpDetail(it.dataset.mcpKey); }
+  });
+  $('#mcpResult').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-open-trash]')) { const r = await window.api.openTrash(); if (r && !r.ok) toast(r.error || '打开废纸篓失败', true); }
+  });
+  $('#btnMcpClose').addEventListener('click', () => $('#modalMcp').classList.add('hidden'));
+  $('#modalMcp').addEventListener('click', (e) => { if (e.target.id === 'modalMcp') $('#modalMcp').classList.add('hidden'); });
+  $('#mcpTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-mcp-tab]');
+    if (b) setMcpTab(b.dataset.mcpTab);
+  });
+  $('#btnMcpReveal').addEventListener('click', toggleMcpReveal);
+  $('#mcpEditAll').addEventListener('change', updateMcpEditTarget);
+  $('#btnMcpSave').addEventListener('click', saveMcpEdit);
+  $('#btnMcpDelete').addEventListener('click', openMcpDelete);
+  $('#btnMcpSync').addEventListener('click', openMcpSync);
+  $('#mcpSources').addEventListener('click', async (e) => {
+    const tg = e.target.closest('[data-mcp-toggle]');
+    if (tg) { e.stopPropagation(); await toggleMcpSource(tg.dataset.mcpToggle); return; }
+    const row = e.target.closest('[data-mcp-source]');
+    if (row) setMcpSource(row.dataset.mcpSource);
+  });
+  $('#mcpSources').addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('[data-mcp-toggle]')) return;
+    const row = e.target.closest('[data-mcp-source]');
+    if (row) { e.preventDefault(); setMcpSource(row.dataset.mcpSource); }
+  });
+  $('#mcpAddTransport').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-transport]');
+    if (b) setMcpAddTransport(b.dataset.transport);
+  });
+  $('#btnMcpAddSave').addEventListener('click', submitMcpAdd);
+  $('#btnMcpAddCancel').addEventListener('click', () => $('#modalMcpAdd').classList.add('hidden'));
+  $('#modalMcpAdd').addEventListener('click', (e) => { if (e.target.id === 'modalMcpAdd') $('#modalMcpAdd').classList.add('hidden'); });
+  $('#btnMcpSyncConfirm').addEventListener('click', confirmMcpSync);
+  $('#btnMcpSyncCancel').addEventListener('click', () => $('#modalMcpSync').classList.add('hidden'));
+  $('#modalMcpSync').addEventListener('click', (e) => { if (e.target.id === 'modalMcpSync') $('#modalMcpSync').classList.add('hidden'); });
+  $('#mcpDeleteList').addEventListener('change', updateMcpDeleteState);
+  $('#btnMcpDelAll').addEventListener('click', () => setMcpDeleteTargets('all'));
+  $('#btnMcpDelNone').addEventListener('click', () => setMcpDeleteTargets('none'));
+  $('#btnMcpDeleteConfirm').addEventListener('click', confirmMcpDelete);
+  $('#btnMcpDeleteCancel').addEventListener('click', () => $('#modalMcpDelete').classList.add('hidden'));
+  $('#modalMcpDelete').addEventListener('click', (e) => { if (e.target.id === 'modalMcpDelete') $('#modalMcpDelete').classList.add('hidden'); });
+  $('#mcpTrashList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-mcp-restore]');
+    if (b) await restoreMcpFromTrash(b.dataset.mcpRestore);
+  });
+  $('#btnMcpTrashClose').addEventListener('click', () => $('#modalMcpTrash').classList.add('hidden'));
+  $('#modalMcpTrash').addEventListener('click', (e) => { if (e.target.id === 'modalMcpTrash') $('#modalMcpTrash').classList.add('hidden'); });
 
   // 设置：定时整理 / 自动整理 / 激活 Pro
   $('#setSchedTime').addEventListener('change', updateSchedUi);

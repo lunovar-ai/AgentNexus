@@ -21,6 +21,7 @@ const sessionsLib = require('./lib/sessions');
 const skillsLib = require('./lib/skills');
 const marketLib = require('./lib/skill-market');
 const trashLib = require('./lib/trash');
+const mcpLib = require('./lib/mcp');
 
 // Skill 市场详情缓存（最近 20 条）：安装时复用已拉取的下载包，避免重复下载
 const marketCache = new Map();
@@ -643,6 +644,61 @@ function registerIpc() {
     try {
       return await sessionsLib.deleteSession(o.agentId, o.sessionId, { home: HOME, trashItem: (p) => shell.trashItem(p) });
     } catch (e) { return { ok: false, error: '删除会话失败：' + ((e && e.message) || e) }; }
+  });
+
+  // ---------- MCP 管理（FR-56 ~ FR-62：扫描总览 / 详情预览与实时编辑 / 启停 / 新增与总库 / 同步 / 删除到废纸篓 / 还原） ----------
+  ipcMain.handle('mcp:list', () => {
+    try {
+      const r = mcpLib.listMcpServers({ home: HOME });
+      r.registry = mcpLib.MCP_AGENTS.map((a) => ({ id: a.id, name: a.name, color: a.color, file: a.file, format: a.format, verified: !!a.verified, canToggle: !!a.toggle }));
+      return r;
+    } catch (e) { return { ok: false, error: '扫描 MCP 配置失败：' + ((e && e.message) || e), total: 0, servers: [], agents: [], registry: [] }; }
+  });
+
+  ipcMain.handle('mcp:read', (_e, key) => {
+    try { return mcpLib.readMcpServer(key, { home: HOME }); }
+    catch (e) { return { ok: false, error: '读取 MCP 详情失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('mcp:write', (_e, opts) => {
+    const o = opts || {};
+    try { return mcpLib.writeMcpServer(o.key, { agentId: o.agentId, rawText: o.rawText, scope: o.scope }, { home: HOME, memoryDir: getConfig().memoryDir }); }
+    catch (e) { return { ok: false, error: '保存 MCP 配置失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('mcp:toggle', (_e, opts) => {
+    const o = opts || {};
+    try { return mcpLib.setMcpEnabled(o.key, o.agentId, !!o.enabled, { home: HOME, memoryDir: getConfig().memoryDir }); }
+    catch (e) { return { ok: false, error: '启停 MCP 失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('mcp:save', (_e, opts) => {
+    const o = opts || {};
+    try { return mcpLib.saveMcpServer({ name: o.name, definition: o.definition, targets: o.targets }, { home: HOME, memoryDir: getConfig().memoryDir }); }
+    catch (e) { return { ok: false, error: '保存 MCP 服务器失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('mcp:sync', (_e, opts) => {
+    const o = opts || {};
+    try { return mcpLib.syncMcpServer(o.key, o.targets, { home: HOME, memoryDir: getConfig().memoryDir }); }
+    catch (e) { return { ok: false, error: '同步 MCP 失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('mcp:delete', async (_e, opts) => {
+    const o = opts || {};
+    try { return await mcpLib.deleteMcpServer(o.key, { home: HOME, memoryDir: getConfig().memoryDir, targets: o.targets, trashItem: (p) => shell.trashItem(p) }); }
+    catch (e) { return { ok: false, error: '删除 MCP 失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('mcp:trashList', () => {
+    try { return mcpLib.listMcpTrash({ home: HOME }); }
+    catch (e) { return { ok: false, error: '读取 MCP 废纸篓失败：' + ((e && e.message) || e), items: [] }; }
+  });
+
+  ipcMain.handle('mcp:restore', (_e, opts) => {
+    const o = opts || {};
+    try { return mcpLib.restoreMcpFromTrash(o.trashPath, { home: HOME, memoryDir: getConfig().memoryDir, overwrite: !!o.overwrite }); }
+    catch (e) { return { ok: false, error: '还原 MCP 失败：' + ((e && e.message) || e) }; }
   });
 
   ipcMain.handle('trash:open', async () => {

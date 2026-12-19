@@ -722,3 +722,34 @@ body.modal-resizing { user-select: none !important; }
 .modal .sess-head .btn, .modal .sess-head .link, .modal .sess-head a, .modal .sess-head input { cursor: pointer; }
 .modal.dragging { box-shadow: 12px 12px 0 var(--ink); }
 body.modal-dragging { user-select: none !important; cursor: move; }
+
+/* ===================== Task 22/23：MCP 管理 ===================== */
+.mcp-stats { grid-template-columns: repeat(3, 1fr); }
+.mcp-card .mcp-summary { font-size: 11.5px; color: var(--ink-2); margin-top: 4px; word-break: break-all; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcp-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; border: 1.5px solid var(--ink); font-family: var(--font-mono); font-size: 10px; font-weight: 800; vertical-align: middle; background: var(--paper-2); color: var(--ink-2); }
+.mcp-badge.t-stdio { background: var(--teal-soft); color: var(--ink); }
+.mcp-badge.t-http, .mcp-badge.t-sse { background: var(--purple-soft); color: var(--ink); }
+.mcp-badge.builtin { background: var(--yellow-soft); color: var(--ink); }
+.mcp-badge.warn { background: var(--orange-soft); color: var(--ink); }
+.mcp-badge.on { background: var(--teal); color: #fff; }
+.mcp-badge.off { background: var(--paper-2); color: var(--muted); }
+.mcp-agents-card { margin-top: 14px; padding: 16px 20px; }
+.mcp-sources .mcp-source-row { display: flex; align-items: center; gap: 8px; padding: 6px 6px; border-bottom: 1px dashed rgba(33, 24, 56, .16); border-radius: 8px; cursor: pointer; }
+.mcp-sources .mcp-source-row:last-child { border-bottom: none; }
+.mcp-sources .mcp-source-row:hover { background: var(--card); }
+.mcp-sources .mcp-source-row.active { background: var(--purple-soft); }
+.mcp-sources .si-agent { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.mcp-sources .si-agent .agent-ico { width: 16px; height: 16px; }
+.mcp-sources .si-path { flex: 1; min-width: 0; }
+.mcp-source-act { flex-shrink: 0; }
+.mcp-noswitch { font-size: 11px; color: var(--muted); font-weight: 700; cursor: help; border-bottom: 1px dashed rgba(33, 24, 56, .3); }
+pre.mcp-code { background: #1b1430; color: #f4ecd9; border: 2px solid var(--ink); border-radius: 12px; padding: 12px 14px; margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; user-select: text; max-height: 36vh; overflow: auto; overscroll-behavior: contain; }
+.mcp-add-area { min-height: 76px; resize: vertical; line-height: 1.55; font-size: 12.5px; }
+.mcp-trash-list { display: flex; flex-direction: column; gap: 8px; max-height: 40vh; overflow: auto; margin-bottom: 10px; padding-right: 2px; overscroll-behavior: contain; }
+.mcp-trash-item { display: flex; align-items: center; gap: 10px; border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 9px 12px; }
+.mcp-trash-main { flex: 1; min-width: 0; }
+.mcp-trash-name { font-weight: 800; font-size: 13px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; word-break: break-all; }
+.mcp-trash-sub { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); font-weight: 600; margin-top: 3px; word-break: break-all; }
+.mcp-trash-sub .si-agent { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }
+.mcp-trash-sub .agent-ico { width: 14px; height: 14px; }
+.modal.resized .modal-body > pre.mcp-code { flex: 1 1 auto; min-height: 80px; max-height: none; }

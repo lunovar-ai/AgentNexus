@@ -358,12 +358,49 @@ console.log('== AC-11 Key 不外泄 ==');
   const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
   const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
   const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-  ok('AC-11 钥匙串解密失败时不再静默当作未配置：记录 keyDecryptError 并返回明确提示',
+  ok('AC-11 解密失败时不再静默当作未配置：记录 keyDecryptError 并返回明确提示',
     /let keyDecryptError = null/.test(mainSrc) && /keyDecryptError = \(e && e\.message\)/.test(mainSrc)
     && /keyDecryptError: keyDecryptError \|\| null/.test(mainSrc) && /function keyDecryptHint\(/.test(mainSrc)
     && /withKeyHint\(r\)/.test(mainSrc) && /keyDecryptError \? keyDecryptHint\(\)/.test(mainSrc)
     && /id="setKeyHint"/.test(htmlSrc) && /S\.keyDecryptError = c\.keyDecryptError \|\| null/.test(appSrc)
-    && /无法从系统钥匙串读取已保存的 API Key/.test(appSrc));
+    && /无法解密已保存的 API Key/.test(appSrc));
+}
+
+// ---------- AC-62 本机密钥文件加密（不依赖系统钥匙串，FR-13 修订） ----------
+console.log('== AC-62 本机密钥文件加密：重建后仍可解密、不依赖钥匙串 ==');
+{
+  const secretsLib = require('../lib/secrets');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-keyfile-'));
+  const keyFile = secretsLib.localKeyPath(dir);
+  const s1 = secretsLib.createLocalSecrets({ keyFilePath: keyFile });
+  ok('AC-62 本地密钥文件自动创建且仅当前用户可读（0600）',
+    s1.available === true && fs.existsSync(keyFile) && (fs.statSync(keyFile).mode & 0o777) === 0o600,
+    JSON.stringify({ mode: (fs.statSync(keyFile).mode & 0o777).toString(8) }));
+  const KEY = 'sk-' + 'local1234567890abcd';
+  const enc1 = s1.seal(KEY);
+  const enc2 = s1.seal(KEY);
+  ok('AC-62 seal 输出 enc:v2: 密文，随机 IV 使同一明文两次密文不同且不含明文',
+    enc1.startsWith('enc:v2:') && enc1 !== enc2 && !enc1.includes(KEY) && !enc2.includes(KEY));
+  const s2 = secretsLib.createLocalSecrets({ keyFilePath: keyFile });
+  ok('AC-62 重建后（新实例读取同一密钥文件）仍可解密出原 Key', s2.unseal(enc1) === KEY && s2.unseal(enc2) === KEY);
+  ok('AC-62 密文被篡改时解密失败', (() => { try { s2.unseal(enc1.slice(0, -4) + 'AAAA'); return false; } catch (e) { return true; } })());
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-keyfile2-'));
+  const s3 = secretsLib.createLocalSecrets({ keyFilePath: secretsLib.localKeyPath(dir2) });
+  ok('AC-62 不同密钥文件无法解密（AES-GCM 认证失败）', (() => { try { s3.unseal(enc1); return false; } catch (e) { return true; } })());
+  fs.rmSync(keyFile, { force: true });
+  const s4 = secretsLib.createLocalSecrets({ keyFilePath: keyFile });
+  ok('AC-62 密钥文件丢失后 unseal 抛错（不会静默返回空）', s4.available === true && (() => { try { s4.unseal(enc1); return false; } catch (e) { return true; } })());
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir2, { recursive: true, force: true });
+  const root = path.join(__dirname, '..');
+  const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+  ok('AC-62 main.js 新保存使用 createLocalSecrets（enc:v2:）且完全不再调用 safeStorage / 钥匙串；旧 enc:v1: 只提示重新输入一次；界面不再宣称依赖钥匙串',
+    /secretsLib\.createLocalSecrets\(\{ keyFilePath: secretsLib\.localKeyPath/.test(mainSrc)
+    && /secretsLib\.PREFIX_V2/.test(mainSrc) && /secretsLib\.PREFIX\)/.test(mainSrc)
+    && /旧版钥匙串加密的 API Key 已停用/.test(mainSrc)
+    && !/safeStorage/.test(mainSrc) && !/migrateLegacyEnc/.test(mainSrc)
+    && /不依赖系统钥匙串/.test(htmlSrc) && !/Keychain \/ DPAPI/.test(htmlSrc));
 }
 
 // ---------- AC-17 国产模型预设 ----------
@@ -2377,10 +2414,13 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     ok('AC-57 MCP 左滑删除覆盖全部安装来源并提示废纸篓去向 / 打开废纸篓',
       /const targets = \(s\.installs \|\| \[\]\)\.map\(\(i\) => i\.agentId\)/.test(appSrc)
       && /data-open-trash/.test(appSrc) && /trashWord\(\)/.test(appSrc) && /废纸篓回收/.test(appSrc));
-    ok('AC-57 CSS 定义滑动行 / 删除按钮 / 确认态 / 展开态样式，列表禁止横向滚动',
+    ok('AC-57 CSS 定义滑动行 / 圆角删除按钮 / 确认态 / 展开态样式，未展开时隐藏按钮且悬浮不露边，列表禁止横向滚动',
       /\.swipe-row\s*\{[^}]*position:\s*relative/.test(cssSrc) && /\.swipe-actions\s*\{[^}]*position:\s*absolute/.test(cssSrc)
-      && /\.swipe-content\s*\{[^}]*transition:\s*width/.test(cssSrc) && /\.swipe-del\s*\{/.test(cssSrc)
-      && /\.swipe-del\.confirm\s*\{/.test(cssSrc) && /\.swipe-row\.open\s+\.swipe-content\s*\{[^}]*width:\s*calc\(100% - 108px\)/.test(cssSrc)
+      && /\.swipe-actions\s*\{[^}]*opacity:\s*0[^}]*visibility:\s*hidden/.test(cssSrc)
+      && /\.swipe-row\.open\s+\.swipe-actions,\s*\.swipe-row\.dragging\s+\.swipe-actions\s*\{[^}]*opacity:\s*1[^}]*visibility:\s*visible/.test(cssSrc)
+      && /\.swipe-content\s*\{[^}]*transition:\s*width/.test(cssSrc) && /\.swipe-del\s*\{[^}]*border-radius:\s*11px/.test(cssSrc)
+      && /\.swipe-del\.confirm\s*\{/.test(cssSrc) && /\.swipe-row\.open\s+\.swipe-content\s*\{[^}]*width:\s*calc\(100% - 104px\)/.test(cssSrc)
+      && /\.swipe-row\s+\.swipe-content:hover\s*\{[^}]*transform:\s*none\s*!important/.test(cssSrc)
       && /\.sess-list,\s*\.skill-list\s*\{[^}]*overflow-x:\s*hidden/.test(cssSrc));
     ok('AC-57 会话详情删除键同样两次点击确认后调用 sessionsDelete 并返回列表，确认弹窗已移除',
       /确认删除（移入废纸篓）/.test(appSrc) && /function deleteSessionFromDetail\(/.test(appSrc)
@@ -2394,14 +2434,14 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
     const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
     const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
-    ok('AC-58 deleteSessionBySwipe 成功后调用 showSessionsNotice 并刷新会话列表',
-      /async function deleteSessionBySwipe\([\s\S]*?showSessionsNotice\(item\.title \|\| sessionId, r\)[\s\S]*?loadSessionList\(st\.agentId\)/.test(appSrc));
-    ok('AC-58 deleteMcpBySwipe 成功后写入 #mcpResult 并 loadMcp() / 刷新废纸篓回收计数',
-      /async function deleteMcpBySwipe\([\s\S]*?#mcpResult[\s\S]*?await loadMcp\(\)[\s\S]*?refreshMcpTrashCount\(\)/.test(appSrc));
+    ok('AC-58 deleteSessionBySwipe 成功后记录删除结果、渲染恢复提示并刷新会话列表',
+      /async function deleteSessionBySwipe\([\s\S]*?setSessionLastDeleted\(item\.title \|\| sessionId, r\)[\s\S]*?renderSessionDeleteNotice\(\)[\s\S]*?loadSessionList\(st\.agentId\)/.test(appSrc));
+    ok('AC-58 deleteMcpBySwipe 成功后记录删除结果、渲染恢复按钮并 loadMcp() / 刷新废纸篓回收计数',
+      /async function deleteMcpBySwipe\([\s\S]*?setMcpLastDeleted\(s\.name, key, r\)[\s\S]*?renderMcpDeleteResult\(\)[\s\S]*?await loadMcp\(\)[\s\S]*?refreshMcpTrashCount\(\)/.test(appSrc));
     ok('AC-58 armSwipeConfirm 3.5 秒自动恢复，resetSwipeConfirm 恢复按钮文字与 data-confirm=0',
       /function armSwipeConfirm\([\s\S]*?3500/.test(appSrc) && /function resetSwipeConfirm\([\s\S]*?dataset\.confirm = '0'[\s\S]*?swipeLabel \|\| '删除'/.test(appSrc));
-    ok('AC-58 deleteSkillBySwipe 删除 Skill 全部安装位置，成功后写入 #skillsResult 并 loadSkills()',
-      /async function deleteSkillBySwipe\([\s\S]*?window\.api\.skillsDelete\(key, 'all'\)[\s\S]*?#skillsResult[\s\S]*?await loadSkills\(\)/.test(appSrc)
+    ok('AC-58 deleteSkillBySwipe 删除 Skill 全部安装位置，成功后记录删除结果、渲染恢复按钮并 loadSkills()',
+      /async function deleteSkillBySwipe\([\s\S]*?window\.api\.skillsDelete\(key, 'all'\)[\s\S]*?S\.skills\.lastDel = \{[\s\S]*?renderSkillDeleteResult\(\)[\s\S]*?await loadSkills\(\)/.test(appSrc)
       && /#skillsResult'\)\.addEventListener\('click'/.test(appSrc));
     ok('AC-58 会话 / MCP / Skill 列表点击先判断 data-swipe-del，展开时点内容只收起不进入详情',
       /#sessionsList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-swipe-del\]'\)[\s\S]*?classList\.contains\('open'\)[\s\S]*?closeSwipeRow\(row\)/.test(appSrc)
@@ -2412,20 +2452,150 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     ok('AC-58 Agent 卡片列表不做左滑删除（无 data-agent-del / 卡片删除按钮）', !/data-agent-del/.test(appSrc) && !/data-agent-del/.test(htmlSrc));
   }
 
-  console.log('== AC-59 废纸篓外部清空后的界面同步（FR-66） ==');
+  console.log('== AC-59 废纸篓与界面实时同步（按具体回收文件，FR-66） ==');
   {
     const root = path.join(__dirname, '..');
     const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    ok('AC-59 窗口回到前台（focus / visibilitychange）时自动刷新 MCP 列表、废纸篓回收计数与 Skill 列表',
-      /function refreshOnWindowActive\(/.test(appSrc) && /window\.addEventListener\('focus', refreshOnWindowActive\)/.test(appSrc)
+    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    ok('AC-59 主进程 fs.watch 监听废纸篓并通过 trash:changed 推送，preload 暴露 onTrashChanged',
+      /function startTrashWatcher\(/.test(mainSrc) && /fs\.watch\(root/.test(mainSrc)
+      && /webContents\.send\('trash:changed'\)/.test(mainSrc) && /startTrashWatcher\(\);/.test(mainSrc)
+      && /onTrashChanged:/.test(preloadSrc) && /ipcRenderer\.on\('trash:changed'/.test(preloadSrc));
+    ok('AC-59 主进程注册 trash:status：只认系统废纸篓内路径并按具体路径返回是否存在',
+      /ipcMain\.handle\('trash:status'/.test(mainSrc) && /trashLib\.isInTrash\(p, trashOpts\) && trashLib\.existsL\(p\)/.test(mainSrc)
+      && /trashStatus:/.test(preloadSrc));
+    ok('AC-59 渲染层 startTrashSync 绑定 focus / visibilitychange / onTrashChanged 与 1.5 秒轮询',
+      /function startTrashSync\(/.test(appSrc) && /window\.addEventListener\('focus', refreshOnWindowActive\)/.test(appSrc)
       && /document\.addEventListener\('visibilitychange', refreshOnWindowActive\)/.test(appSrc)
-      && /#viewMcp'\)\.classList\.contains\('hidden'\)[\s\S]*?loadMcp\(\)/.test(appSrc)
-      && /#modalMcpTrash'\)\.classList\.contains\('hidden'\)[\s\S]*?renderMcpTrashList\(\)/.test(appSrc)
-      && /#viewSkills'\)\.classList\.contains\('hidden'\)[\s\S]*?loadSkills\(\)/.test(appSrc));
-    ok('AC-59 废纸篓计数为 0 时把旧的「可还原」删除结果更新为「已彻底删除」',
-      /function syncMcpTrashUi\(/.test(appSrc) && /n === 0/.test(appSrc) && /box\.querySelector\('\[data-open-trash\]'\)/.test(appSrc)
-      && /废纸篓已清空：已删除的 MCP 回收文件已被清除，相关 MCP 已彻底删除（不可再还原）。/.test(appSrc)
-      && /refreshMcpTrashCount\(\)[\s\S]*?syncMcpTrashUi\(n\)/.test(appSrc) && /renderMcpTrashList\(\)[\s\S]*?syncMcpTrashUi\(items\.length\)/.test(appSrc));
+      && /window\.api\.onTrashChanged\(\(\) => \{ syncTrashState\(\); \}\)/.test(appSrc)
+      && /setInterval\(\(\) => \{ if \(!document\.hidden\) syncTrashState\(\); \}, 1500\)/.test(appSrc)
+      && /startTrashSync\(\);/.test(appSrc));
+    ok('AC-59 syncTrashState 按具体回收文件路径判断（trashStatus），不再用废纸篓总数 n===0 猜删除结果',
+      /function trackedTrashPaths\(/.test(appSrc) && /window\.api\.trashStatus\(paths\)/.test(appSrc)
+      && /apply\(S\.mcp\.lastDel, 'trashPath'\)/.test(appSrc) && /apply\(S\.skills\.lastDel, 'trashPath'\)/.test(appSrc)
+      && /apply\(S\.sessions\.lastDel, 'to'\)/.test(appSrc)
+      && /if \(changedMcp\) renderMcpDeleteResult\(\)/.test(appSrc) && /if \(changedSkill\) renderSkillDeleteResult\(\)/.test(appSrc)
+      && /if \(changedSess\) renderSessionDeleteNotice\(\)/.test(appSrc)
+      && !/n === 0/.test(appSrc) && !/box\.querySelector\('\[data-open-trash\]'\)/.test(appSrc));
+    ok('AC-59 syncTrashState 同步 MCP 回收计数与已打开的回收弹窗列表，窗口回到前台刷新 MCP / Skill 列表',
+      /if \(items\.length !== S\.mcp\.trashCount\) \{ S\.mcp\.trashCount = items\.length; syncMcpTrashUi\(items\.length\); \}/.test(appSrc)
+      && /if \(sig !== S\.mcp\.trashSig\) await renderMcpTrashList\(\)/.test(appSrc)
+      && /function refreshOnWindowActive\(\)[\s\S]*?loadMcp\(\)[\s\S]*?loadSkills\(\)[\s\S]*?syncTrashState\(\)/.test(appSrc));
+  }
+
+  console.log('== AC-60 删除后一键恢复行为（FR-67，纯 Node 夹具） ==');
+  {
+    const trash = require('../lib/trash');
+    const sessions = require('../lib/sessions');
+    const skills = require('../lib/skills');
+    const home = mkHome();
+    const trashDir = path.join(home, '.Trash');
+    fs.mkdirSync(trashDir, { recursive: true });
+
+    // ① trash.restoreFromTrash
+    const trashed = path.join(trashDir, 'restore-demo.txt');
+    fs.writeFileSync(trashed, 'hello', 'utf8');
+    const original = path.join(home, 'deep', 'dir', 'restore-demo.txt');
+    const r1 = trash.restoreFromTrash(trashed, original, { home, platform: 'darwin' });
+    ok('AC-60 restoreFromTrash 移回原位置并自动重建缺失父目录',
+      r1.ok === true && fs.readFileSync(original, 'utf8') === 'hello' && !fs.existsSync(trashed), JSON.stringify(r1));
+    const r2 = trash.restoreFromTrash(trashed, original, { home, platform: 'darwin' });
+    ok('AC-60 回收文件已不存在时返回 ok:false 并提示已不存在', r2.ok === false && /已不存在/.test(r2.error || ''), JSON.stringify(r2));
+    const outside = path.join(home, 'not-in-trash.txt');
+    fs.writeFileSync(outside, 'x', 'utf8');
+    const r3 = trash.restoreFromTrash(outside, path.join(home, 'x.txt'), { home, platform: 'darwin' });
+    ok('AC-60 不在废纸篓内的路径被拒绝且原文件不动',
+      r3.ok === false && /只能恢复废纸篓/.test(r3.error || '') && fs.existsSync(outside), JSON.stringify(r3));
+    const trashed2 = path.join(trashDir, 'exists.txt');
+    fs.writeFileSync(trashed2, 'new', 'utf8');
+    const orig2 = path.join(home, 'exists.txt');
+    fs.writeFileSync(orig2, 'old', 'utf8');
+    const r4 = trash.restoreFromTrash(trashed2, orig2, { home, platform: 'darwin' });
+    ok('AC-60 原位置已存在同名文件时不覆盖，回收文件保留',
+      r4.ok === false && /已存在/.test(r4.error || '') && fs.readFileSync(orig2, 'utf8') === 'old' && fs.existsSync(trashed2), JSON.stringify(r4));
+
+    // ② sessions.restoreSession
+    const h2 = mkHome();
+    const sid = '22222222-3333-4444-5555-666666666666';
+    const sfile = path.join(h2, '.claude', 'projects', '-tmp-proj', sid + '.jsonl');
+    fs.mkdirSync(path.dirname(sfile), { recursive: true });
+    fs.writeFileSync(sfile, [
+      JSON.stringify({ type: 'user', timestamp: '2026-12-19T01:00:00.000Z', cwd: '/tmp/proj', sessionId: sid, message: { role: 'user', content: '你好' } }),
+      JSON.stringify({ type: 'assistant', timestamp: '2026-12-19T01:00:05.000Z', sessionId: sid, message: { role: 'assistant', content: [{ type: 'text', text: '收到' }] } })
+    ].join('\n') + '\n', 'utf8');
+    const beforeSess = sessions.listSessions('claude', { home: h2 }).total;
+    const d1 = await sessions.deleteSession('claude', sid, { home: h2 });
+    ok('AC-60 夹具：会话删除前可列出，删除后原文件进入废纸篓', beforeSess === 1 && d1.ok === true && !fs.existsSync(sfile) && !!d1.trashed[0].to && fs.existsSync(d1.trashed[0].to), JSON.stringify({ beforeSess, d1 }));
+    const rr1 = await sessions.restoreSession(d1.trashed, { home: h2 });
+    ok('AC-60 sessions.restoreSession 把会话文件恢复回原路径并可重新列出',
+      rr1.ok === true && fs.existsSync(sfile) && sessions.listSessions('claude', { home: h2 }).total === 1, JSON.stringify(rr1));
+    const d2 = await sessions.deleteSession('claude', sid, { home: h2 });
+    fs.rmSync(d2.trashed[0].to, { force: true });
+    const rr2 = await sessions.restoreSession(d2.trashed, { home: h2 });
+    ok('AC-60 会话回收文件已被清空时恢复返回 ok:false 且提示已不存在',
+      rr2.ok === false && /已不存在/.test(rr2.error || '') && !fs.existsSync(sfile), JSON.stringify(rr2));
+    fs.rmSync(h2, { recursive: true, force: true });
+
+    // ③ skills.restoreDeletedSkill
+    const h3 = mkHome();
+    const w3 = (p, c) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, c, 'utf8'); };
+    const md = (name, body) => `---\nname: ${name}\ndescription: ${name} 描述\n---\n\n# ${body}\n`;
+    const sharedDir = path.join(h3, '.agents', 'skills', 'restore-skill');
+    w3(path.join(sharedDir, 'SKILL.md'), md('restore-skill', 'Restore Me'));
+    w3(path.join(sharedDir, 'scripts', 'run.py'), 'print(1)\n');
+    fs.mkdirSync(path.join(h3, '.claude', 'skills'), { recursive: true });
+    fs.symlinkSync(sharedDir, path.join(h3, '.claude', 'skills', 'restore-skill'), 'dir');
+    const beforeSkill = skills.listSkills({ home: h3 }).skills.find((s) => s.key === 'restore-skill');
+    const delAll = await skills.deleteSkill('restore-skill', { home: h3, targets: 'all' });
+    const items = (delAll.deleted || []).map((x) => ({ agentId: x.agentId, agentName: x.agentName, path: x.path, trashPath: x.trashedTo }));
+    ok('AC-60 夹具：Skill 删除全部位置后从列表消失', !!beforeSkill && delAll.ok === true && items.length >= 2 && items.every((i) => i.trashPath)
+      && !skills.listSkills({ home: h3 }).skills.some((s) => s.key === 'restore-skill'), JSON.stringify(items));
+    const rs1 = skills.restoreDeletedSkill(items, { home: h3 });
+    const afterSkill = skills.listSkills({ home: h3 }).skills.find((s) => s.key === 'restore-skill');
+    ok('AC-60 skills.restoreDeletedSkill 恢复目录与软链，Skill 重新出现在列表中',
+      rs1.ok === true && rs1.restored.length === items.length && !!afterSkill
+      && fs.existsSync(path.join(sharedDir, 'SKILL.md')) && fs.existsSync(path.join(sharedDir, 'scripts', 'run.py'))
+      && fs.lstatSync(path.join(h3, '.claude', 'skills', 'restore-skill')).isSymbolicLink(), JSON.stringify(rs1));
+    const delShared = await skills.deleteSkill('restore-skill', { home: h3, targets: ['shared'] });
+    const items2 = (delShared.deleted || []).map((x) => ({ agentId: x.agentId, agentName: x.agentName, path: x.path, trashPath: x.trashedTo }));
+    fs.mkdirSync(sharedDir, { recursive: true });
+    fs.writeFileSync(path.join(sharedDir, 'SKILL.md'), 'other', 'utf8');
+    const rs2 = skills.restoreDeletedSkill(items2, { home: h3 });
+    ok('AC-60 原位置已有同名目录时不覆盖并记入 failed',
+      rs2.ok === false && rs2.failed.length === 1 && /已存在/.test(rs2.failed[0].error || '') && fs.readFileSync(path.join(sharedDir, 'SKILL.md'), 'utf8') === 'other', JSON.stringify(rs2));
+    fs.rmSync(h3, { recursive: true, force: true });
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-61 恢复按钮界面接线（FR-67） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    ok('AC-61 渲染层定义三类删除结果状态 / 渲染 / 恢复函数',
+      ['setMcpLastDeleted', 'renderMcpDeleteResult', 'restoreMcpDeletion', 'renderSkillDeleteResult', 'restoreSkillDeletion', 'setSessionLastDeleted', 'renderSessionDeleteNotice', 'restoreSessionDeletion'].every((fn) => new RegExp('(?:async )?function ' + fn + '\\(').test(appSrc)));
+    ok('AC-61 仅在存在待恢复项时渲染「恢复」按钮（MCP / Skill / 会话）',
+      /if \(pending\.length\) html \+= `<div class="result-actions"><button class="btn sm primary" data-restore-mcp type="button">恢复<\/button>/.test(appSrc)
+      && /if \(pending\.length\) html \+= `<div class="result-actions"><button class="btn sm primary" data-restore-skill type="button">恢复<\/button>/.test(appSrc)
+      && /rb\.classList\.toggle\('hidden', !pending\.length\)/.test(appSrc));
+    ok('AC-61 恢复按钮事件绑定到恢复函数，并调用 mcpRestore / skillsRestore / sessionsRestore',
+      /#mcpResult'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-restore-mcp\]'\)[\s\S]*?restoreMcpDeletion\(\)/.test(appSrc)
+      && /#skillsResult'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-restore-skill\]'\)[\s\S]*?restoreSkillDeletion\(\)/.test(appSrc)
+      && /#btnSessionRestore'\)\.addEventListener\('click', restoreSessionDeletion\)/.test(appSrc)
+      && /window\.api\.mcpRestore\(it\.trashPath, false\)/.test(appSrc) && /window\.api\.skillsRestore\(/.test(appSrc) && /window\.api\.sessionsRestore\(/.test(appSrc));
+    ok('AC-61 恢复成功后刷新对应列表，恢复结果 / 清空状态逐项更新',
+      /async function restoreMcpDeletion\([\s\S]*?await loadMcp\(\)/.test(appSrc)
+      && /async function restoreSkillDeletion\([\s\S]*?await loadSkills\(\)/.test(appSrc)
+      && /async function restoreSessionDeletion\([\s\S]*?await loadSessionList\(d\.agentId \|\| S\.sessions\.agentId\)/.test(appSrc)
+      && /已从\$\{trashWord\(\)\}清除，不可恢复/.test(appSrc) && /已恢复到原位置/.test(appSrc));
+    ok('AC-61 index.html 会话提示条含恢复按钮（默认隐藏）与打开废纸篓按钮',
+      /id="btnSessionRestore"[^>]*class="[^"]*hidden|class="[^"]*hidden[^"]*"[^>]*id="btnSessionRestore"/.test(htmlSrc) && /id="btnOpenTrash"/.test(htmlSrc));
+    ok('AC-61 主进程注册 sessions:restore / skills:restore，preload 暴露 sessionsRestore / skillsRestore',
+      /ipcMain\.handle\('sessions:restore'/.test(mainSrc) && /ipcMain\.handle\('skills:restore'/.test(mainSrc)
+      && /sessionsRestore:/.test(preloadSrc) && /skillsRestore:/.test(preloadSrc));
   }
 
   console.log(`\n全部通过：${passed} 项`);

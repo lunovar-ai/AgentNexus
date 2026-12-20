@@ -28,7 +28,7 @@
   <div class="card wiz-step" data-step="1">
     <div class="step-tag">STEP 01 / 04</div>
     <h2>配置 AI 整理服务</h2>
-    <p class="lead">程序会扫描各 Agent 的全局记忆文件，再用你提供的 API Key 调用大模型，把重复、零散的内容合并精简成一份「全局记忆（通用版）」。Key 经系统安全存储（Keychain / DPAPI）加密后只保存在本机，不会上传到其他地方；整理时敏感信息会先脱敏再发往模型。</p>
+    <p class="lead">程序会扫描各 Agent 的全局记忆文件，再用你提供的 API Key 调用大模型，把重复、零散的内容合并精简成一份「全局记忆（通用版）」。Key 经本机加密后只保存在本机（密钥文件仅当前用户可读，不依赖系统钥匙串），不会上传到其他地方；整理时敏感信息会先脱敏再发往模型。</p>
     <div class="field">
       <label>服务商</label>
       <div class="seg" id="providerSeg">
@@ -319,7 +319,7 @@
 <div class="overlay hidden" id="modalSettings">
   <div class="modal">
     <h2>设置</h2>
-    <p class="lead">API Key 经系统安全存储（Keychain / DPAPI）加密保存在本机，用于调用模型整理记忆。为安全起见每次打开都不会回显已保存的 Key，留空保存则保持不变。</p>
+    <p class="lead">API Key 经本机加密保存在本机（密钥文件仅当前用户可读，不依赖系统钥匙串），用于调用模型整理记忆。为安全起见每次打开都不会回显已保存的 Key，留空保存则保持不变。</p>
     <div class="field">
       <label>服务商</label>
       <div class="seg" id="setProviderSeg">
@@ -465,7 +465,10 @@
     </div>
     <div class="sess-notice hidden" id="sessionsNotice">
       <div class="sess-notice-text" id="sessionsNoticeText"></div>
-      <button class="btn sm" id="btnOpenTrash" type="button">打开废纸篓</button>
+      <div class="notice-actions">
+        <button class="btn sm primary hidden" id="btnSessionRestore" type="button">恢复</button>
+        <button class="btn sm" id="btnOpenTrash" type="button">打开废纸篓</button>
+      </div>
     </div>
     <div id="sessionsListView">
       <div class="sess-tools">

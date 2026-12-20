@@ -33,11 +33,19 @@ contextBridge.exposeInMainWorld('api', {
   sessionsList: (agentId) => ipcRenderer.invoke('sessions:list', agentId),
   sessionsRead: (agentId, sessionId) => ipcRenderer.invoke('sessions:read', agentId, sessionId),
   sessionsDelete: (agentId, sessionId) => ipcRenderer.invoke('sessions:delete', { agentId, sessionId }),
+  sessionsRestore: (items) => ipcRenderer.invoke('sessions:restore', { items: items || [] }),
   openTrash: () => ipcRenderer.invoke('trash:open'),
+  trashStatus: (paths) => ipcRenderer.invoke('trash:status', { paths: paths || [] }),
+  onTrashChanged: (cb) => {
+    const handler = () => { try { cb(); } catch (e) { /* ignore */ } };
+    ipcRenderer.on('trash:changed', handler);
+    return () => ipcRenderer.removeListener('trash:changed', handler);
+  },
   skillsList: () => ipcRenderer.invoke('skills:list'),
   skillsRead: (key) => ipcRenderer.invoke('skills:read', key),
   skillsRegister: () => ipcRenderer.invoke('skills:register'),
   skillsDelete: (key, targets) => ipcRenderer.invoke('skills:delete', { key, targets }),
+  skillsRestore: (items) => ipcRenderer.invoke('skills:restore', { items: items || [] }),
   skillsWrite: (key, content, opts) => ipcRenderer.invoke('skills:write', Object.assign({ key, content }, opts || {})),
   marketSearch: (query, opts) => ipcRenderer.invoke('skills:marketSearch', Object.assign({ query }, opts || {})),
   marketDetail: (item) => ipcRenderer.invoke('skills:marketDetail', item),

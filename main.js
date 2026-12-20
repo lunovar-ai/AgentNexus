@@ -68,34 +68,33 @@ const DEFAULT_MEM_DIR = cfgLib.defaultMemoryDir({
   projectDir: PROJECT_DIR
 });
 
-// ---------- 密钥安全存储（FR-13 ~ FR-15） ----------
-let secrets = null;
-let sessionApiKey = ''; // 系统安全存储不可用时的会话内存 Key（不写 config.json）
+// ---------- 密钥安全存储（FR-13 ~ FR-15；2026-12-20 起改用本机密钥文件 AES-256-GCM，彻底不访问系统钥匙串） ----------
+let secrets = null;        // 本机密钥文件 AES-256-GCM（enc:v2:），重建 / 更新 App 后仍可解密
+let sessionApiKey = ''; // 本地密钥文件不可用时的会话内存 Key（不写 config.json）
 let keyMigrationError = null;
-let keyDecryptError = null; // 钥匙串被锁定 / 拒绝访问 / 条目丢失时的解密失败原因
+let keyDecryptError = null; // 本地密钥文件丢失 / 旧版钥匙串密文无法读取时的解密失败原因
 
 function initSecrets() {
-  let adapter = { isAvailable: () => false, backend: 'unavailable' };
-  try {
-    const { safeStorage } = require('electron');
-    adapter = {
-      backend: process.platform === 'darwin' ? 'Keychain' : (process.platform === 'win32' ? 'DPAPI' : 'safeStorage'),
-      isAvailable: () => { try { return safeStorage.isEncryptionAvailable(); } catch (e) { return false; } },
-      encrypt: (s) => safeStorage.encryptString(s),
-      decrypt: (buf) => safeStorage.decryptString(buf)
-    };
-  } catch (e) { /* 非 Electron 环境：不可用 */ }
-  secrets = secretsLib.createSecrets(adapter);
+  secrets = secretsLib.createLocalSecrets({ keyFilePath: secretsLib.localKeyPath(app.getPath('userData')) });
   return secrets;
 }
 
 // 从配置解析出明文 Key（仅主进程内存使用，绝不返回给渲染进程）
+// 注意：这里绝不调用系统钥匙串接口，避免 macOS 弹出「找不到储存 AgentMemoryHub Key 的钥匙串」等授权窗口
 function getApiKey(cfg) {
   keyDecryptError = null;
-  if (cfg && cfg.apiKeyEnc && secrets && secrets.available) {
-    try { return secrets.unseal(cfg.apiKeyEnc); }
-    catch (e) {
-      keyDecryptError = (e && e.message) || String(e);
+  if (cfg && cfg.apiKeyEnc) {
+    const enc = String(cfg.apiKeyEnc);
+    if (enc.startsWith(secretsLib.PREFIX_V2)) {
+      try { return secrets.unseal(enc); }
+      catch (e) {
+        keyDecryptError = (e && e.message) || String(e);
+        return sessionApiKey || '';
+      }
+    }
+    if (enc.startsWith(secretsLib.PREFIX)) {
+      // 旧版 enc:v1:（钥匙串加密）不再尝试解密，提示用户重新输入一次即可（之后保存为 enc:v2: 本机加密）
+      keyDecryptError = '旧版钥匙串加密的 API Key 已停用';
       return sessionApiKey || '';
     }
   }
@@ -104,8 +103,8 @@ function getApiKey(cfg) {
 }
 
 function keyDecryptHint() {
-  return '无法从系统钥匙串读取已保存的 API Key（可能钥匙串被锁定、访问被拒绝或钥匙串条目丢失）。'
-    + '请在「设置」中重新输入 API Key 并保存；若弹出钥匙串授权窗口，请输入 Mac 登录密码并点「始终允许」。';
+  return '无法解密已保存的 API Key（本地密钥文件可能丢失，或旧版钥匙串密文已停用）。'
+    + '请到「设置」重新输入一次 API Key 并保存；新版改为本机加密文件存储，完全不再访问系统钥匙串，之后更新 / 重建软件都不会再出现钥匙串提示。';
 }
 
 function withKeyHint(r) {
@@ -133,7 +132,7 @@ function storeApiKey(cfg, plain) {
   sessionApiKey = key;
   delete cfg.apiKey;
   delete cfg.apiKeyEnc;
-  return { stored: true, encrypted: false, error: '系统安全存储不可用，API Key 仅保留在本次会话内存中（不会写入明文配置）' };
+  return { stored: true, encrypted: false, error: '本地密钥文件不可用，API Key 仅保留在本次会话内存中（不会写入明文配置）' };
 }
 
 function getConfig() {
@@ -621,6 +620,13 @@ function registerIpc() {
     } catch (e) { return { ok: false, error: '删除 Skill 失败：' + ((e && e.message) || e) }; }
   });
 
+  ipcMain.handle('skills:restore', (_e, opts) => {
+    const o = opts || {};
+    try {
+      return skillsLib.restoreDeletedSkill(o.items, { home: HOME, platform: process.platform });
+    } catch (e) { return { ok: false, error: '恢复 Skill 失败：' + ((e && e.message) || e) }; }
+  });
+
   ipcMain.handle('skills:write', (_e, opts) => {
     const o = opts || {};
     try { return skillsLib.writeSkill(o.key, o.content, { home: HOME, scope: o.scope }); }
@@ -656,12 +662,19 @@ function registerIpc() {
     } catch (e) { return { ok: false, error: '安装 Skill 失败：' + ((e && e.message) || e), installed: [], failed: [] }; }
   });
 
-  // ---------- 会话记录删除（FR-52：一律移入系统废纸篓 / 回收站） ----------
+  // ---------- 会话记录删除 / 恢复（FR-52 / FR-67：一律移入系统废纸篓 / 回收站，可一键恢复原位置） ----------
   ipcMain.handle('sessions:delete', async (_e, opts) => {
     const o = opts || {};
     try {
       return await sessionsLib.deleteSession(o.agentId, o.sessionId, { home: HOME, trashItem: (p) => shell.trashItem(p) });
     } catch (e) { return { ok: false, error: '删除会话失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('sessions:restore', async (_e, opts) => {
+    const o = opts || {};
+    try {
+      return await sessionsLib.restoreSession(o.items, { home: HOME, platform: process.platform });
+    } catch (e) { return { ok: false, error: '恢复会话失败：' + ((e && e.message) || e) }; }
   });
 
   // ---------- MCP 管理（FR-56 ~ FR-62：扫描总览 / 详情预览与实时编辑 / 启停 / 新增与总库 / 同步 / 删除到废纸篓 / 还原） ----------
@@ -717,6 +730,21 @@ function registerIpc() {
     const o = opts || {};
     try { return mcpLib.restoreMcpFromTrash(o.trashPath, { home: HOME, memoryDir: getConfig().memoryDir, overwrite: !!o.overwrite }); }
     catch (e) { return { ok: false, error: '还原 MCP 失败：' + ((e && e.message) || e) }; }
+  });
+
+  // 查询指定废纸篓路径是否仍然存在（只认系统废纸篓内的路径；用于删除结果按具体文件实时同步，不靠总数猜）
+  ipcMain.handle('trash:status', (_e, opts) => {
+    const o = opts || {};
+    const paths = Array.isArray(o.paths) ? o.paths : [];
+    const exists = {};
+    const trashOpts = { home: HOME, platform: process.platform };
+    for (const p of paths) {
+      if (typeof p !== 'string' || !p) continue;
+      let ok = false;
+      try { ok = trashLib.isInTrash(p, trashOpts) && trashLib.existsL(p); } catch (e) { ok = false; }
+      exists[p] = ok;
+    }
+    return { ok: true, exists };
   });
 
   ipcMain.handle('trash:open', async () => {
@@ -918,6 +946,26 @@ function checkMissedSchedule() {
   } catch (e) { /* 忽略 */ }
 }
 
+// 监听系统废纸篓变化：用户在 Finder / 资源管理器里清空或删除回收文件时，实时通知界面同步（FR-66）
+let trashWatcher = null;
+function startTrashWatcher() {
+  try {
+    const root = trashLib.trashRootOf({ home: HOME, platform: process.platform });
+    if (!root) return;
+    fs.mkdirSync(root, { recursive: true });
+    let timer = null;
+    trashWatcher = fs.watch(root, { persistent: false }, () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        for (const w of BrowserWindow.getAllWindows()) {
+          try { if (!w.isDestroyed()) w.webContents.send('trash:changed'); } catch (e) { /* ignore */ }
+        }
+      }, 180);
+    });
+    trashWatcher.on('error', () => { /* 监听失败时由渲染层轮询兜底 */ });
+  } catch (e) { trashWatcher = null; }
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1040,
@@ -994,6 +1042,7 @@ app.whenReady().then(async () => {
   }
   createWindow();
   createTray();
+  startTrashWatcher();
   applySchedulerConfig(getConfig());
   checkMissedSchedule();
   app.on('activate', () => { showMainWindow(); });

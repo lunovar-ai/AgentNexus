@@ -51,16 +51,17 @@ const S = {
   schedule: null,
   native: { id: null, name: '', path: '', mode: '', confirm: false, tab: 'preview', files: [], currentPath: '', entryPath: '', entryExists: true },
   history: { versions: [], fromId: null, toId: null },
-  sessions: { agentId: null, agentName: '', supported: true, list: [], filter: '', note: '', detailId: null },
+  sessions: { agentId: null, agentName: '', supported: true, list: [], filter: '', note: '', detailId: null, lastDel: null },
   skills: {
     list: [], agents: [], total: 0, sourceTotal: 0, filter: '', agentFilter: '', loading: false,
-    tab: 'installed', currentKey: '', detail: null, del: null,
+    tab: 'installed', currentKey: '', detail: null, del: null, lastDel: null,
     market: { query: '', results: [], loading: false, current: null, detail: null, targets: ['shared'] }
   },
   mcp: {
     list: [], agents: [], registry: [], total: 0, sourceTotal: 0, enabledCount: 0, errors: [],
     filter: '', agentFilter: '', loading: false, detail: null, currentKey: '', sourceId: '',
-    tab: 'preview', reveal: false, addTransport: 'stdio', del: null, syncKey: '', trashCount: 0
+    tab: 'preview', reveal: false, addTransport: 'stdio', del: null, syncKey: '', trashCount: 0,
+    lastDel: null, trashSig: ''
   }
 };
 
@@ -196,7 +197,7 @@ async function init() {
   if (!S.cfg.initialized) startWizard();
   else {
     await showDash();
-    if (S.keyDecryptError) toast('无法从系统钥匙串读取已保存的 API Key，请在「设置」中重新填写', true);
+    if (S.keyDecryptError) toast('无法解密已保存的 API Key，请在「设置」中重新输入', true);
   }
 }
 
@@ -306,7 +307,7 @@ function startWizard() {
     '）：在访达 / 资源管理器里直接可见，方便随时打开和编辑，也会被系统备份。也可以点「更改位置…」改成任意文件夹。';
   $('#dirPath').textContent = S.wiz.memoryDir;
   $('#step4Path').textContent = S.wiz.memoryDir;
-  $('#cfgPathHint').textContent = '经系统安全存储加密（Keychain / DPAPI），不写明文';
+  $('#cfgPathHint').textContent = '经本机加密保存（AES-256-GCM），不写明文、不依赖系统钥匙串';
   $$('.wiz-step').forEach((el) => el.classList.toggle('hidden', Number(el.dataset.step) !== 1));
   renderPills();
 }
@@ -849,14 +850,14 @@ async function openSettings() {
   // 安全起见每次打开都清空 Key 输入框，不回显已保存的 Key；留空保存则保持原 Key 不变
   $('#setApiKey').value = '';
   if (S.keyDecryptError) {
-    $('#setApiKey').placeholder = '已保存的 API Key 无法从钥匙串读取，请重新输入';
+    $('#setApiKey').placeholder = '已保存的 API Key 无法解密，请重新输入';
   } else {
     $('#setApiKey').placeholder = S.cfg.hasApiKey ? ('已保存 Key' + (S.cfg.apiKeyMasked ? ' ' + S.cfg.apiKeyMasked : '') + '（留空保持不变，输入新 Key 可替换）') : 'sk-...';
   }
   const kh = $('#setKeyHint');
   if (kh) {
     kh.textContent = S.keyDecryptError
-      ? '无法从系统钥匙串读取已保存的 API Key（可能钥匙串被锁定、访问被拒绝或钥匙串条目丢失）。请重新输入 API Key 并保存；若弹出钥匙串授权窗口，请输入 Mac 登录密码并点「始终允许」。'
+      ? '无法解密已保存的 API Key（本地密钥文件可能丢失，或旧版钥匙串密文已停用）。请重新输入一次 API Key 并保存；新版改为本机加密文件存储，完全不再访问系统钥匙串，之后更新软件也不会再出现钥匙串提示。'
       : '';
     kh.classList.toggle('hidden', !S.keyDecryptError);
   }
@@ -1273,7 +1274,7 @@ async function loadSessionList(id) {
 
 async function openSessions(id) {
   const a = S.status.find((x) => x.id === id) || { id, name: id };
-  S.sessions = { agentId: id, agentName: a.name, supported: true, list: [], filter: '', note: '', truncated: false, detailId: null };
+  S.sessions = { agentId: id, agentName: a.name, supported: true, list: [], filter: '', note: '', truncated: false, detailId: null, lastDel: null };
   $('#sessionsTitle').textContent = `「${a.name}」会话记录`;
   $('#sessionsLead').textContent = '正在读取本地会话记录…';
   $('#sessionsSearch').value = '';
@@ -1347,22 +1348,72 @@ function trashWord() {
   return S.info && S.info.platform === 'win32' ? '回收站' : '废纸篓';
 }
 
-// 删除后提示：会话记录被移到了哪里（废纸篓路径 / 回收站）
-function showSessionsNotice(title, res) {
-  const isWin = !!(S.info && S.info.platform === 'win32');
-  const trashDir = (res && res.trashDir) || '';
-  const items = (res && res.trashed) || [];
-  const failed = (res && res.failed) || [];
-  const rows = items.map((t) => `<div class="mono sess-notice-path">${esc(t.from)} → ${esc(t.to || (isWin ? '系统回收站' : trashDir))}</div>`).join('');
-  const failRows = failed.length ? `<div class="sess-notice-fail">另有 ${failed.length} 项未能移入：${failed.map((f) => esc(f.error || f.from)).join('；')}</div>` : '';
-  $('#sessionsNoticeText').innerHTML =
-    `已移入${isWin ? '回收站' : '废纸篓'}（可还原）：` + rows + failRows;
-  $('#btnOpenTrash').textContent = isWin ? '打开回收站' : '打开废纸篓';
-  $('#sessionsNotice').classList.remove('hidden');
+// 会话记录删除结果 / 恢复（FR-52 / FR-66 / FR-67）
+// S.sessions.lastDel = { title, agentId, items:[{from,to,state:'pending'|'restored'|'gone',lastError?}], failed:[] }
+function setSessionLastDeleted(title, res) {
+  S.sessions.lastDel = {
+    title: title || '',
+    agentId: S.sessions.agentId,
+    items: ((res && res.trashed) || []).map((t) => ({ from: t.from, to: t.to || '', state: t.to ? 'pending' : 'gone' })),
+    failed: ((res && res.failed) || []).slice()
+  };
+}
+
+function renderSessionDeleteNotice() {
+  const d = S.sessions.lastDel;
+  const el = $('#sessionsNotice');
+  if (!d || !el) return;
+  const pending = d.items.filter((i) => i.state === 'pending');
+  const restored = d.items.filter((i) => i.state === 'restored');
+  const gone = d.items.filter((i) => i.state === 'gone');
+  const rows = (arr) => arr.map((t) => `<div class="mono sess-notice-path">${esc(t.from)}${t.state === 'pending' ? ' → ' + esc(t.to) : (t.state === 'gone' ? '（已从' + trashWord() + '清除，不可恢复）' : '')}</div>`).join('');
+  let text = '';
+  if (pending.length) text += `已移入${trashWord()}（可恢复）：` + rows(pending);
+  if (restored.length) text += (text ? '' : '') + `已恢复到原位置：` + rows(restored);
+  if (gone.length) text += (pending.length || restored.length ? '' : `${trashWord()}已清空：该会话记录已被彻底删除（不可再恢复）。`) + (pending.length || restored.length ? rows(gone) : '');
+  if (d.failed && d.failed.length) text += `<div class="sess-notice-fail">另有 ${d.failed.length} 项未能移入：${d.failed.map((f) => esc(f.error || f.from)).join('；')}</div>`;
+  $('#sessionsNoticeText').innerHTML = text;
+  $('#btnOpenTrash').textContent = '打开' + trashWord();
+  const rb = $('#btnSessionRestore');
+  if (rb) {
+    rb.classList.toggle('hidden', !pending.length);
+    rb.disabled = false;
+    rb.textContent = '恢复';
+  }
+  el.classList.remove('hidden');
+}
+
+async function restoreSessionDeletion() {
+  const d = S.sessions.lastDel;
+  if (!d) return;
+  const pending = d.items.filter((i) => i.state === 'pending');
+  if (!pending.length) return;
+  const btn = $('#btnSessionRestore');
+  if (btn) { btn.disabled = true; btn.textContent = '正在恢复…'; }
+  try {
+    const r = await window.api.sessionsRestore(pending.map((i) => ({ from: i.from, to: i.to })));
+    const okFrom = new Set(((r && r.restored) || []).map((x) => x.from));
+    const failMap = new Map(((r && r.failed) || []).map((f) => [f.from, f.error]));
+    for (const it of pending) {
+      if (okFrom.has(it.from)) it.state = 'restored';
+      else {
+        const err = failMap.get(it.from) || (r && r.error) || '恢复失败';
+        if (/已不存在|不存在/.test(err)) it.state = 'gone'; else it.lastError = err;
+      }
+    }
+    renderSessionDeleteNotice();
+    const hard = pending.filter((i) => i.state === 'pending' && i.lastError);
+    if (hard.length) toast(hard[0].lastError, true);
+    else toast(`已恢复 ${okFrom.size} 项到原位置`);
+    await loadSessionList(d.agentId || S.sessions.agentId);
+  } catch (e) {
+    toast((e && e.message) || String(e), true);
+    renderSessionDeleteNotice();
+  }
 }
 
 /* ===================== 左滑露出删除 + 两次点击确认（FR-65：MCP 列表 / 会话列表） ===================== */
-const SWIPE_ACTION_W = 108;
+const SWIPE_ACTION_W = 104;
 let swipeOpenRow = null;
 let swipeConfirmTimer = null;
 let swipeConfirmBtn = null;
@@ -1529,9 +1580,10 @@ async function deleteSessionBySwipe(sessionId) {
   if (!r || !r.ok) { toast((r && r.error) || '删除会话失败', true); resetSwipeConfirm(); return; }
   resetSwipeConfirm();
   swipeOpenRow = null;
-  showSessionsNotice(item.title || sessionId, r);
+  setSessionLastDeleted(item.title || sessionId, r);
+  renderSessionDeleteNotice();
   await loadSessionList(st.agentId);
-  toast(`已移入${trashWord()}，可还原`);
+  toast(`已移入${trashWord()}，可点击「恢复」还原`);
 }
 
 // 会话详情页删除键：同样两次点击确认
@@ -1556,10 +1608,11 @@ async function deleteSessionFromDetail(sessionId) {
     const r = await window.api.sessionsDelete(st.agentId, sessionId);
     if (!r || !r.ok) { toast((r && r.error) || '删除会话失败', true); resetSessionDetailDelete(); return; }
     resetSessionDetailDelete();
-    showSessionsNotice(item.title || sessionId, r);
+    setSessionLastDeleted(item.title || sessionId, r);
+    renderSessionDeleteNotice();
     showSessionsView(false);
     await loadSessionList(st.agentId);
-    toast(`已移入${trashWord()}，可还原`);
+    toast(`已移入${trashWord()}，可点击「恢复」还原`);
   } catch (e) {
     toast((e && e.message) || String(e), true);
     resetSessionDetailDelete();
@@ -1652,15 +1705,66 @@ async function deleteSkillBySwipe(key) {
   resetSwipeConfirm();
   swipeOpenRow = null;
   if (S.skills.currentKey === key) { S.skills.detail = null; $('#modalSkill').classList.add('hidden'); }
-  const box = $('#skillsResult');
-  box.className = 'skill-result';
-  box.innerHTML = `已将「${esc(s.name)}」移入${trashWord()} <b>${esc((r.deleted || []).length)}</b> 处（可还原）：` +
-    (r.deleted || []).map((x) => `<div class="mono">${esc(x.agentName)} · ${esc(shortPath(x.trashedTo || r.trashDir || trashWord()))}</div>`).join('') +
-    ((r.failed && r.failed.length) ? `<ul>${r.failed.map((f) => `<li>${esc(f.agentName || f.agentId)} · ${esc(f.path || '')}：${esc(f.error)}</li>`).join('')}</ul>` : '') +
-    `<div style="margin-top:6px"><button class="btn sm" data-open-trash type="button">打开${trashWord()}</button></div>`;
-  box.classList.remove('hidden');
+  S.skills.lastDel = {
+    name: s.name, key,
+    items: (r.deleted || []).map((x) => ({ agentId: x.agentId, agentName: x.agentName || x.agentId, path: x.path, trashPath: x.trashedTo || '', state: x.trashedTo ? 'pending' : 'gone' })),
+    failed: (r.failed || []).slice()
+  };
+  renderSkillDeleteResult();
   await loadSkills();
-  toast(`已移入${trashWord()} ${(r.deleted || []).length} 处，可还原`);
+  toast(`已移入${trashWord()} ${(r.deleted || []).length} 处，可点击「恢复」还原`);
+}
+
+// Skill 删除结果（FR-67）：按具体回收文件状态渲染，待恢复项提供「恢复」按钮
+function renderSkillDeleteResult() {
+  const d = S.skills.lastDel;
+  const box = $('#skillsResult');
+  if (!d || !box) return;
+  const pending = d.items.filter((i) => i.state === 'pending');
+  const restored = d.items.filter((i) => i.state === 'restored');
+  const gone = d.items.filter((i) => i.state === 'gone');
+  const row = (i, suffix) => `<div class="mono">${esc(i.agentName || i.agentId || '')} · ${esc(shortPath(i.path || ''))}${suffix || ''}</div>`;
+  let html = '';
+  if (pending.length) html += `已将「${esc(d.name)}」移入${trashWord()} <b>${pending.length}</b> 处（可恢复）：` + pending.map((i) => row(i, '')).join('');
+  if (restored.length) html += (pending.length ? '<div style="margin-top:4px"></div>' : '') + `已恢复「${esc(d.name)}」到原位置：` + restored.map((i) => row(i, '')).join('');
+  if (gone.length) {
+    if (!pending.length && !restored.length) html += `${trashWord()}已清空：已删除的 Skill 回收文件已被清除，「${esc(d.name)}」已彻底删除（不可再恢复）。`;
+    else html += gone.map((i) => row(i, `（已从${trashWord()}清除，不可恢复）`)).join('');
+  }
+  if (d.failed && d.failed.length) html += `<ul>${d.failed.map((f) => `<li>${esc(f.agentName || f.agentId)} · ${esc(f.path || '')}：${esc(f.error)}</li>`).join('')}</ul>`;
+  if (pending.length) html += `<div class="result-actions"><button class="btn sm primary" data-restore-skill type="button">恢复</button><button class="btn sm" data-open-trash type="button">打开${trashWord()}</button></div>`;
+  box.className = 'skill-result';
+  box.innerHTML = html;
+  box.classList.remove('hidden');
+}
+
+async function restoreSkillDeletion() {
+  const d = S.skills.lastDel;
+  if (!d) return;
+  const pending = d.items.filter((i) => i.state === 'pending');
+  if (!pending.length) return;
+  const btn = $('#skillsResult [data-restore-skill]');
+  if (btn) { btn.disabled = true; btn.textContent = '正在恢复…'; }
+  try {
+    const r = await window.api.skillsRestore(pending.map((i) => ({ agentId: i.agentId, agentName: i.agentName, path: i.path, trashPath: i.trashPath })));
+    const okPaths = new Set(((r && r.restored) || []).map((x) => x.trashPath));
+    const failMap = new Map(((r && r.failed) || []).map((f) => [f.path, f.error]));
+    for (const it of pending) {
+      if (okPaths.has(it.trashPath)) it.state = 'restored';
+      else {
+        const err = failMap.get(it.path) || (r && r.error) || '恢复失败';
+        if (/已不存在|不存在/.test(err)) it.state = 'gone'; else it.lastError = err;
+      }
+    }
+    renderSkillDeleteResult();
+    const hard = pending.filter((i) => i.state === 'pending' && i.lastError);
+    if (hard.length) toast(hard[0].lastError, true);
+    else toast(`已恢复 ${okPaths.size} 处到原位置`);
+    await loadSkills();
+  } catch (e) {
+    toast((e && e.message) || String(e), true);
+    renderSkillDeleteResult();
+  }
 }
 
 /* ---------- Skill 详情：预览 / 实时编辑 / 保存即生效 / 删除（FR-49 / FR-51） ---------- */
@@ -1840,13 +1944,13 @@ async function confirmSkillDelete() {
       errBox.classList.remove('hidden');
       return;
     }
-    // 在 Skill 管理界面顶部持久提示去向
-    const box = $('#skillsResult');
-    box.className = 'skill-result';
-    box.innerHTML = `已移入废纸篓 <b>${esc((r.deleted || []).length)}</b> 处（可还原）：` +
-      (r.deleted || []).map((x) => `<div class="mono">${esc(x.agentName)} · ${esc(shortPath(x.path))} → ${esc(shortPath(x.trashedTo || r.trashDir || '废纸篓'))}</div>`).join('') +
-      ((r.failed && r.failed.length) ? `<ul>${r.failed.map((f) => `<li>${esc(f.agentName)} · ${esc(f.path)}：${esc(f.error)}</li>`).join('')}</ul>` : '');
-    box.classList.remove('hidden');
+    // 在 Skill 管理界面顶部持久提示去向，并提供「恢复」按钮（FR-67）
+    S.skills.lastDel = {
+      name: del.name, key: del.key,
+      items: (r.deleted || []).map((x) => ({ agentId: x.agentId, agentName: x.agentName || x.agentId, path: x.path, trashPath: x.trashedTo || '', state: x.trashedTo ? 'pending' : 'gone' })),
+      failed: (r.failed || []).slice()
+    };
+    renderSkillDeleteResult();
     $('#modalSkillDelete').classList.add('hidden');
     await loadSkills();
     if (r.remaining) {
@@ -1855,7 +1959,7 @@ async function confirmSkillDelete() {
       S.skills.detail = null;
       $('#modalSkill').classList.add('hidden');
     }
-    toast(`已移入废纸篓 ${(r.deleted || []).length} 处`);
+    toast(`已移入${trashWord()} ${(r.deleted || []).length} 处，可点击「恢复」还原`);
   } catch (e) {
     toast((e && e.message) || String(e), true);
   } finally {
@@ -2082,14 +2186,6 @@ async function loadMcp() {
 function syncMcpTrashUi(n) {
   const btn = $('#btnMcpTrash');
   if (btn) btn.textContent = n ? `废纸篓回收（${n}）` : '废纸篓回收';
-  // 废纸篓已被清空：把之前「可还原」的删除结果更新为「已彻底删除」，避免界面停留在旧状态
-  if (n === 0) {
-    const box = $('#mcpResult');
-    if (box && !box.classList.contains('hidden') && box.querySelector('[data-open-trash]')) {
-      box.className = 'skill-result';
-      box.innerHTML = '废纸篓已清空：已删除的 MCP 回收文件已被清除，相关 MCP 已彻底删除（不可再还原）。';
-    }
-  }
 }
 
 async function refreshMcpTrashCount() {
@@ -2099,6 +2195,73 @@ async function refreshMcpTrashCount() {
     S.mcp.trashCount = n;
     syncMcpTrashUi(n);
   } catch (e) { /* ignore */ }
+}
+
+// MCP 删除结果 / 恢复（FR-66 / FR-67）：按每个回收文件的实际存在状态渲染，不靠废纸篓总数猜
+function setMcpLastDeleted(name, key, res) {
+  S.mcp.lastDel = {
+    name: name || key || '', key: key || '',
+    items: ((res && res.deleted) || []).map((x) => ({
+      agentId: x.agentId, agentName: x.agentName || x.agentId,
+      trashPath: x.trashedTo || '', state: x.trashedTo ? 'pending' : 'gone'
+    })),
+    failed: ((res && res.failed) || []).slice()
+  };
+}
+
+function renderMcpDeleteResult() {
+  const d = S.mcp.lastDel;
+  const box = $('#mcpResult');
+  if (!d || !box) return;
+  const pending = d.items.filter((i) => i.state === 'pending');
+  const restored = d.items.filter((i) => i.state === 'restored');
+  const gone = d.items.filter((i) => i.state === 'gone');
+  const row = (i, suffix) => `<div class="mono">${esc(i.agentName || i.agentId || '')} · ${esc(shortPath(i.trashPath || ''))}${suffix || ''}</div>`;
+  let html = '';
+  if (pending.length) html += `已将「${esc(d.name)}」移入${trashWord()} <b>${pending.length}</b> 处（可恢复）：` + pending.map((i) => row(i, '')).join('');
+  if (restored.length) html += (pending.length ? '<div style="margin-top:4px"></div>' : '') + `已恢复「${esc(d.name)}」到原位置：` + restored.map((i) => row(i, '')).join('');
+  if (gone.length) {
+    if (!pending.length && !restored.length) html += `${trashWord()}已清空：已删除的 MCP 回收文件已被清除，「${esc(d.name)}」已彻底删除（不可再恢复）。`;
+    else html += gone.map((i) => row(i, `（已从${trashWord()}清除，不可恢复）`)).join('');
+  }
+  if (d.failed && d.failed.length) html += `<ul>${d.failed.map((f) => `<li>${esc(f.agentName || f.agentId)}：${esc(f.error)}</li>`).join('')}</ul>`;
+  if (pending.length) html += `<div class="result-actions"><button class="btn sm primary" data-restore-mcp type="button">恢复</button><button class="btn sm" data-open-trash type="button">打开${trashWord()}</button></div>`;
+  box.className = 'skill-result';
+  box.innerHTML = html;
+  box.classList.remove('hidden');
+}
+
+async function restoreMcpDeletion() {
+  const d = S.mcp.lastDel;
+  if (!d) return;
+  const pending = d.items.filter((i) => i.state === 'pending');
+  if (!pending.length) return;
+  const btn = $('#mcpResult [data-restore-mcp]');
+  if (btn) { btn.disabled = true; btn.textContent = '正在恢复…'; }
+  try {
+    const errors = [];
+    for (const it of pending) {
+      const r = await window.api.mcpRestore(it.trashPath, false);
+      if (r && r.ok) it.state = 'restored';
+      else {
+        const msg = (r && r.error) || '恢复失败';
+        if (/已不存在|不存在/.test(msg)) it.state = 'gone';
+        else { it.lastError = msg; errors.push(it.agentName + '：' + msg); }
+      }
+    }
+    renderMcpDeleteResult();
+    if (errors.length) toast(errors[0], true);
+    else {
+      const restoredCount = d.items.filter((i) => i.state === 'restored').length;
+      const goneCount = d.items.filter((i) => i.state === 'gone').length;
+      toast(goneCount ? `已恢复 ${restoredCount} 处，另有 ${goneCount} 处已不在${trashWord()}` : `已恢复 ${restoredCount} 处到原位置`);
+    }
+    await loadMcp();
+    if (!$('#modalMcpTrash').classList.contains('hidden')) await renderMcpTrashList();
+  } catch (e) {
+    toast((e && e.message) || String(e), true);
+    renderMcpDeleteResult();
+  }
 }
 
 function renderMcpList() {
@@ -2164,16 +2327,11 @@ async function deleteMcpBySwipe(key) {
   resetSwipeConfirm();
   swipeOpenRow = null;
   if (S.mcp.currentKey === key) { S.mcp.detail = null; $('#modalMcp').classList.add('hidden'); }
-  const box = $('#mcpResult');
-  box.className = 'skill-result';
-  box.innerHTML = `已将「${esc(s.name)}」移入${trashWord()} <b>${esc((r.deleted || []).length)}</b> 处（可还原）：` +
-    (r.deleted || []).map((x) => `<div class="mono">${esc(x.agentName)} · ${esc(shortPath(x.trashedTo || r.trashDir || trashWord()))}</div>`).join('') +
-    ((r.failed && r.failed.length) ? `<ul>${r.failed.map((f) => `<li>${esc(f.agentName || f.agentId)}：${esc(f.error)}</li>`).join('')}</ul>` : '') +
-    `<div style="margin-top:6px"><button class="btn sm" data-open-trash type="button">打开${trashWord()}</button></div>`;
-  box.classList.remove('hidden');
+  setMcpLastDeleted(s.name, key, r);
+  renderMcpDeleteResult();
   await loadMcp();
   refreshMcpTrashCount();
-  toast(`已移入${trashWord()} ${(r.deleted || []).length} 处，可在「废纸篓回收」还原`);
+  toast(`已移入${trashWord()} ${(r.deleted || []).length} 处，可点击「恢复」还原`);
 }
 
 function currentMcpInstall() {
@@ -2556,18 +2714,13 @@ async function confirmMcpDelete() {
       errBox.classList.remove('hidden');
       return;
     }
-    const box = $('#mcpResult');
-    box.className = 'skill-result';
-    box.innerHTML = `已移入废纸篓 <b>${esc((r.deleted || []).length)}</b> 处（可还原）：` +
-      (r.deleted || []).map((x) => `<div class="mono">${esc(x.agentName)} · ${esc(shortPath(x.trashedTo || r.trashDir || '废纸篓'))}</div>`).join('') +
-      ((r.failed && r.failed.length) ? `<ul>${r.failed.map((f) => `<li>${esc(f.agentName || f.agentId)}：${esc(f.error)}</li>`).join('')}</ul>` : '') +
-      '<div style="margin-top:6px"><button class="btn sm" data-open-trash type="button">打开废纸篓</button></div>';
-    box.classList.remove('hidden');
+    setMcpLastDeleted(del.name, del.key, r);
+    renderMcpDeleteResult();
     $('#modalMcpDelete').classList.add('hidden');
     await loadMcp();
     if (r.remaining) await openMcpDetail(del.key);
     else { S.mcp.detail = null; $('#modalMcp').classList.add('hidden'); }
-    toast(`已移入废纸篓 ${(r.deleted || []).length} 处`);
+    toast(`已移入${trashWord()} ${(r.deleted || []).length} 处，可点击「恢复」还原`);
   } catch (e) {
     toast((e && e.message) || String(e), true);
   } finally {
@@ -2590,6 +2743,7 @@ async function renderMcpTrashList() {
     const r = await window.api.mcpTrashList();
     const items = (r && r.ok && r.items) || [];
     S.mcp.trashCount = items.length;
+    S.mcp.trashSig = items.map((i) => i.trashPath).join('|');
     syncMcpTrashUi(items.length);
     if (!items.length) {
       box.innerHTML = `<div class="skill-empty">${r && r.supported === false ? 'Windows 回收站不支持读取，请手动从回收站还原回收文件。' : '废纸篓里没有 MCP 回收文件。'}</div>`;
@@ -2621,9 +2775,13 @@ async function restoreMcpFromTrash(trashPath) {
     return;
   }
   box.className = 'skill-result';
-  box.innerHTML = `已还原「${esc(r.restored.name)}」到 ${esc(r.restored.agentName)}：<div class="mono">${esc(shortPath(r.restored.path))}</div>`;
+  box.innerHTML = `已恢复「${esc(r.restored.name)}」到 ${esc(r.restored.agentName)}：<div class="mono">${esc(shortPath(r.restored.path))}</div>`;
   box.classList.remove('hidden');
-  toast('已还原到原配置文件');
+  toast('已恢复到原配置文件');
+  if (S.mcp.lastDel) {
+    const it = S.mcp.lastDel.items.find((x) => x.trashPath === trashPath);
+    if (it && it.state === 'pending') { it.state = 'restored'; renderMcpDeleteResult(); }
+  }
   await renderMcpTrashList();
   await loadMcp();
   if (S.mcp.currentKey && !$('#modalMcp').classList.contains('hidden')) {
@@ -2733,6 +2891,7 @@ function bindV2() {
     const r = await window.api.openTrash();
     if (r && !r.ok) toast(r.error || '打开废纸篓失败', true);
   });
+  $('#btnSessionRestore').addEventListener('click', restoreSessionDeletion);
   $('#btnSessionsClose').addEventListener('click', () => $('#modalSessions').classList.add('hidden'));
   $('#modalSessions').addEventListener('click', (e) => { if (e.target.id === 'modalSessions') $('#modalSessions').classList.add('hidden'); });
 
@@ -2766,6 +2925,7 @@ function bindV2() {
     await openSkillDetail(it.dataset.skillKey);
   });
   $('#skillsResult').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-restore-skill]')) { await restoreSkillDeletion(); return; }
     if (e.target.closest('[data-open-trash]')) { const r = await window.api.openTrash(); if (r && !r.ok) toast(r.error || '打开废纸篓失败', true); }
   });
   $('#btnSkillClose').addEventListener('click', () => $('#modalSkill').classList.add('hidden'));
@@ -2829,6 +2989,7 @@ function bindV2() {
     await openMcpDetail(it.dataset.mcpKey);
   });
   $('#mcpResult').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-restore-mcp]')) { await restoreMcpDeletion(); return; }
     if (e.target.closest('[data-open-trash]')) { const r = await window.api.openTrash(); if (r && !r.ok) toast(r.error || '打开废纸篓失败', true); }
   });
   $('#btnMcpClose').addEventListener('click', () => $('#modalMcp').classList.add('hidden'));
@@ -3115,19 +3276,75 @@ function initModalBehavior() {
   syncModalOpenState();
 }
 
-/* ===================== 窗口回到前台时同步外部变更（废纸篓清空 / 文件被外部修改，FR-66） ===================== */
+/* ===================== 废纸篓实时同步（FR-66）：按具体回收文件判断，不靠废纸篓总数 ===================== */
+let trashSyncing = false;
+let trashPollTimer = null;
+
+function trackedTrashPaths() {
+  const out = [];
+  for (const d of [S.mcp.lastDel, S.skills.lastDel]) {
+    if (!d) continue;
+    for (const it of d.items || []) if (it.state === 'pending' && it.trashPath) out.push(it.trashPath);
+  }
+  if (S.sessions.lastDel) {
+    for (const it of S.sessions.lastDel.items || []) if (it.state === 'pending' && it.to) out.push(it.to);
+  }
+  return Array.from(new Set(out));
+}
+
+async function syncTrashState() {
+  if (trashSyncing || document.hidden) return;
+  trashSyncing = true;
+  try {
+    const paths = trackedTrashPaths();
+    if (paths.length) {
+      const r = await window.api.trashStatus(paths);
+      const ex = (r && r.ok && r.exists) || {};
+      const apply = (d, key) => {
+        let changed = false;
+        if (!d) return false;
+        for (const it of d.items || []) {
+          if (it.state === 'pending' && it[key] && ex[it[key]] === false) { it.state = 'gone'; changed = true; }
+        }
+        return changed;
+      };
+      const changedMcp = apply(S.mcp.lastDel, 'trashPath');
+      const changedSkill = apply(S.skills.lastDel, 'trashPath');
+      const changedSess = apply(S.sessions.lastDel, 'to');
+      if (changedMcp) renderMcpDeleteResult();
+      if (changedSkill) renderSkillDeleteResult();
+      if (changedSess) renderSessionDeleteNotice();
+    }
+    if (!$('#viewMcp').classList.contains('hidden') || !$('#modalMcpTrash').classList.contains('hidden')) {
+      const tr = await window.api.mcpTrashList();
+      const items = (tr && tr.ok && tr.items) || [];
+      if (items.length !== S.mcp.trashCount) { S.mcp.trashCount = items.length; syncMcpTrashUi(items.length); }
+      if (!$('#modalMcpTrash').classList.contains('hidden')) {
+        const sig = items.map((i) => i.trashPath).join('|');
+        if (sig !== S.mcp.trashSig) await renderMcpTrashList();
+      }
+    }
+  } catch (e) { /* ignore */ } finally { trashSyncing = false; }
+}
+
 function refreshOnWindowActive() {
   if (document.hidden) return;
-  if (!$('#viewMcp').classList.contains('hidden')) {
-    loadMcp();
-    if (!$('#modalMcpTrash').classList.contains('hidden')) renderMcpTrashList();
-  }
+  if (!$('#viewMcp').classList.contains('hidden')) loadMcp();
   if (!$('#viewSkills').classList.contains('hidden')) loadSkills();
+  if (!$('#modalMcpTrash').classList.contains('hidden')) renderMcpTrashList();
+  syncTrashState();
+}
+
+// 主进程 fs.watch 推送 + 1.5 秒轮询兜底 + 窗口回到前台：保证废纸篓外部清空 / 恢复时界面实时同步
+function startTrashSync() {
+  window.addEventListener('focus', refreshOnWindowActive);
+  document.addEventListener('visibilitychange', refreshOnWindowActive);
+  if (window.api.onTrashChanged) window.api.onTrashChanged(() => { syncTrashState(); });
+  if (trashPollTimer) clearInterval(trashPollTimer);
+  trashPollTimer = setInterval(() => { if (!document.hidden) syncTrashState(); }, 1500);
 }
 
 /* ===================== 启动 ===================== */
-window.addEventListener('focus', refreshOnWindowActive);
-document.addEventListener('visibilitychange', refreshOnWindowActive);
 window.addEventListener('DOMContentLoaded', async () => {
   initModalBehavior();
   bindSwipeGestures();
@@ -3135,6 +3352,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   bindDash();
   bindV2();
   bindMdLinkClicks();
+  startTrashSync();
   try { await init(); }
   catch (e) { toast('初始化失败：' + ((e && e.message) || e), true); }
 });

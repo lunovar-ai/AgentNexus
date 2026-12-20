@@ -57,29 +57,14 @@ async function mcpMarketSearch() {
   }
 }
 
-async function mcpMarketLoadMore() {
+function mcpMarketGoPage(page) {
   const m = S.mcp.market;
-  if (m.loadingMore || !m.hasMore || !m.cursor) return;
-  m.loadingMore = true;
-  const btn = $('#btnMcpMarketLoadMore');
-  if (btn) btn.disabled = true;
-  try {
-    const r = await window.api.mcpMarketSearch(m.query, { limit: 100, cursor: m.cursor });
-    if (r && r.ok) {
-      const seen = new Set((m.results || []).map((s) => s.id));
-      for (const s of (r.servers || [])) {
-        if (!seen.has(s.id)) { m.results.push(s); seen.add(s.id); }
-      }
-      m.cursor = r.nextCursor || '';
-      m.hasMore = !!m.cursor;
-      m.page += 1;
-      renderMcpMarketList();
-    }
-  } catch (e) { toast((e && e.message) || String(e), true); }
-  finally {
-    m.loadingMore = false;
-    if (btn) btn.disabled = false;
-  }
+  const size = mcpMarketPageSizeOf();
+  const pages = Math.max(1, Math.ceil((m.results || []).length / size));
+  m.page = Math.min(Math.max(0, Number(page) || 0), pages - 1);
+  renderMcpMarketList();
+  const listEl = $('#mcpMarketList');
+  if (listEl) listEl.scrollTop = 0;
 }
 
 function renderMcpMarketList() {
@@ -88,10 +73,13 @@ function renderMcpMarketList() {
   const size = mcpMarketPageSizeOf();
   if (m.pageSize !== size) { m.pageSize = size; m.page = 0; }
   const total = (m.results || []).length;
-  const list = m.results.slice(0, (m.page + 1) * size);
-  if ($('#mcpMarketCount')) $('#mcpMarketCount').textContent = total ? `已显示 ${list.length} / 共 ${total}` : '';
-  const more = $('#mcpMarketLoadMore');
-  if (more) more.classList.toggle('hidden', !total || list.length >= total);
+  const pages = Math.max(1, Math.ceil(total / size));
+  if (m.page >= pages) m.page = pages - 1;
+  if (m.page < 0) m.page = 0;
+  const list = m.results.slice(m.page * size, (m.page + 1) * size);
+  if ($('#mcpMarketCount')) $('#mcpMarketCount').textContent = total ? `第 ${m.page + 1} / ${pages} 页 · 共 ${total} 条` : '';
+  const pager = $('#mcpMarketPager');
+  if (pager) pager.innerHTML = total ? pagerHtml(total, m.page, size) : '';
   if (!total) {
     box.innerHTML = `<div class="skill-empty">${m.query ? '没有找到「' + esc(m.query) + '」，换个关键词试试。' : '输入关键词（至少 2 字符），搜索全世界的 MCP 服务器'}</div>`;
     return;

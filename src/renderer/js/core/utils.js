@@ -67,3 +67,38 @@ function fmtSize(n) {
 function trashWord() {
   return S.info && S.info.platform === 'win32' ? '回收站' : '废纸篓';
 }
+
+// 通用分页器：渲染「上一页 / 页码 / 下一页」按钮（data-page 为 0 基页码）
+function pagerHtml(total, page, pageSize) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const cur = Math.min(Math.max(1, (Number(page) || 0) + 1), pages);
+  const nums = [];
+  const add = (n) => { if (n >= 1 && n <= pages && !nums.includes(n)) nums.push(n); };
+  add(1); add(pages);
+  for (let i = cur - 1; i <= cur + 1; i++) add(i);
+  nums.sort((a, b) => a - b);
+  let btns = '';
+  let prev = 0;
+  for (const n of nums) {
+    if (prev && n - prev > 1) btns += '<span class="pager-gap">…</span>';
+    btns += `<button class="pager-btn${n === cur ? ' active' : ''}" data-page="${n - 1}" type="button">${n}</button>`;
+    prev = n;
+  }
+  return `<button class="pager-btn pager-nav" data-page="${cur - 2}" type="button"${cur <= 1 ? ' disabled' : ''}>上一页</button>${btns}<button class="pager-btn pager-nav" data-page="${cur}" type="button"${cur >= pages ? ' disabled' : ''}>下一页</button>`;
+}
+
+// 结果提示框显隐：连同外层 .swipe-row 一起显示 / 隐藏，避免隐藏后仍占位或高度不匹配
+function showNoticeBox(id) {
+  const box = document.getElementById(id);
+  if (!box) return;
+  box.classList.remove('hidden');
+  const row = box.closest('.swipe-row');
+  if (row) row.classList.remove('hidden');
+}
+function hideNoticeBox(id) {
+  const box = document.getElementById(id);
+  if (!box) return;
+  box.classList.add('hidden');
+  const row = box.closest('.swipe-row');
+  if (row) row.classList.add('hidden');
+}

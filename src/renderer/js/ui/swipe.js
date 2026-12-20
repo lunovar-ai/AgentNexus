@@ -141,7 +141,7 @@ function bindSwipeGestures() {
 function closeResultNotice(target) {
   const box = target ? document.getElementById(target) : null;
   if (!box) return;
-  box.classList.add('hidden');
+  hideNoticeBox(target);
   if (target === 'skillsResult') S.skills.lastDel = null;
   else if (target === 'mcpResult') S.mcp.lastDel = null;
   else if (target === 'sessionsNotice') S.sessions.lastDel = null;

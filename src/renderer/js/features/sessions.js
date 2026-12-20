@@ -39,7 +39,7 @@ async function openSessions(id) {
   $('#sessionsSearch').value = '';
   $('#sessionsCount').textContent = '';
   $('#sessionsList').innerHTML = '<div class="sess-empty">读取中…</div>';
-  $('#sessionsNotice').classList.add('hidden');
+  hideNoticeBox('sessionsNotice');
   showSessionsView(false);
   $('#modalSessions').classList.remove('hidden');
   await loadSessionList(id);
@@ -146,7 +146,7 @@ function renderSessionDeleteNotice() {
   const d = S.sessions.lastDel;
   const el = $('#sessionsNotice');
   if (!el) return;
-  if (!d) { el.classList.add('hidden'); return; }
+  if (!d) { hideNoticeBox('sessionsNotice'); return; }
   const pending = d.items.filter((i) => i.state === 'pending');
   const restored = d.items.filter((i) => i.state === 'restored');
   const gone = d.items.filter((i) => i.state === 'gone');
@@ -155,7 +155,7 @@ function renderSessionDeleteNotice() {
   if (!pending.length && !restored.length && !(d.failed && d.failed.length) && !listErr) {
     S.sessions.lastDel = null;
     $('#sessionsNoticeText').innerHTML = '';
-    $('#sessionsNotice').classList.add('hidden');
+    hideNoticeBox('sessionsNotice');
     return;
   }
   const trashDest = shortHomePath(d.trashDir) || trashWord();
@@ -179,7 +179,7 @@ function renderSessionDeleteNotice() {
     rb.disabled = false;
     rb.textContent = '恢复';
   }
-  el.classList.remove('hidden');
+  showNoticeBox('sessionsNotice');
 }
 
 async function restoreSessionDeletion() {

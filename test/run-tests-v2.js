@@ -2712,7 +2712,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     // ④ 渲染层：废纸篓清空后隐藏并清空提示框，不再停留「已彻底删除」文案
     const sessUi = readSrc(root, 'src/renderer/js/features/sessions.js');
     ok('AC-63 会话提示框：没有 pending / restored / failed 项时隐藏 #sessionsNotice、清空文本并置 S.sessions.lastDel = null',
-      /if \(!pending\.length && !restored\.length && !\(d\.failed && d\.failed\.length\) && !listErr\) \{[\s\S]*?S\.sessions\.lastDel = null;[\s\S]*?\$\('#sessionsNoticeText'\)\.innerHTML = '';[\s\S]*?\$\('#sessionsNotice'\)\.classList\.add\('hidden'\);[\s\S]*?return;/.test(sessUi)
+      /if \(!pending\.length && !restored\.length && !\(d\.failed && d\.failed\.length\) && !listErr\) \{[\s\S]*?S\.sessions\.lastDel = null;[\s\S]*?\$\('#sessionsNoticeText'\)\.innerHTML = '';[\s\S]*?hideNoticeBox\('sessionsNotice'\);[\s\S]*?return;/.test(sessUi)
       && !/已清空：该会话记录已被彻底删除/.test(sessUi) && !/该会话记录已被彻底删除（不可再恢复）/.test(sessUi));
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -3052,7 +3052,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && !/id="btnOpenSettings"/.test(htmlSrc) && !/id="btnHistory"/.test(htmlSrc));
   }
 
-  console.log('== AC-69 市场分页（默认 10 条）/ 懒加载 / MCP 去掉空搜索 ==');
+  console.log('== AC-69 市场分页器（默认 10 条、点击切换页码、无无限滚动）/ MCP 去掉空搜索 ==');
   {
     const root = path.join(__dirname, '..');
     const mcpMarket = require('../src/lib/mcp-market');
@@ -3061,23 +3061,31 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     const marketSrc = readSrc(root, 'src/renderer/js/features/mcp-market.js');
     const bindingsSrc = readSrc(root, 'src/renderer/js/bindings/module-bindings.js');
     const stateSrc = readSrc(root, 'src/renderer/js/core/state.js');
+    const utilsSrc = readSrc(root, 'src/renderer/js/core/utils.js');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
     const empty = await mcpMarket.searchMcpMarket('', { fetch: async () => ({ ok: true, status: 200, json: async () => ({ servers: [] }) }) });
     ok('AC-69 MCP 市场空关键词返回明确错误（与 Skill 市场一致）',
       empty.ok === false && /至少 2 个字符/.test(empty.error || '') && empty.servers.length === 0, JSON.stringify(empty));
-    ok('AC-69 两市场分页 UI：每页默认 10、可选 10/20/30/50、加载更多按钮 + 滚动哨兵',
+    ok('AC-69 两市场分页器 UI：每页默认 10、可选 10/20/30/50、页码容器（无加载更多 / 哨兵）',
       /id="marketPageSize"[\s\S]*?<option value="10" selected>/.test(htmlSrc)
       && /id="mcpMarketPageSize"[\s\S]*?<option value="10" selected>/.test(htmlSrc)
-      && /id="btnMarketLoadMore"/.test(htmlSrc) && /id="mcpMarketLoadMore"/.test(htmlSrc)
-      && /id="marketSentinel"/.test(htmlSrc) && /id="mcpMarketSentinel"/.test(htmlSrc)
+      && /id="marketPager"/.test(htmlSrc) && /id="mcpMarketPager"/.test(htmlSrc)
+      && !/btnMarketLoadMore/.test(htmlSrc) && !/btnMcpMarketLoadMore/.test(htmlSrc)
+      && !/marketSentinel/.test(htmlSrc) && !/mcpMarketSentinel/.test(htmlSrc)
       && (stateSrc.match(/pageSize: 10/g) || []).length >= 2);
-    ok('AC-69 前端分页与懒加载逻辑：按页切片、加载更多、IntersectionObserver 自动加载',
-      /function marketPageSizeOf\(/.test(skillsSrc) && /function marketLoadMore\(/.test(skillsSrc)
-      && /\(m\.page \+ 1\) \* size/.test(skillsSrc) && /q\.length < 2/.test(skillsSrc)
-      && /function mcpMarketPageSizeOf\(/.test(marketSrc) && /function mcpMarketLoadMore\(/.test(marketSrc)
-      && /m\.cursor/.test(marketSrc) && /q\.length < 2/.test(marketSrc)
-      && /function bindLazyMore\(/.test(bindingsSrc)
-      && /bindLazyMore\('#marketSentinel', marketLoadMore\)/.test(bindingsSrc)
-      && /bindLazyMore\('#mcpMarketSentinel', mcpMarketLoadMore\)/.test(bindingsSrc));
+    ok('AC-69 分页器点击切换页码：pagerHtml 页码按钮 + marketGoPage / mcpMarketGoPage 切片，无无限滚动',
+      /function pagerHtml\(/.test(utilsSrc) && /data-page="\$\{n - 1\}"/.test(utilsSrc)
+      && /function marketGoPage\(/.test(skillsSrc) && /m\.results\.slice\(m\.page \* size/.test(skillsSrc)
+      && /function mcpMarketGoPage\(/.test(marketSrc) && /m\.results\.slice\(m\.page \* size/.test(marketSrc)
+      && /q\.length < 2/.test(skillsSrc) && /q\.length < 2/.test(marketSrc)
+      && /#marketPager'\)\.addEventListener\('click'/.test(bindingsSrc) && /marketGoPage\(Number\(b\.dataset\.page\)\)/.test(bindingsSrc)
+      && /#mcpMarketPager'\)\.addEventListener\('click'/.test(bindingsSrc) && /mcpMarketGoPage\(Number\(b\.dataset\.page\)\)/.test(bindingsSrc)
+      && !/bindLazyMore/.test(bindingsSrc) && !/IntersectionObserver/.test(bindingsSrc)
+      && /\.market-pager\s*\{/.test(cssSrc) && /\.pager-btn\s*\{/.test(cssSrc));
+    ok('AC-69 分页器按钮文案：显示「第 X / Y 页 · 共 M 条」，上一页 / 下一页禁用态',
+      /第 \$\{m\.page \+ 1\} \/ \$\{pages\} 页 · 共 \$\{total\} 条/.test(skillsSrc)
+      && /第 \$\{m\.page \+ 1\} \/ \$\{pages\} 页 · 共 \$\{total\} 条/.test(marketSrc)
+      && /上一页/.test(utilsSrc) && /下一页/.test(utilsSrc));
   }
 
   console.log('== AC-70 设置 / 版本历史独立视图 + AgentNexus 改名 ==');
@@ -3096,6 +3104,8 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && /data-view="history"/.test(htmlSrc) && /data-view="settings"/.test(htmlSrc)
       && !/id="modalHistory"/.test(htmlSrc) && !/id="modalSettings"/.test(htmlSrc)
       && /switchView\(b\.dataset\.view\)/.test(dashBindingsSrc)
+      && htmlSrc.indexOf('id="viewSettings"') > htmlSrc.indexOf('<main class="main-col">') && htmlSrc.indexOf('id="viewSettings"') < htmlSrc.indexOf('</main>')
+      && htmlSrc.indexOf('id="viewHistory"') > htmlSrc.indexOf('<main class="main-col">') && htmlSrc.indexOf('id="viewHistory"') < htmlSrc.indexOf('</main>')
       && /history:\s*\{\s*title:/.test(stateSrc) && /settings:\s*\{\s*title:/.test(stateSrc)
       && /#viewHistory'\)\.classList\.toggle/.test(viewSrc) && /#viewSettings'\)\.classList\.toggle/.test(viewSrc)
       && /loadHistory\(\)/.test(viewSrc) && /openSettings\(\)/.test(viewSrc));
@@ -3107,6 +3117,28 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && /AgentNexus\/2\.0/.test(readSrc(root, 'src/lib/skill-market.js')) && /AgentNexus\/2\.0/.test(readSrc(root, 'src/lib/mcp-market.js'))
       && /path\.join\(docs, 'AgentMemoryHub'\)/.test(readSrc(root, 'src/lib/config.js'))
       && /'AgentMemoryHub'\)/.test(mainSrc));
+  }
+
+  console.log('== AC-71 结果提示框高度匹配（外层留边距、内层零边距、外层隐藏不占位） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
+    const utilsSrc = readSrc(root, 'src/renderer/js/core/utils.js');
+    const skillsSrc = readSrc(root, 'src/renderer/js/features/skills.js');
+    const mcpSrc = readSrc(root, 'src/renderer/js/features/mcp.js');
+    const sessionsSrc = readSrc(root, 'src/renderer/js/features/sessions.js');
+    ok('AC-71 提示框外层 .notice-swipe 承担边距、内层 margin:0，滑出按钮高度与提示框一致',
+      /\.notice-swipe\s*\{[^}]*margin:\s*0 0 12px/.test(cssSrc)
+      && /\.notice-swipe \.swipe-content\.skill-result[\s\S]*?margin:\s*0;/.test(cssSrc)
+      && /\.notice-swipe \.swipe-content\.sess-notice[\s\S]*?margin:\s*0;/.test(cssSrc)
+      && /\.notice-swipe \.swipe-actions\s*\{[^}]*padding:\s*0 0 0 8px/.test(cssSrc)
+      && /\.notice-swipe \.swipe-del\s*\{[^}]*border-radius:\s*11px/.test(cssSrc));
+    ok('AC-71 提示框隐藏时连同外层 swipe-row 一起隐藏（不残留空白），显示时一起显示',
+      /function showNoticeBox\(/.test(utilsSrc) && /function hideNoticeBox\(/.test(utilsSrc)
+      && /showNoticeBox\('skillsResult'\)/.test(skillsSrc) && /showNoticeBox\('mcpResult'\)/.test(mcpSrc)
+      && /showNoticeBox\('sessionsNotice'\)/.test(sessionsSrc) && /hideNoticeBox\('sessionsNotice'\)/.test(sessionsSrc)
+      && (htmlSrc.match(/class="swipe-row notice-swipe hidden"/g) || []).length === 3);
   }
 
   console.log(`\n全部通过：${passed} 项`);

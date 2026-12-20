@@ -99,7 +99,7 @@ function renderMcpDeleteResult() {
   if (pending.length) html += `<div class="result-actions"><button class="btn sm primary" data-restore-mcp type="button">恢复</button><button class="btn sm" data-open-trash type="button">打开${trashWord()}</button></div>`;
   box.className = 'swipe-content skill-result';
   box.innerHTML = `<button class="result-close" data-close-result="mcp" type="button" title="关闭提示" aria-label="关闭提示">×</button>` + html;
-  box.classList.remove('hidden');
+  showNoticeBox('mcpResult');
 }
 
 async function restoreMcpDeletion() {

@@ -191,3 +191,12 @@
   background: rgba(33, 24, 56, .28); vertical-align: middle; flex-shrink: 0;
 }
 
+
+
+/* 结果提示框外层左滑容器：外边距放在外层，避免内层 margin 把滑出按钮撑高导致高度不匹配 */
+.notice-swipe { margin: 0 0 12px; }
+.notice-swipe.hidden { display: none; }
+.notice-swipe .swipe-content.skill-result,
+.notice-swipe .swipe-content.sess-notice { margin: 0; }
+.notice-swipe .swipe-actions { padding: 0 0 0 8px; }
+.notice-swipe .swipe-del { border-radius: 11px; }

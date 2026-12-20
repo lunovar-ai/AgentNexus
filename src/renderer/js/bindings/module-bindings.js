@@ -1,17 +1,5 @@
 'use strict';
 // 职责：版本历史 / 自带记忆 / 会话 / Skill / MCP / 定时设置事件绑定
-// 市场列表滚到底自动加载下一页（懒加载）
-function bindLazyMore(sel, load) {
-  const el = $(sel);
-  if (!el || typeof IntersectionObserver !== 'function') return;
-  try {
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) load();
-    }, { rootMargin: '120px' });
-    io.observe(el);
-  } catch (e) { /* 环境不支持时保留「加载更多」按钮 */ }
-}
-
 function bindV2() {
   // 版本历史
   $('#btnHistoryClose').addEventListener('click', () => switchView('memory'));
@@ -154,8 +142,10 @@ function bindV2() {
   // Skill 市场
   $('#btnMarketSearch').addEventListener('click', marketSearch);
   $('#marketPageSize').addEventListener('change', renderMarketList);
-  $('#btnMarketLoadMore').addEventListener('click', marketLoadMore);
-  bindLazyMore('#marketSentinel', marketLoadMore);
+  $('#marketPager').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-page]');
+    if (b && !b.disabled) marketGoPage(Number(b.dataset.page));
+  });
   $('#marketSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); marketSearch(); } });
   $('#marketList').addEventListener('click', async (e) => {
     const it = e.target.closest('[data-market-id]');
@@ -178,8 +168,10 @@ function bindV2() {
   });
   $('#btnMcpMarketSearch').addEventListener('click', mcpMarketSearch);
   $('#mcpMarketPageSize').addEventListener('change', renderMcpMarketList);
-  $('#btnMcpMarketLoadMore').addEventListener('click', mcpMarketLoadMore);
-  bindLazyMore('#mcpMarketSentinel', mcpMarketLoadMore);
+  $('#mcpMarketPager').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-page]');
+    if (b && !b.disabled) mcpMarketGoPage(Number(b.dataset.page));
+  });
   $('#mcpMarketSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); mcpMarketSearch(); } });
   $('#mcpMarketList').addEventListener('click', async (e) => {
     const it = e.target.closest('[data-mcp-market-id]');

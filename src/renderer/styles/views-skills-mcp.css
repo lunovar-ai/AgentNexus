@@ -137,9 +137,13 @@ pre.mcp-code { background: #1b1430; color: #f4ecd9; border: 2px solid var(--ink)
 /* 市场分页 / 懒加载（每页 10/20/30/50） */
 .market-page-row { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; }
 .market-page-row select { width: auto; min-width: 74px; padding: 5px 8px; font-size: 12px; }
-.market-load-more { display: flex; justify-content: center; padding: 10px 0 2px; }
-.market-load-more.hidden { display: none; }
-.market-load-more #marketSentinel, .market-load-more #mcpMarketSentinel { height: 1px; }
+.market-pager { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; padding: 12px 0 2px; }
+.market-pager:empty { display: none; }
+.pager-btn { min-width: 30px; height: 30px; padding: 0 9px; border: 2px solid var(--ink); border-radius: 9px; background: var(--paper); color: var(--ink); font-family: var(--font-body); font-size: 12.5px; font-weight: 800; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
+.pager-btn:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink); }
+.pager-btn.active { background: var(--purple-soft); }
+.pager-btn:disabled { opacity: .4; cursor: default; box-shadow: 1px 1px 0 var(--ink); }
+.pager-gap { color: var(--muted); font-weight: 700; padding: 0 2px; }
 
 /* 设置 / 版本历史：左侧导航独立界面 */
 #viewSettings h2, #viewHistory h2 { margin: 0 0 6px; font-family: var(--font-display); font-size: 18px; font-weight: 800; }

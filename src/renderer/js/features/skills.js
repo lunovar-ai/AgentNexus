@@ -116,7 +116,7 @@ function renderSkillDeleteResult() {
   if (pending.length) html += `<div class="result-actions"><button class="btn sm primary" data-restore-skill type="button">恢复</button><button class="btn sm" data-open-trash type="button">打开${trashWord()}</button></div>`;
   box.className = 'swipe-content skill-result';
   box.innerHTML = `<button class="result-close" data-close-result="skill" type="button" title="关闭提示" aria-label="关闭提示">×</button>` + html;
-  box.classList.remove('hidden');
+  showNoticeBox('skillsResult');
 }
 
 async function restoreSkillDeletion() {
@@ -425,13 +425,14 @@ async function marketSearch() {
   }
 }
 
-function marketLoadMore() {
+function marketGoPage(page) {
   const m = S.skills.market;
   const size = marketPageSizeOf();
-  const shown = Math.min((m.results || []).length, (m.page + 1) * size);
-  if (shown >= (m.results || []).length) return;
-  m.page += 1;
+  const pages = Math.max(1, Math.ceil((m.results || []).length / size));
+  m.page = Math.min(Math.max(0, Number(page) || 0), pages - 1);
   renderMarketList();
+  const listEl = $('#marketList');
+  if (listEl) listEl.scrollTop = 0;
 }
 
 function renderMarketList() {
@@ -440,10 +441,13 @@ function renderMarketList() {
   const size = marketPageSizeOf();
   if (m.pageSize !== size) { m.pageSize = size; m.page = 0; }
   const total = (m.results || []).length;
-  const list = m.results.slice(0, (m.page + 1) * size);
-  if ($('#marketCount')) $('#marketCount').textContent = total ? `已显示 ${list.length} / 共 ${total}` : '';
-  const more = $('#marketLoadMore');
-  if (more) more.classList.toggle('hidden', !total || list.length >= total);
+  const pages = Math.max(1, Math.ceil(total / size));
+  if (m.page >= pages) m.page = pages - 1;
+  if (m.page < 0) m.page = 0;
+  const list = m.results.slice(m.page * size, (m.page + 1) * size);
+  if ($('#marketCount')) $('#marketCount').textContent = total ? `第 ${m.page + 1} / ${pages} 页 · 共 ${total} 条` : '';
+  const pager = $('#marketPager');
+  if (pager) pager.innerHTML = total ? pagerHtml(total, m.page, size) : '';
   if (!total) {
     box.innerHTML = `<div class="skill-empty">${m.query ? '没有找到「' + esc(m.query) + '」，换个关键词试试。' : '输入关键词（至少 2 字符），搜索全世界的 Skill'}</div>`;
     return;

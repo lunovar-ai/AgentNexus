@@ -27,17 +27,18 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 - **Skill 管理**：扫描全球主流 Agent（27 个 Agent + 共享目录 `~/.agents/skills`）的用户级 Skill 目录，按 `name` 去重：同名 Skill 合并为一条并自动取最新版本（按 `SKILL.md` 修改时间），在名称下方一行展示安装的 Agent；支持搜索、Agent 筛选、Markdown 详情（标注最新版本来源与全部安装来源）。
   - **预览 + 实时编辑 + 保存即生效**：Skill 详情弹窗提供「预览 / 编辑」分段切换，可直接修改 `SKILL.md` 原文（含 YAML frontmatter），保存即写入真实文件立即生效；默认写最新版本，可勾选「同时写入全部安装位置」同步所有副本（软链指向同一真实文件只写一次，不破坏软链）。**该交互约定同样适用于 MCP 管理与通用全局记忆编辑**（与记忆管理、Skill 管理保持一致）。
   - **按位置删除（移入废纸篓）+ 列表左滑删除**：详情弹窗「删除 Skill…」可自由勾选要删除的位置 —— 仅共享目录、仅某些 Agent、或全选所有位置；列表里在任意 Skill 行上**双指向左轻扫**（或按住向左拖动）露出「删除」按钮，点击一次变「确认删除」、再点一次删除该 Skill 的全部安装位置。删除一律移入系统废纸篓（Windows 为回收站，可还原），并在界面提示每个位置被移到了哪里；软链位置只移走软链本身，不影响它指向的目录。
-  - **Skill 市场（在线）**：新增「已安装 Skill / Skill 市场」分段页，联网搜索 [skills.sh](https://skills.sh) 开放目录中的全世界的 Skill，预览 `SKILL.md` 后一键下载安装到全局共享目录（`~/.agents/skills`）或任意指定 Agent；相同内容自动跳过，内容不同先备份到 `.backups/` 再更新；网络异常时给出明确提示且不写任何文件。
+  - **Skill 市场（在线）**：新增「已安装 Skill / Skill 市场」分段页，联网搜索 [skills.sh](https://skills.sh) 开放目录中的全世界的 Skill，**搜索结果默认按安装量 / 下载量从高到低降序排列**；预览 `SKILL.md` 后一键下载安装到全局共享目录（`~/.agents/skills`）或任意指定 Agent；相同内容自动跳过，内容不同先备份到 `.backups/` 再更新；网络异常时给出明确提示且不写任何文件。
   - **一键注册所有 Skill 到全局共享文件夹**：把所有 Skill 的最新版本汇总到 `AGENTS.md` 同级的 `Skills/` 文件夹，并注册到全部 Agent 都能识别的共享 Skill 文件夹 `~/.agents/skills/`（macOS 软链 / Windows 复制）；已存在不同内容时先备份到 `.backups/` 再更新，不删除、不改写各 Agent 原目录。
 - **MCP 管理**：扫描各 Agent 的用户级 MCP 配置（已核对 7 个：Claude Code `~/.claude.json`、Codex CLI `~/.codex/config.toml`、OpenCode `~/.config/opencode/opencode.json`、GitHub Copilot `~/.copilot/mcp-config.json`、CodeBuddy / WorkBuddy 国际版 / 国内版 `mcp.json`；另有 Gemini / Qwen / iFlow / Cursor / Windsurf / Kiro / Factory Droid / Junie / Zed / Amp / Zcode / Trae / Qoder / Grok 候选路径，文件存在才扫描），同名服务器合并为一条并展示安装的 Agent 图标行。
+  - **MCP 市场（在线）**：「已安装 MCP / MCP 市场」分段页，搜索**官方 MCP Registry**（`registry.modelcontextprotocol.io`），按 npm / PyPI 月下载量**降序**展示；点开可查看启动命令、包来源、环境变量（必填 / 密钥 / 默认值）与将写入的配置预览，一键安装到所选 Agent（写 MCP 总库 + 各 Agent 原生格式，相同跳过、不同先备份再更新）。MCP 详情头部只显示「传输方式 · 命令名 · 环境变量 N 项 / 请求头 N 项」，完整命令与变量名悬停可见。
   - **预览 + 实时编辑 + 保存即生效**：详情弹窗支持「预览 / 编辑」分段，预览以等宽代码块展示该 Agent 配置里的原始片段（JSON / TOML），env / headers 值默认打码、可点「显示密钥」；编辑页直接改原文并写回真实配置文件（JSON / TOML 先校验，只替换目标条目、保留其它内容与注释；写前备份到 `<memoryDir>/MCP/.backups/`，失败回滚），可勾选「同时写入全部安装位置」按各 Agent 原生格式同步。
   - **启停（按 Agent 原生字段）**：Codex / OpenCode 写 `enabled: false`，CodeBuddy / WorkBuddy / Kiro 写 `disabled: true`；Claude Code、Cursor 等配置格式没有原生启停字段的 Agent 显示「不可启停」并提示，需停用可删除到废纸篓或使用 Agent 自带命令。
   - **新增 + MCP 总库 + 同步分发**：表单填写名称、传输方式（stdio / http / sse）、命令 / 参数 / 环境变量或 URL / 请求头，保存到 MCP 总库 `<memoryDir>/MCP/servers.json` 并按各 Agent 原生格式写入所选 Agent（相同跳过、不同先备份再更新）；「同步到…」可把已有定义分发到新的 Agent。
   - **按位置删除（直接进废纸篓）+ 列表左滑删除 + 从废纸篓还原**：详情弹窗内「删除 MCP…」打开位置勾选弹窗，可只删某些 Agent 或全部位置；列表里在任意 MCP 行上**双指向左轻扫**（或按住向左拖动）即可露出「删除」按钮，点击一次变为「确认删除」，再点一次才真正删除该服务器的全部安装来源。被删条目写成回收文件 `mcp-<name>@<agentId>.json`（只含这一条 + 所在文件 / 格式 / 删除时间，不含整个配置文件）移入系统废纸篓（Windows 为回收站），再从配置文件移除条目；结果框提示去向并可「打开废纸篓」；工具栏「废纸篓回收」列出回收文件，可一键「还原」插回原配置文件（已有同名条目默认拒绝，勾选「覆盖已有同名条目」才先备份再替换）。
   - **内置 MCP**：如 Codex 的 `node_repl` 照常展示并标「内置」徽标，同步时默认不勾选（允许手动勾选）；列表与日志不返回密钥值，不执行任何 MCP 命令、不联网。
   - **废纸篓状态同步**：切回软件窗口时自动重新扫描 MCP / Skill 列表与「废纸篓回收（N）」计数；如果你已经在 Finder 里清空废纸篓，旧的「已移入废纸篓（可还原）」提示会自动更新为「已彻底删除（不可再还原）」，不会停留在过期状态；会话记录的「已移入废纸篓」提示框在废纸篓清空后直接移除。
-- **本地会话记录**：点击任意 Agent 卡片可弹出该 Agent 在本机保存的会话记录列表（标题 / 项目目录 / 更新时间 / 消息数），支持搜索并点开查看完整用户 / 助手消息（Markdown 排版）。已适配 Claude Code、Codex CLI（含 `.jsonl.zst`）、Grok CLI、OpenCode、WorkBuddy 国际版、WorkBuddy 国内版；其余 Agent 显示「未发现本地会话记录目录」。**删除会话记录**：在会话列表上双指向左轻扫（或按住向左拖动）露出「删除」按钮，点击一次变为「确认删除」、再点一次才移入系统废纸篓（Windows 为回收站，可随时还原）；会话详情页保留「删除此会话」按钮并同样两次点击确认；删除时会把该会话的 `.jsonl` 连同同目录下属于它的会话文件夹（如 Claude 的 `subagents/`、`workflows/`，WorkBuddy 的 `tool-results/`）与附属文件（`.acp-session.json`、`.file-rollback.ndjson` 等）一并移入废纸篓，OpenCode 同时清理 `message/`、`part/`、`session_diff/`、`todo/` 中该会话的数据，原位置不留残留；**WorkBuddy 国际版 / 国内版会话删除时还会同步从 WorkBuddy「最近会话」列表彻底移除**（把 `workbuddy.db` 中该会话标记为已删除，并从侧栏启动快照 `sidebar-list-snapshot.json` 移除条目，与 WorkBuddy 自带删除一致；点「恢复」会连同文件一起还原），不会出现「最近列表还在、点开暂无对话记录」的残留；删除后弹窗顶部用**序号单行列表**提示每个文件去了哪里（过长文件名自动缩短为 `前10位…扩展名`，目标位置显示为 `~/.Trash` 等，完整路径悬停可见）并提供「打开废纸篓」按钮，废纸篓清空后提示框自动移除。
-- **弹窗体验（全界面）**：任意弹窗打开后滚轮只在当前弹窗内容内滚动，弹窗滚到底后继续滚轮不会带动外部页面（滚动锁定 + `overscroll-behavior: contain` + wheel 兜底）；按住标题 / 头部区域可**随意拖动**弹窗位置，拖拽边缘或四角可自由放大缩小，位置与尺寸都会被记住（`localStorage`），双击标题或任意把手恢复默认。
+- **本地会话记录**：点击任意 Agent 卡片可弹出该 Agent 在本机保存的会话记录列表（标题 / 项目目录 / 更新时间 / 消息数），支持搜索并点开查看完整用户 / 助手消息（Markdown 排版）。已适配 Claude Code、Codex CLI（含 `.jsonl.zst`）、Grok CLI、OpenCode、WorkBuddy 国际版、WorkBuddy 国内版、CodeBuddy、Gemini CLI、Qwen Code、iFlow CLI、Cline、Roo Code、Kilo Code、Continue、Amp、Factory Droid、GitHub Copilot 共 17 个 Agent；其余把会话保存在云端或专有数据库中的 Agent 会明确说明暂不支持。**删除会话记录**：在会话列表上双指向左轻扫（或按住向左拖动）露出「删除」按钮，点击一次变为「确认删除」、再点一次才移入系统废纸篓（Windows 为回收站，可随时还原）；会话详情页保留「删除此会话」按钮并同样两次点击确认；删除时会把该会话的 `.jsonl` 连同同目录下属于它的会话文件夹（如 Claude 的 `subagents/`、`workflows/`，WorkBuddy 的 `tool-results/`）与附属文件（`.acp-session.json`、`.file-rollback.ndjson` 等）一并移入废纸篓，OpenCode 同时清理 `message/`、`part/`、`session_diff/`、`todo/` 中该会话的数据，原位置不留残留；**WorkBuddy 国际版 / 国内版会话删除时还会同步从 WorkBuddy「最近会话」列表彻底移除**（把 `workbuddy.db` 中该会话标记为已删除，并从侧栏启动快照 `sidebar-list-snapshot.json` 移除条目，与 WorkBuddy 自带删除一致；点「恢复」会连同文件一起还原），不会出现「最近列表还在、点开暂无对话记录」的残留；删除后弹窗顶部用**序号单行列表**提示每个文件去了哪里（过长文件名自动缩短为 `前10位…扩展名`，目标位置显示为 `~/.Trash` 等，完整路径悬停可见）并提供「打开废纸篓」按钮，废纸篓清空后提示框自动移除。
+- **弹窗体验（全界面）**：任意弹窗打开后滚轮只在当前弹窗内容内滚动，弹窗滚到底后继续滚轮不会带动外部页面（滚动锁定 + `overscroll-behavior: contain` + wheel 兜底）；按住标题 / 头部区域可**随意拖动**弹窗位置，拖拽边缘或四角可自由放大缩小，位置与尺寸都会被记住（`localStorage`），双击标题或任意把手恢复默认；按 **ESC** 关闭最上层弹窗（进度弹窗除外）；Skill / MCP 删除结果提示框右上角有 `×` 可随时关闭。
 - **单 Agent 自带记忆编辑**：每个 Agent 卡片提供「编辑自带记忆」——只改该 Agent 自己的文件（通用模式下即 `.own` 备份），**绝不修改通用版 `AGENTS.md`**，不改软链与切换状态；保存前展示脱敏报告，保存后该 Agent 标记「待整理」，顶部横幅提醒「有 N 个 Agent 记忆已更新，尚未整理进通用版」，下次整理后清除。
 - **退出提醒**：退出时若存在待整理变更或定时 / 自动整理启用，弹出确认框（取消 / 立即整理并退出 / 直接退出），并提醒退出后定时整理 / 自动整理将停止。
 - **安全与开源**：每次提交前运行 `npm run check:public`，确保 SDD 文档、用户记忆、`sources.json`、`config.json`、明文 Key 与本机路径不进入公开仓库。
@@ -52,7 +53,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 - 单 Agent 自带记忆编辑 + 待整理提醒
 - 各 Agent 本地会话记录查看 / 左滑两次点击删除到废纸篓
 - Skill 扫描 / 预览 + 实时编辑 / 按位置删除 / 列表左滑删除 / Skill 市场
-- MCP 管理（扫描 / 预览编辑 / 启停 / 新增 / 同步 / 左滑删除到废纸篓 / 还原 / 废纸篓状态同步）
+- MCP 管理（扫描 / 预览编辑 / 启停 / 新增 / 同步 / 左滑删除到废纸篓 / 还原 / 废纸篓状态同步 / MCP 市场）
 - 弹窗滚动锁定 + 自由拖动 + 自由调整大小
 - 定时整理（每天 / 每周，默认 05:00）
 - 文件变更自动整理（每 60 秒轮询 + 60 秒去抖）
@@ -190,7 +191,8 @@ AgentMemoryHub/
 │   ├── switcher.js      跨平台切换引擎（软链 / 复制、原位保留）
 │   ├── sessions.js      本地会话记录读取 + 删除会话（移入废纸篓）
 │   ├── skills.js        Skill 扫描去重 / 详情 / 一键注册 / 按位置删除 / 实时编辑
-│   ├── skill-market.js  Skill 市场（skills.sh 在线搜索 + 下载安装到 Agent / 共享目录）
+│   ├── skill-market.js  Skill 市场（skills.sh 在线搜索 + 下载安装到 Agent / 共享目录，按安装量降序）
+│   ├── mcp-market.js    MCP 市场（官方 MCP Registry 搜索 + npm/PyPI 下载量降序 + 一键安装到所选 Agent）
 │   ├── mcp.js           MCP 管理（扫描合并 / 实时编辑 / 启停 / 总库与同步 / 删除到废纸篓 / 还原）
 │   ├── mcp-toml.js      TOML 片段级读写（Codex config.toml 的 [mcp_servers.*] 块，保留注释与其它段落）
 │   ├── trash.js         安全移入系统废纸篓 / 回收站（macOS / Linux / Windows）

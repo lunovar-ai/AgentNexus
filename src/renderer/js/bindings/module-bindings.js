@@ -120,6 +120,7 @@ function bindV2() {
     await openSkillDetail(it.dataset.skillKey);
   });
   $('#skillsResult').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-close-result]')) { $('#skillsResult').classList.add('hidden'); S.skills.lastDel = null; return; }
     if (e.target.closest('[data-restore-skill]')) { await restoreSkillDeletion(); return; }
     if (e.target.closest('[data-open-trash]')) { const r = await window.api.openTrash(); if (r && !r.ok) toast(r.error || '打开废纸篓失败', true); }
   });
@@ -157,7 +158,26 @@ function bindV2() {
   $('#btnMarketClose').addEventListener('click', () => $('#modalMarketSkill').classList.add('hidden'));
   $('#modalMarketSkill').addEventListener('click', (e) => { if (e.target.id === 'modalMarketSkill') $('#modalMarketSkill').classList.add('hidden'); });
 
-  // MCP 管理（扫描总览 / 详情预览编辑 / 启停 / 新增 / 同步 / 删除 / 废纸篓还原）
+  // MCP 管理（扫描总览 / 详情预览编辑 / 启停 / 新增 / 同步 / 删除 / 废纸篓还原 / MCP 市场）
+  $('#mcpViewTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-mcp-view-tab]');
+    if (b) switchMcpViewTab(b.dataset.mcpViewTab);
+  });
+  $('#btnMcpMarketSearch').addEventListener('click', mcpMarketSearch);
+  $('#mcpMarketSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); mcpMarketSearch(); } });
+  $('#mcpMarketList').addEventListener('click', async (e) => {
+    const it = e.target.closest('[data-mcp-market-id]');
+    if (it) await openMcpMarketItem(it.dataset.mcpMarketId);
+  });
+  $('#mcpMarketList').addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const it = e.target.closest('[data-mcp-market-id]');
+    if (it) { e.preventDefault(); await openMcpMarketItem(it.dataset.mcpMarketId); }
+  });
+  $('#mcpMarketTargets').addEventListener('change', updateMcpMarketTargetHint);
+  $('#btnMcpMarketInstall').addEventListener('click', installFromMcpMarket);
+  $('#btnMcpMarketClose').addEventListener('click', () => $('#modalMarketMcp').classList.add('hidden'));
+  $('#modalMarketMcp').addEventListener('click', (e) => { if (e.target.id === 'modalMarketMcp') $('#modalMarketMcp').classList.add('hidden'); });
   $('#mcpSearch').addEventListener('input', () => { S.mcp.filter = $('#mcpSearch').value || ''; renderMcpList(); });
   $('#mcpAgentFilter').addEventListener('change', () => { S.mcp.agentFilter = $('#mcpAgentFilter').value || ''; renderMcpList(); });
   $('#btnMcpRefresh').addEventListener('click', loadMcp);
@@ -184,6 +204,7 @@ function bindV2() {
     await openMcpDetail(it.dataset.mcpKey);
   });
   $('#mcpResult').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-close-result]')) { $('#mcpResult').classList.add('hidden'); S.mcp.lastDel = null; return; }
     if (e.target.closest('[data-restore-mcp]')) { await restoreMcpDeletion(); return; }
     if (e.target.closest('[data-open-trash]')) { const r = await window.api.openTrash(); if (r && !r.ok) toast(r.error || '打开废纸篓失败', true); }
   });

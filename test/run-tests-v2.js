@@ -2843,5 +2843,195 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     fs.rmSync(home, { recursive: true, force: true });
   }
 
+  console.log('== AC-65 会话记录推广到更多 Agent（Gemini / Qwen / iFlow / Cline 系列 / Continue / Amp / Droid / Copilot / CodeBuddy） ==');
+  {
+    const sessions = require('../src/lib/sessions');
+    const { DatabaseSync } = require('node:sqlite');
+    const home = mkHome();
+    const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
+    const jl = (arr) => arr.map((o) => JSON.stringify(o)).join('\n') + '\n';
+
+    // Gemini CLI（JSON 会话文件）
+    w(path.join(home, '.gemini', 'tmp', 'proj-hash', 'chats', 'session-g1.json'), JSON.stringify({
+      sessionId: 'gem-1', projectHash: 'proj-hash', startTime: '2026-12-20T01:00:00.000Z', lastUpdated: '2026-12-20T02:00:00.000Z',
+      messages: [
+        { id: 'm1', timestamp: '2026-12-20T01:00:00.000Z', type: 'user', content: '你好 Gemini' },
+        { id: 'm2', timestamp: '2026-12-20T01:01:00.000Z', type: 'gemini', content: '收到' }
+      ]
+    }));
+    // Qwen Code / iFlow CLI（JSONL 会话文件）
+    w(path.join(home, '.qwen', 'projects', 'proj', 'chats', 'q1.jsonl'), jl([
+      { sessionId: 'q-1', startTime: '2026-12-20T01:00:00.000Z' },
+      { role: 'user', content: '你好 Qwen' }, { role: 'assistant', content: '收到' }
+    ]));
+    w(path.join(home, '.iflow', 'tmp', 'proj', 'chats', 'i1.jsonl'), jl([
+      { sessionId: 'i-1' }, { type: 'user', content: '你好 iFlow' }, { type: 'gemini', content: '收到' }
+    ]));
+    // Cline / Roo Code / Kilo Code（任务目录）
+    for (const [agent, ext, prefix] of [
+      ['cline', 'saoudrizwan.claude-dev', 'task-1'],
+      ['roo', 'rooveterinaryinc.roo-cline', 'roo-1'],
+      ['kilocode', 'kilocode.kilo-code', 'kilo-1']
+    ]) {
+      const dir = agent === 'cline'
+        ? path.join(home, '.cline', 'data', 'tasks', prefix)
+        : path.join(home, 'Library', 'Application Support', 'Code', 'User', 'globalStorage', ext, 'tasks', prefix);
+      w(path.join(dir, 'api_conversation_history.json'), JSON.stringify([
+        { role: 'user', content: prefix + ' 你好' }, { role: 'assistant', content: [{ type: 'text', text: '收到' }] }
+      ]));
+      w(path.join(dir, 'ui_messages.json'), '[]');
+      w(path.join(dir, 'history_item.json'), JSON.stringify({ task: prefix + ' 任务标题' }));
+    }
+    // Continue / Amp / Droid / Copilot
+    w(path.join(home, '.continue', 'sessions', 'c1.json'), JSON.stringify({
+      sessionId: 'c-1', title: 'Continue 会话', workspaceDirectory: '/tmp/ws',
+      history: [{ message: { role: 'user', content: '你好 Continue' } }, { message: { role: 'assistant', content: '收到' } }]
+    }));
+    w(path.join(home, '.local', 'share', 'amp', 'threads', 'a1.json'), JSON.stringify({
+      id: 'a-1', messages: [{ role: 'user', content: '你好 Amp' }, { role: 'assistant', content: '收到' }]
+    }));
+    w(path.join(home, '.factory', 'sessions', '2026', 'd1.jsonl'), jl([
+      { settings: { cwd: '/tmp/droid' } }, { type: 'user', content: '你好 Droid' }, { type: 'assistant', content: '收到' }
+    ]));
+    w(path.join(home, '.copilot', 'session-state', 'cp-1', 'events.jsonl'), jl([
+      { type: 'user.message', data: { content: '你好 Copilot' } }, { type: 'assistant.message', data: { content: '收到' } }
+    ]));
+    // CodeBuddy（与 WorkBuddy 同族的 projects/*.jsonl + conversations 表）
+    w(path.join(home, '.codebuddy', 'projects', 'proj', 'cb1.jsonl'), jl([
+      { type: 'ai-title', aiTitle: 'CodeBuddy 会话', cwd: '/tmp/cb', sessionId: 'cb-1' },
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<user_query>你好 CodeBuddy</user_query>' }] }
+    ]));
+    const cbDb = path.join(home, '.codebuddy', 'codebuddy.db');
+    fs.mkdirSync(path.dirname(cbDb), { recursive: true });
+    {
+      const db = new DatabaseSync(cbDb);
+      db.exec('CREATE TABLE conversations (id TEXT PRIMARY KEY, deleted_at INTEGER, last_message_at INTEGER)');
+      db.prepare('INSERT INTO conversations (id, deleted_at, last_message_at) VALUES (?,?,?)').run('cb-1', null, 123);
+      db.close();
+    }
+
+    const checkAdapter = async (agentId, sid, title, msgCount) => {
+      const before = sessions.listSessions(agentId, { home });
+      const read = await sessions.readSession(agentId, sid, { home });
+      const d = await sessions.deleteSession(agentId, sid, { home });
+      const after = sessions.listSessions(agentId, { home });
+      const r = await sessions.restoreSession(d.trashed, { home, listSync: d.listSync });
+      const final = sessions.listSessions(agentId, { home });
+      ok('AC-65 ' + agentId + '：会话列表 / 详情 / 删除到废纸篓 / 恢复全链路',
+        before.ok === true && before.supported === true && before.total === 1 && before.sessions[0].title === title
+        && read.ok === true && read.messages.length === msgCount
+        && d.ok === true && after.total === 0 && r.ok === true && final.total === 1,
+        JSON.stringify({ before, read: read.messages && read.messages.length, d: d.ok, after: after.total, r: r.ok, final: final.total }));
+    };
+    await checkAdapter('gemini', 'proj-hash/session-g1', '你好 Gemini', 2);
+    await checkAdapter('qwen', 'proj/q1', '你好 Qwen', 2);
+    await checkAdapter('iflow', 'proj/i1', '你好 iFlow', 2);
+    await checkAdapter('cline', 'task-1', 'task-1 任务标题', 2);
+    await checkAdapter('roo', 'roo-1', 'roo-1 任务标题', 2);
+    await checkAdapter('kilocode', 'kilo-1', 'kilo-1 任务标题', 2);
+    await checkAdapter('continue', 'c-1', 'Continue 会话', 2);
+    await checkAdapter('amp', 'a-1', '你好 Amp', 2);
+    await checkAdapter('droid', 'd1', '你好 Droid', 2);
+    await checkAdapter('copilot', 'cp-1', '你好 Copilot', 2);
+    await checkAdapter('codebuddy', 'cb1', 'CodeBuddy 会话', 1);
+    const cbCon = new DatabaseSync(cbDb, { readOnly: true });
+    const cbRow = cbCon.prepare('SELECT deleted_at FROM conversations WHERE id = ?').get('cb-1');
+    cbCon.close();
+    ok('AC-65 CodeBuddy 删除会话后 conversations.deleted_at 已还原为 NULL（软删除可恢复）',
+      cbRow && cbRow.deleted_at === null, JSON.stringify(cbRow));
+    const unsupported = sessions.listSessions('cursor', { home });
+    ok('AC-65 未适配的 Agent 返回 supported:false 并列出当前支持的 Agent',
+      unsupported.ok === true && unsupported.supported === false && /Gemini CLI/.test(unsupported.note || ''), JSON.stringify(unsupported));
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-66 MCP 市场（官方 Registry 搜索 + 下载量降序 + 安装）与 Skill 市场排序 ==');
+  {
+    const mcpMarket = require('../src/lib/mcp-market');
+    const skillMarket = require('../src/lib/skill-market');
+    const root = path.join(__dirname, '..');
+    const home = mkHome();
+    const memoryDir = path.join(home, 'memory');
+    fs.mkdirSync(memoryDir, { recursive: true });
+    const regUrl = 'https://mcp-reg.test/v0/servers';
+    const mkFetch = () => async (url) => {
+      const u = String(url);
+      if (u.startsWith(regUrl)) {
+        return { ok: true, status: 200, json: async () => ({ servers: [
+          { server: { name: 'io.demo/small', title: 'Small', description: '小下载量', version: '1.0.0', packages: [{ registryType: 'npm', identifier: 'small-mcp', runtimeHint: 'npx', transport: { type: 'stdio' }, environmentVariables: [{ name: 'TOKEN', isRequired: true, isSecret: true, description: '令牌' }] }] }, _meta: { 'io.modelcontextprotocol.registry/official': { isLatest: true } } },
+          { server: { name: 'io.demo/big', title: 'Big', description: '大下载量', version: '2.0.0', packages: [{ registryType: 'npm', identifier: 'big-mcp', runtimeHint: 'npx', transport: { type: 'stdio' } }] }, _meta: { 'io.modelcontextprotocol.registry/official': { isLatest: true } } },
+          { server: { name: 'io.demo/old', version: '1.0.0', remotes: [{ type: 'streamable-http', url: 'https://old.example.com/mcp' }] }, _meta: { 'io.modelcontextprotocol.registry/official': { isLatest: false } } },
+          { server: { name: 'io.demo/remote', title: 'Remote', description: '远程', version: '1.0.0', remotes: [{ type: 'streamable-http', url: 'https://remote.example.com/mcp' }] }, _meta: { 'io.modelcontextprotocol.registry/official': { isLatest: true } } }
+        ] }) };
+      }
+      if (u.includes('/downloads/point/last-month/big-mcp')) return { ok: true, status: 200, json: async () => ({ downloads: 900000 }) };
+      if (u.includes('/downloads/point/last-month/small-mcp')) return { ok: true, status: 200, json: async () => ({ downloads: 12 }) };
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+    const r = await mcpMarket.searchMcpMarket('mcp', { fetch: mkFetch(), baseUrl: 'https://mcp-reg.test', npmBase: 'https://npm.test', limit: 10 });
+    ok('AC-66 MCP 市场：搜索官方 Registry、过滤非最新版本、按下载量降序（大 > 小 > 远程）',
+      r.ok === true && r.servers.length === 3 && r.servers[0].id === 'io.demo/big' && r.servers[0].downloads === 900000
+      && r.servers[1].id === 'io.demo/small' && r.servers[1].downloads === 12 && r.servers[2].id === 'io.demo/remote'
+      && !r.servers.some((s) => s.id === 'io.demo/old'), JSON.stringify(r.servers && r.servers.map((s) => [s.id, s.downloads])));
+    const big = r.servers[0];
+    ok('AC-66 MCP 市场条目转为规范定义：npm → npx -y <pkg>，远程 → http url',
+      JSON.stringify(mcpMarket.marketDefinition(big)) === JSON.stringify({ transport: 'stdio', command: 'npx', args: ['-y', 'big-mcp'], env: {} })
+      && mcpMarket.marketDefinition(r.servers[2]).url === 'https://remote.example.com/mcp');
+    const inst = mcpMarket.installMarketMcp({ home, memoryDir, item: big, targets: ['workbuddy-ai', 'claude'] });
+    const cfg = JSON.parse(fs.readFileSync(path.join(home, '.workbuddy-ai', 'mcp.json'), 'utf8'));
+    const hub = JSON.parse(fs.readFileSync(path.join(memoryDir, 'MCP', 'servers.json'), 'utf8'));
+    ok('AC-66 MCP 市场安装：写入 MCP 总库并按各 Agent 原生格式写入所选 Agent',
+      inst.ok === true && (inst.installed || []).length === 2
+      && cfg.mcpServers.big && cfg.mcpServers.big.command === 'npx'
+      && hub.servers.big && hub.servers.big.args[1] === 'big-mcp', JSON.stringify({ inst: inst.installed, cfg, hub }));
+    const skillR = await skillMarket.searchMarket('x', {
+      fetch: async () => ({ ok: true, status: 200, json: async () => ({ skills: [
+        { id: 'a/b', source: 'a/b', skillId: 'b', name: 'b', installs: 10 },
+        { id: 'c/d', source: 'c/d', skillId: 'd', name: 'd', installs: 500 },
+        { id: 'e/f', source: 'e/f', skillId: 'f', name: 'f', installs: 100 }
+      ] }) }),
+      baseUrl: 'https://skill.test'
+    });
+    ok('AC-66 Skill 市场搜索结果默认按安装量降序（500 > 100 > 10）',
+      skillR.ok === true && skillR.skills.map((s) => s.installs).join(',') === '500,100,10', JSON.stringify(skillR.skills));
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const marketSrc = readSrc(root, 'src/renderer/js/features/mcp-market.js');
+    ok('AC-66 MCP 市场源码接线：IPC / preload / 分段页 / 市场列表 / 详情安装弹窗 / 渲染函数',
+      /ipcMain\.handle\('mcp:marketSearch'/.test(mainSrc) && /ipcMain\.handle\('mcp:marketInstall'/.test(mainSrc)
+      && /mcpMarketSearch:/.test(preloadSrc) && /mcpMarketInstall:/.test(preloadSrc)
+      && /id="mcpViewTabs"/.test(htmlSrc) && /id="mcpPaneMarket"/.test(htmlSrc) && /id="mcpMarketList"/.test(htmlSrc)
+      && /id="modalMarketMcp"/.test(htmlSrc) && /js\/features\/mcp-market\.js/.test(htmlSrc)
+      && /function switchMcpViewTab\(/.test(marketSrc) && /function mcpMarketSearch\(/.test(marketSrc)
+      && /function renderMcpMarketList\(/.test(marketSrc) && /function installFromMcpMarket\(/.test(marketSrc));
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-67 弹窗 ESC 关闭 / 删除结果提示框可关闭 / MCP 详情头部精简 ==');
+  {
+    const root = path.join(__dirname, '..');
+    const modalSrc = readSrc(root, 'src/renderer/js/ui/modal.js');
+    const skillsSrc = readSrc(root, 'src/renderer/js/features/skills.js');
+    const mcpSrc = readSrc(root, 'src/renderer/js/features/mcp.js');
+    const bindingsSrc = readSrc(root, 'src/renderer/js/bindings/module-bindings.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
+    ok('AC-67 ESC 关闭最上层弹窗：全局 keydown 监听 + 跳过 data-no-esc 的进度弹窗',
+      /function closeTopModalOnEsc\(/.test(modalSrc) && /document\.addEventListener\('keydown', closeTopModalOnEsc\)/.test(modalSrc)
+      && /o\.dataset\.noEsc !== '1'/.test(modalSrc)
+      && /id="modalBusy" data-no-esc="1"/.test(htmlSrc));
+    ok('AC-67 Skill / MCP 删除结果框有关闭按钮，点击后隐藏结果框并清空 lastDel',
+      /data-close-result="skill"/.test(skillsSrc) && /data-close-result="mcp"/.test(mcpSrc)
+      && /\[data-close-result\]'\)\) \{ \$\('#skillsResult'\)\.classList\.add\('hidden'\); S\.skills\.lastDel = null;/.test(bindingsSrc)
+      && /\[data-close-result\]'\)\) \{ \$\('#mcpResult'\)\.classList\.add\('hidden'\); S\.mcp\.lastDel = null;/.test(bindingsSrc)
+      && /\.result-close\s*\{[^}]*position:\s*absolute/.test(cssSrc));
+    ok('AC-67 MCP 详情头部精简：命令只显示文件名、环境变量 / 请求头只显示项数，完整信息放 title',
+      /function mcpLeadBrief\(/.test(mcpSrc) && /function mcpLeadFull\(/.test(mcpSrc)
+      && /'环境变量 ' \+ s\.envKeys\.length \+ ' 项'/.test(mcpSrc) && /'请求头 ' \+ s\.headerKeys\.length \+ ' 项'/.test(mcpSrc)
+      && /\$\('#mcpDetailLead'\)\.title = mcpLeadFull\(s\)/.test(mcpSrc)
+      && !/env: ' \+ s\.envKeys\.join/.test(mcpSrc));
+  }
+
   console.log(`\n全部通过：${passed} 项`);
 })();

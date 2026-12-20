@@ -87,6 +87,8 @@ async function searchMarket(query, opts) {
     skills.push(n);
     if (skills.length >= limit) break;
   }
+  // 默认按安装量降序：下载量最高的 Skill 排在最前面
+  skills.sort((a, b) => (b.installs || 0) - (a.installs || 0) || String(a.id).localeCompare(String(b.id)));
   return { ok: true, query: q, total: skills.length, skills, source: 'skills.sh' };
 }
 

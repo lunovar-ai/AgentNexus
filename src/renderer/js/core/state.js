@@ -25,7 +25,8 @@ const S = {
     list: [], agents: [], registry: [], total: 0, sourceTotal: 0, enabledCount: 0, errors: [],
     filter: '', agentFilter: '', loading: false, detail: null, currentKey: '', sourceId: '',
     tab: 'preview', reveal: false, addTransport: 'stdio', del: null, syncKey: '', trashCount: 0,
-    lastDel: null, trashSig: ''
+    lastDel: null, trashSig: '', viewTab: 'installed',
+    market: { query: '', results: [], loading: false, current: null, targets: [] }
   }
 };
 /* ===================== 左侧导航：记忆管理 / Skill 管理 / MCP 管理（FR-40） ===================== */

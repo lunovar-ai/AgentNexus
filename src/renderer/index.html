@@ -293,6 +293,11 @@
         </div>
         <span class="badge gray" id="mcpStateBadge">本地配置</span>
       </div>
+      <div class="skill-tabs seg" id="mcpViewTabs" role="tablist" aria-label="MCP 管理视图">
+        <button type="button" data-mcp-view-tab="installed" class="active">已安装 MCP</button>
+        <button type="button" data-mcp-view-tab="market">MCP 市场</button>
+      </div>
+      <div id="mcpPaneInstalled">
       <div class="skill-stats mcp-stats">
         <div class="big-stat a"><div class="n" id="mcpStatServers">—</div><div class="l">MCP 服务器</div></div>
         <div class="big-stat b"><div class="n" id="mcpStatSources">—</div><div class="l">安装来源</div></div>
@@ -315,6 +320,18 @@
       <div class="card mcp-agents-card">
         <div class="mcp-agent-label">支持的 Agent（自动识别已配置的 MCP 文件）</div>
         <div class="mcp-agent-strip" id="mcpAgentIcons"></div>
+      </div>
+      </div>
+      <div id="mcpPaneMarket" class="hidden">
+        <div class="card skill-card market-card">
+          <div class="market-search-row">
+            <input class="input" id="mcpMarketSearch" placeholder="搜索全世界的 MCP 服务器（如 filesystem、github、playwright）…" spellcheck="false">
+            <button class="btn primary" id="btnMcpMarketSearch" type="button">搜索</button>
+          </div>
+          <div class="hint skill-hint">数据源：官方 MCP Registry · 默认按下载量（npm / PyPI 月下载）从高到低排序，点开可预览并一键安装到所选 Agent。</div>
+          <div class="skill-result hidden" id="mcpMarketResult"></div>
+          <div class="skill-list" id="mcpMarketList"><div class="skill-empty">输入关键词搜索 MCP 服务器，或直接点「搜索」查看热门 MCP</div></div>
+        </div>
       </div>
     </section>
   </main>
@@ -717,6 +734,32 @@
   </div>
 </div>
 
+<!-- MCP 市场详情 / 安装弹窗 -->
+<div class="overlay hidden" id="modalMarketMcp">
+  <div class="modal modal-xwide">
+    <div class="sess-head">
+      <div style="min-width:0">
+        <h2 id="mcpMarketDetailTitle">MCP 市场</h2>
+        <p class="lead" id="mcpMarketDetailLead"></p>
+      </div>
+      <a class="link" id="mcpMarketDetailLink" href="#" target="_blank" rel="noopener noreferrer">在 MCP Registry 查看 ↗</a>
+    </div>
+    <div class="market-install-box">
+      <div class="market-install-head">安装到（可多选）：</div>
+      <div class="market-targets" id="mcpMarketTargets"></div>
+      <div class="market-install-row">
+        <button class="btn primary" id="btnMcpMarketInstall" type="button">安装到所选位置</button>
+        <span class="small" id="mcpMarketInstallHint"></span>
+      </div>
+      <div class="skill-result hidden" id="mcpMarketInstallResult"></div>
+    </div>
+    <div id="mcpMarketDetailBody"></div>
+    <div class="close-row">
+      <button class="btn primary" id="btnMcpMarketClose" type="button">关闭</button>
+    </div>
+  </div>
+</div>
+
 <!-- 来源文件内容弹窗 -->
 <div class="overlay hidden" id="modalSource">
   <div class="modal modal-wide">
@@ -756,7 +799,7 @@
 </div>
 
 <!-- 重新整理进度弹窗 -->
-<div class="overlay hidden" id="modalBusy">
+<div class="overlay hidden" id="modalBusy" data-no-esc="1">
   <div class="modal" style="max-width:480px">
     <h2 id="busyTitle">正在重新整理记忆…</h2>
     <p class="lead" id="busyLead">正在扫描各 Agent 记忆并调用模型合并，请稍候。</p>
@@ -782,6 +825,7 @@
 <script src="js/features/sessions.js"></script>
 <script src="js/features/skills.js"></script>
 <script src="js/features/mcp.js"></script>
+<script src="js/features/mcp-market.js"></script>
 <script src="js/features/trash-sync.js"></script>
 <script src="js/bindings/dashboard-bindings.js"></script>
 <script src="js/bindings/module-bindings.js"></script>

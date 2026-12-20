@@ -3,6 +3,30 @@
 /* ===================== MCP 管理（FR-56 ~ FR-62：扫描 / 预览编辑 / 启停 / 新增 / 同步 / 删除 / 废纸篓还原） ===================== */
 function mcpTransportLabel(t) { return t === 'sse' ? 'sse' : (t === 'http' ? 'http' : 'stdio'); }
 
+// MCP 详情头部精简：只显示「传输方式 · 命令名 / 主机 · 环境变量 N 项 · 请求头 N 项」，完整命令与变量名放 title
+function mcpLeadBrief(s) {
+  const parts = [mcpTransportLabel(s.transport)];
+  const summary = String(s.summary || '').trim();
+  if (s.transport === 'stdio') {
+    const cmd = summary.split(/\s+/)[0] || '';
+    const base = cmd.split(/[\\/]/).filter(Boolean).pop() || cmd;
+    if (base) parts.push('命令 ' + base);
+  } else if (summary) {
+    let host = summary;
+    try { host = new URL(summary).host; } catch (e) { host = summary.length > 40 ? summary.slice(0, 40) + '…' : summary; }
+    parts.push(host);
+  }
+  if ((s.envKeys || []).length) parts.push('环境变量 ' + s.envKeys.length + ' 项');
+  if ((s.headerKeys || []).length) parts.push('请求头 ' + s.headerKeys.length + ' 项');
+  return parts.join(' · ');
+}
+function mcpLeadFull(s) {
+  const parts = [mcpTransportLabel(s.transport), s.summary];
+  if ((s.envKeys || []).length) parts.push('环境变量：' + s.envKeys.join(', '));
+  if ((s.headerKeys || []).length) parts.push('请求头：' + s.headerKeys.join(', '));
+  return parts.filter(Boolean).join(' · ');
+}
+
 async function loadMcp() {
   if (S.mcp.loading) return;
   S.mcp.loading = true;
@@ -74,7 +98,7 @@ function renderMcpDeleteResult() {
   if (d.failed && d.failed.length) html += `<ul>${d.failed.map((f) => `<li>${esc(f.agentName || f.agentId)}：${esc(f.error)}</li>`).join('')}</ul>`;
   if (pending.length) html += `<div class="result-actions"><button class="btn sm primary" data-restore-mcp type="button">恢复</button><button class="btn sm" data-open-trash type="button">打开${trashWord()}</button></div>`;
   box.className = 'skill-result';
-  box.innerHTML = html;
+  box.innerHTML = `<button class="result-close" data-close-result="mcp" type="button" title="关闭提示" aria-label="关闭提示">×</button>` + html;
   box.classList.remove('hidden');
 }
 
@@ -197,8 +221,8 @@ async function openMcpDetail(key, opts) {
   S.mcp.sourceId = o.agentId || r.latestAgentId || (r.installs[0] && r.installs[0].agentId) || '';
   S.mcp.reveal = false;
   $('#mcpDetailTitle').textContent = s.name || key;
-  const parts = [mcpTransportLabel(s.transport), s.summary, (s.envKeys || []).length ? 'env: ' + s.envKeys.join(', ') : '', (s.headerKeys || []).length ? 'headers: ' + s.headerKeys.join(', ') : ''].filter(Boolean);
-  $('#mcpDetailLead').textContent = parts.join(' · ');
+  $('#mcpDetailLead').textContent = mcpLeadBrief(s);
+  $('#mcpDetailLead').title = mcpLeadFull(s);
   $('#mcpEditResult').classList.add('hidden');
   $('#mcpEditAll').checked = false;
   renderMcpSources();

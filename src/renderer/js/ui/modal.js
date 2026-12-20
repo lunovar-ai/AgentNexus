@@ -210,12 +210,25 @@ function decorateModal(modal) {
   applySavedModalGeometry(modal);
 }
 
+// ESC 关闭当前最上层可见弹窗（带 data-no-esc 的弹窗如进度弹窗不响应）
+function closeTopModalOnEsc(e) {
+  if (e.key !== 'Escape' && e.key !== 'Esc') return;
+  if (e.isComposing || e.defaultPrevented) return;
+  const open = $$('.overlay').filter((o) => !o.classList.contains('hidden') && o.dataset.noEsc !== '1');
+  if (!open.length) return;
+  const top = open[open.length - 1];
+  e.preventDefault();
+  top.classList.add('hidden');
+  top.dispatchEvent(new CustomEvent('modal:closed'));
+}
+
 function initModalBehavior() {
   $$('.overlay').forEach((ov) => {
     new MutationObserver(syncModalOpenState).observe(ov, { attributes: true, attributeFilter: ['class'] });
     ov.addEventListener('wheel', onOverlayWheel, { passive: false });
   });
   $$('.modal').forEach(decorateModal);
+  document.addEventListener('keydown', closeTopModalOnEsc);
   window.addEventListener('resize', () => {
     $$('.modal').forEach((m) => {
       let has = false;

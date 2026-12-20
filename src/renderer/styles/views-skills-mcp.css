@@ -122,3 +122,13 @@ pre.mcp-code { background: #1b1430; color: #f4ecd9; border: 2px solid var(--ink)
 .mcp-trash-sub .agent-ico { width: 14px; height: 14px; }
 .modal.resized .modal-body > pre.mcp-code { flex: 1 1 auto; min-height: 80px; max-height: none; }
 
+
+/* MCP 市场详情（FR-70） */
+.mcp-market-desc { margin: 0 0 8px; font-size: 12.5px; line-height: 1.6; }
+.mcp-market-meta { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
+.mcp-market-meta-row { display: flex; gap: 8px; font-size: 12px; }
+.mcp-market-meta-row .k { flex: 0 0 78px; color: var(--ink-2); font-weight: 700; }
+.mcp-market-meta-row .v { min-width: 0; word-break: break-all; }
+.mcp-market-section-title { margin: 10px 0 4px; font-size: 12px; font-weight: 800; color: var(--ink-2); }
+.mcp-market-env { display: flex; flex-direction: column; gap: 4px; }
+.mcp-market-env-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 12px; }

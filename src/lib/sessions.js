@@ -9,7 +9,10 @@ const { execFileSync } = require('child_process');
 const { AGENTS } = require('./agents');
 const trash = require('./trash');
 
-const SUPPORTED = new Set(['claude', 'codex', 'grok', 'opencode', 'workbuddy-ai', 'workbuddy']);
+const SUPPORTED = new Set([
+  'claude', 'codex', 'grok', 'opencode', 'workbuddy-ai', 'workbuddy', 'codebuddy',
+  'gemini', 'qwen', 'iflow', 'cline', 'roo', 'kilocode', 'continue', 'amp', 'droid', 'copilot'
+]);
 const MAX_MESSAGES = 500;
 const MAX_LIST = 500;
 const HEAD_BYTES = 256 * 1024;
@@ -410,15 +413,351 @@ function workbuddyRead(entry) {
   return { title: title || entry.title, project, messages };
 }
 
+/* ---------------- Gemini CLI / Qwen Code / iFlow CLI：chats 会话文件（JSON 或 JSONL） ---------------- */
+const GEMINI_CHAT_ROOTS = {
+  gemini: ['.gemini/tmp'],
+  qwen: ['.qwen/projects', '.qwen/tmp'],
+  iflow: ['.iflow/projects', '.iflow/tmp']
+};
+
+function stripJsonExt(file) {
+  return path.basename(String(file || '')).replace(/\.(jsonl(\.zst)?|json)$/i, '');
+}
+
+function parseGeminiFile(file) {
+  let text = '';
+  try { text = readText(file); } catch (e) { return { meta: {}, messages: [] }; }
+  let doc = null;
+  try { doc = JSON.parse(text); } catch (e) { doc = null; }
+  let meta = {};
+  let records = [];
+  if (doc && typeof doc === 'object' && !Array.isArray(doc)) {
+    meta = doc;
+    records = Array.isArray(doc.messages) ? doc.messages : [];
+  } else {
+    for (const o of parseJsonl(text)) {
+      if (!o || typeof o !== 'object') continue;
+      if (Array.isArray(o.messages)) {
+        if (!Object.keys(meta).length) meta = o;
+        records = records.concat(o.messages);
+        continue;
+      }
+      const role = String(o.type || o.role || '').toLowerCase();
+      if (role === 'user' || role === 'gemini' || role === 'model' || role === 'assistant') { records.push(o); continue; }
+      if (!meta.sessionId && (o.sessionId || o.projectHash || o.startTime)) Object.assign(meta, o);
+    }
+  }
+  const messages = [];
+  for (const r of records) {
+    if (!r || typeof r !== 'object') continue;
+    const roleRaw = String(r.type || r.role || '').toLowerCase();
+    const isUser = roleRaw === 'user';
+    const isModel = roleRaw === 'gemini' || roleRaw === 'model' || roleRaw === 'assistant';
+    if (!isUser && !isModel) continue;
+    let t = typeof r.content === 'string' ? r.content : blockText(r.content);
+    if (!t && typeof r.text === 'string') t = r.text;
+    if (isUser) t = cleanUserText(t);
+    t = String(t || '').trim();
+    if (!t) continue;
+    messages.push({ role: isUser ? 'user' : 'assistant', text: t, ts: toIso(r.timestamp || r.ts) });
+  }
+  return { meta, messages };
+}
+
+function geminiFamilyList(agentId, home) {
+  const out = [];
+  const seen = new Set();
+  for (const rootRel of GEMINI_CHAT_ROOTS[agentId] || []) {
+    const root = path.join(home, rootRel);
+    let projects = [];
+    try { projects = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()); } catch (e) { continue; }
+    for (const pe of projects) {
+      const chatsDir = path.join(root, pe.name, 'chats');
+      let files = [];
+      try { files = fs.readdirSync(chatsDir).filter((n) => /\.jsonl?$/i.test(n)); } catch (e) { continue; }
+      for (const n of files) {
+        const file = path.join(chatsDir, n);
+        const id = pe.name + '/' + stripJsonExt(file);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const parsed = parseGeminiFile(file);
+        const firstUser = parsed.messages.find((m) => m.role === 'user');
+        const fallback = (agentId === 'gemini' ? 'Gemini' : agentId === 'qwen' ? 'Qwen' : 'iFlow') + ' 会话 ' + stripJsonExt(file).slice(0, 12);
+        out.push({
+          id,
+          title: titleFrom((firstUser && firstUser.text) || String(parsed.meta.title || ''), fallback),
+          project: pe.name,
+          updatedAt: toIso(parsed.meta.lastUpdated || parsed.meta.startTime) || mtimeIso(file),
+          messageCount: parsed.messages.length || null,
+          file
+        });
+      }
+    }
+  }
+  return out;
+}
+
+function geminiFamilyRead(entry) {
+  const parsed = parseGeminiFile(entry.file);
+  return { title: entry.title, project: entry.project, messages: parsed.messages };
+}
+
+/* ---------------- Cline / Roo Code / Kilo Code：VS Code 系列 globalStorage 任务目录 ---------------- */
+const CLINE_EXT_IDS = { cline: 'saoudrizwan.claude-dev', roo: 'rooveterinaryinc.roo-cline', kilocode: 'kilocode.kilo-code' };
+
+function vscodeGlobalStorageDirs(home, platform) {
+  const variants = ['Code', 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf', 'Trae', 'Trae CN'];
+  return variants.map((v) => {
+    if (platform === 'win32') return path.join(home, 'AppData', 'Roaming', v, 'User', 'globalStorage');
+    if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', v, 'User', 'globalStorage');
+    return path.join(home, '.config', v, 'User', 'globalStorage');
+  });
+}
+
+function clineTaskRoots(agentId, home, platform) {
+  const extId = CLINE_EXT_IDS[agentId];
+  const roots = [];
+  if (extId) roots.push(path.join(home, '.' + agentId, 'data', 'tasks'));
+  for (const gs of vscodeGlobalStorageDirs(home, platform)) roots.push(path.join(gs, extId || '', 'tasks'));
+  return roots;
+}
+
+function clineReadTask(dir) {
+  const messages = [];
+  const apiFile = path.join(dir, 'api_conversation_history.json');
+  if (trash.existsL(apiFile)) {
+    try {
+      const arr = JSON.parse(fs.readFileSync(apiFile, 'utf8'));
+      if (Array.isArray(arr)) {
+        for (const m of arr) {
+          if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue;
+          let t = blockText(m.content);
+          if (m.role === 'user') t = cleanUserText(t);
+          t = String(t || '').trim();
+          if (!t) continue;
+          messages.push({ role: m.role, text: t, ts: '' });
+        }
+      }
+    } catch (e) { /* 损坏的记录跳过 */ }
+  }
+  if (!messages.length) {
+    const uiFile = path.join(dir, 'ui_messages.json');
+    if (trash.existsL(uiFile)) {
+      try {
+        const arr = JSON.parse(fs.readFileSync(uiFile, 'utf8'));
+        if (Array.isArray(arr)) {
+          for (const m of arr) {
+            if (!m || typeof m.text !== 'string' || !m.text.trim()) continue;
+            const role = m.say === 'user_feedback' || m.ask === 'followup' ? 'user' : (m.type === 'say' ? 'assistant' : '');
+            if (!role) continue;
+            const t = role === 'user' ? cleanUserText(m.text) : String(m.text).trim();
+            if (!t) continue;
+            messages.push({ role, text: t, ts: toIso(m.ts) });
+          }
+        }
+      } catch (e) { /* 损坏的记录跳过 */ }
+    }
+  }
+  return { messages };
+}
+
+function clineTaskList(agentId, home, platform) {
+  const out = [];
+  const seen = new Set();
+  for (const root of clineTaskRoots(agentId, home, platform)) {
+    let dirs = [];
+    try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()); } catch (e) { continue; }
+    for (const de of dirs) {
+      const dir = path.join(root, de.name);
+      const uiFile = path.join(dir, 'ui_messages.json');
+      const apiFile = path.join(dir, 'api_conversation_history.json');
+      if (!trash.existsL(uiFile) && !trash.existsL(apiFile)) continue;
+      const id = de.name;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const parsed = clineReadTask(dir);
+      const firstUser = parsed.messages.find((m) => m.role === 'user');
+      let title = '';
+      try {
+        const hi = JSON.parse(fs.readFileSync(path.join(dir, 'history_item.json'), 'utf8'));
+        title = String((hi && (hi.task || hi.title)) || '');
+      } catch (e) { /* ignore */ }
+      if (!title) title = firstUser ? firstUser.text : '';
+      out.push({
+        id,
+        title: titleFrom(title, '任务 ' + id.slice(0, 8)),
+        project: '',
+        updatedAt: mtimeIso(trash.existsL(uiFile) ? uiFile : apiFile),
+        messageCount: parsed.messages.length || null,
+        file: dir
+      });
+    }
+  }
+  return out;
+}
+
+/* ---------------- Continue / Amp / Droid / Copilot：通用会话记录解析 ---------------- */
+function genericMessages(records) {
+  const messages = [];
+  for (const r of Array.isArray(records) ? records : []) {
+    if (!r || typeof r !== 'object') continue;
+    const m = r.message && typeof r.message === 'object' && !Array.isArray(r.message) ? r.message : r;
+    const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? r.data : null;
+    let role = String(m.role || (data && data.role) || '').toLowerCase();
+    if (role !== 'user' && role !== 'assistant') {
+      const ty = String(r.type || m.type || '').toLowerCase();
+      if (/user/.test(ty)) role = 'user';
+      else if (/assistant|model|agent|gemini/.test(ty)) role = 'assistant';
+    }
+    if (role !== 'user' && role !== 'assistant') continue;
+    let raw = m.content != null ? m.content : (data && data.content != null ? data.content : (m.text != null ? m.text : (r.text != null ? r.text : (r.content != null ? r.content : ''))));
+    let t = typeof raw === 'string' ? raw : blockText(raw);
+    if (!t && typeof m.message === 'string') t = m.message;
+    if (role === 'user') t = cleanUserText(t);
+    t = String(t || '').trim();
+    if (!t) continue;
+    messages.push({ role, text: t, ts: toIso(r.timestamp || r.ts || m.timestamp || m.ts || (data && data.timestamp)) });
+  }
+  return messages;
+}
+
+function continueMessages(doc) {
+  const hist = Array.isArray(doc && doc.history) ? doc.history : (Array.isArray(doc && doc.messages) ? doc.messages : []);
+  return genericMessages(hist.map((h) => (h && h.message ? h.message : h)));
+}
+
+function continueList(home) {
+  const dir = path.join(home, '.continue', 'sessions');
+  let files = [];
+  try { files = fs.readdirSync(dir).filter((n) => /\.json$/i.test(n) && n !== 'index.json'); } catch (e) { return []; }
+  const out = [];
+  for (const n of files) {
+    const file = path.join(dir, n);
+    let doc = null;
+    try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { continue; }
+    if (!doc || typeof doc !== 'object') continue;
+    const msgs = continueMessages(doc);
+    const firstUser = msgs.find((m) => m.role === 'user');
+    const id = String(doc.sessionId || stripJsonExt(file));
+    out.push({
+      id,
+      title: titleFrom(String(doc.title || '') || (firstUser && firstUser.text) || '', 'Continue 会话 ' + id.slice(0, 8)),
+      project: String(doc.workspaceDirectory || doc.cwd || ''),
+      updatedAt: mtimeIso(file), messageCount: msgs.length || null, file
+    });
+  }
+  return out;
+}
+
+function ampRoots(home) {
+  const roots = [];
+  const env = String(process.env.AMP_DATA_DIR || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (env.length) for (const d of env) roots.push(path.join(d, 'threads'));
+  else roots.push(path.join(home, '.local', 'share', 'amp', 'threads'));
+  return roots;
+}
+
+function ampList(home) {
+  const files = [];
+  for (const r of ampRoots(home)) safeWalk(r, (p) => /\.json$/i.test(p), files);
+  const out = [];
+  for (const file of files) {
+    let doc = null;
+    try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { continue; }
+    if (!doc || typeof doc !== 'object') continue;
+    const msgs = genericMessages(Array.isArray(doc.messages) ? doc.messages : []);
+    const firstUser = msgs.find((m) => m.role === 'user');
+    const id = String(doc.id || stripJsonExt(file));
+    out.push({
+      id,
+      title: titleFrom(String(doc.title || '') || (firstUser && firstUser.text) || '', 'Amp 会话 ' + id.slice(0, 10)),
+      project: String(doc.cwd || doc.workspace || ''),
+      updatedAt: mtimeIso(file), messageCount: msgs.length || null, file
+    });
+  }
+  return out;
+}
+
+function droidRoots(home) {
+  const env = String(process.env.FACTORY_DIR || '').trim();
+  return [env ? path.join(env, 'sessions') : path.join(home, '.factory', 'sessions')];
+}
+
+function droidList(home) {
+  const files = [];
+  for (const r of droidRoots(home)) safeWalk(r, (p) => /\.jsonl$/i.test(p), files);
+  const out = [];
+  for (const file of files) {
+    let records = [];
+    try { records = parseJsonl(readText(file)); } catch (e) { records = []; }
+    const msgs = genericMessages(records);
+    const firstUser = msgs.find((m) => m.role === 'user');
+    let project = '';
+    for (const o of records) { if (o && o.settings && o.settings.cwd) { project = String(o.settings.cwd); break; } }
+    const id = stripJsonExt(file);
+    out.push({
+      id,
+      title: titleFrom((firstUser && firstUser.text) || '', 'Droid 会话 ' + id.slice(0, 10)),
+      project,
+      updatedAt: mtimeIso(file), messageCount: msgs.length || null, file
+    });
+  }
+  return out;
+}
+
+function copilotList(home) {
+  const root = path.join(home, '.copilot', 'session-state');
+  let dirs = [];
+  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()); } catch (e) { return []; }
+  const out = [];
+  for (const de of dirs) {
+    const file = path.join(root, de.name, 'events.jsonl');
+    if (!trash.existsL(file)) continue;
+    let records = [];
+    try { records = parseJsonl(readText(file)); } catch (e) { records = []; }
+    const msgs = genericMessages(records);
+    const firstUser = msgs.find((m) => m.role === 'user');
+    out.push({
+      id: de.name,
+      title: titleFrom((firstUser && firstUser.text) || '', 'Copilot 会话 ' + de.name.slice(0, 8)),
+      project: '',
+      updatedAt: mtimeIso(file), messageCount: msgs.length || null, file
+    });
+  }
+  return out;
+}
+
+function readGenericSession(agentId, entry, home) {
+  let messages = [];
+  if (GEMINI_CHAT_ROOTS[agentId]) messages = parseGeminiFile(entry.file).messages;
+  else if (CLINE_EXT_IDS[agentId]) messages = clineReadTask(entry.file).messages;
+  else if (agentId === 'continue') {
+    try { messages = continueMessages(JSON.parse(fs.readFileSync(entry.file, 'utf8'))); } catch (e) { messages = []; }
+  } else if (agentId === 'amp') {
+    try { messages = genericMessages(JSON.parse(fs.readFileSync(entry.file, 'utf8')).messages || []); } catch (e) { messages = []; }
+  } else if (agentId === 'droid' || agentId === 'copilot') {
+    try { messages = genericMessages(parseJsonl(readText(entry.file))); } catch (e) { messages = []; }
+  }
+  return { title: entry.title, project: entry.project, messages };
+}
+
 /* ---------------- 对外接口 ---------------- */
-function collect(agentId, home) {
+function collect(agentId, home, platform) {
   if (!SUPPORTED.has(agentId)) return null;
+  const plat = platform || process.platform;
   if (agentId === 'claude') return claudeList(home);
   if (agentId === 'codex') return codexList(home);
   if (agentId === 'grok') return grokList(home);
   if (agentId === 'opencode') return opencodeList(home);
   if (agentId === 'workbuddy-ai') return workbuddyList(home, '.workbuddy-ai');
   if (agentId === 'workbuddy') return workbuddyList(home, '.workbuddy');
+  if (agentId === 'codebuddy') return workbuddyList(home, '.codebuddy');
+  if (GEMINI_CHAT_ROOTS[agentId]) return geminiFamilyList(agentId, home);
+  if (CLINE_EXT_IDS[agentId]) return clineTaskList(agentId, home, plat);
+  if (agentId === 'continue') return continueList(home);
+  if (agentId === 'amp') return ampList(home);
+  if (agentId === 'droid') return droidList(home);
+  if (agentId === 'copilot') return copilotList(home);
   return null;
 }
 
@@ -429,11 +768,11 @@ function listSessions(agentId, opts) {
   if (!SUPPORTED.has(agentId)) {
     return {
       ok: true, agentId, name: meta.name, supported: false, sessions: [], total: 0,
-      note: '未发现该 Agent 的本地会话记录目录（会话可能保存在云端或专有数据库中）'
+      note: '该 Agent 的会话保存在云端或专有数据库中，暂不支持在软件内查看与删除；目前支持 Claude Code、Codex CLI、Grok CLI、OpenCode、WorkBuddy 国际版 / 国内版、CodeBuddy、Gemini CLI、Qwen Code、iFlow CLI、Cline、Roo Code、Kilo Code、Continue、Amp、Factory Droid、GitHub Copilot 的本地会话记录'
     };
   }
   let entries = [];
-  try { entries = collect(agentId, home) || []; } catch (e) { entries = []; }
+  try { entries = collect(agentId, home, (opts && opts.platform) || process.platform) || []; } catch (e) { entries = []; }
   entries.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
   const total = entries.length;
   const sessions = entries.slice(0, MAX_LIST).map((e) => ({
@@ -449,7 +788,7 @@ function readSession(agentId, sessionId, opts) {
   if (!SUPPORTED.has(agentId)) return { ok: false, error: '该 Agent 暂不支持读取本地会话记录' };
   const home = homeOf(opts);
   let entries = [];
-  try { entries = collect(agentId, home) || []; } catch (e) { entries = []; }
+  try { entries = collect(agentId, home, (opts && opts.platform) || process.platform) || []; } catch (e) { entries = []; }
   const entry = entries.find((e) => e.id === sessionId);
   if (!entry) return { ok: false, error: '会话不存在：' + sessionId };
   let data;
@@ -458,7 +797,8 @@ function readSession(agentId, sessionId, opts) {
     else if (agentId === 'codex') data = codexRead(entry);
     else if (agentId === 'grok') data = grokRead(entry);
     else if (agentId === 'opencode') data = opencodeRead(entry, home);
-    else data = workbuddyRead(entry);
+    else if (agentId === 'workbuddy-ai' || agentId === 'workbuddy' || agentId === 'codebuddy') data = workbuddyRead(entry);
+    else data = readGenericSession(agentId, entry, home);
   } catch (e) {
     return { ok: false, error: '读取会话失败：' + ((e && e.message) || e) };
   }
@@ -514,12 +854,16 @@ function sessionTargetsOf(agentId, entry, home) {
     }
     return out;
   }
-  // Claude / Codex / WorkBuddy：会话文件本体 + 同目录下同名的会话文件夹与附属文件
-  const out = [entry.file];
-  for (const p of sessionSidecarTargets(entry.file)) {
-    if (p !== entry.file) out.push(p);
+  // Claude / Codex / WorkBuddy / CodeBuddy：会话文件本体 + 同目录下同名的会话文件夹与附属文件
+  if (agentId === 'claude' || agentId === 'codex' || agentId === 'workbuddy-ai' || agentId === 'workbuddy' || agentId === 'codebuddy') {
+    const out = [entry.file];
+    for (const p of sessionSidecarTargets(entry.file)) {
+      if (p !== entry.file) out.push(p);
+    }
+    return out;
   }
-  return out;
+  // Gemini / Qwen / iFlow 的会话文件、Cline 系列任务目录、Continue / Amp / Droid / Copilot 会话文件或目录
+  return [entry.file];
 }
 
 // 删除一条本地会话：文件（或会话目录）移入废纸篓，返回去向供界面提示
@@ -531,7 +875,7 @@ async function deleteSession(agentId, sessionId, opts) {
   if (!SUPPORTED.has(agentId)) return { ok: false, error: '该 Agent 暂不支持删除本地会话记录' };
   const home = homeOf(o);
   let entries = [];
-  try { entries = collect(agentId, home) || []; } catch (e) { entries = []; }
+  try { entries = collect(agentId, home, (o.platform || process.platform)) || []; } catch (e) { entries = []; }
   const entry = entries.find((e) => e.id === sessionId);
   if (!entry) return { ok: false, error: '会话不存在：' + sessionId };
   const targets = sessionTargetsOf(agentId, entry, home);
@@ -551,15 +895,15 @@ async function deleteSession(agentId, sessionId, opts) {
       failed, trashDir: trash.trashDirOf(trashOpts)
     };
   }
-  // WorkBuddy 国际版 / 国内版：同步从「最近会话」列表彻底移除（FR-68：数据库软删除 + 侧栏快照移除）
+  // WorkBuddy 国际版 / 国内版 / CodeBuddy：同步从「最近会话」列表彻底移除（FR-68：数据库软删除；WorkBuddy 另清理侧栏快照）
   let listSync = null;
-  if (agentId === 'workbuddy' || agentId === 'workbuddy-ai') {
+  if (LIST_SYNC_AGENTS[agentId]) {
     try { listSync = hideWorkbuddySessionFromList(agentId, home, sessionId, o.now); }
     catch (e) {
       listSync = {
-        ok: false, sessionId, dbPath: path.join(workbuddyListRoot(agentId, home), 'workbuddy.db'),
+        ok: false, sessionId, dbPath: path.join(workbuddyListRoot(agentId, home), LIST_SYNC_AGENTS[agentId].dbFile),
         dbUpdated: 0, snapshot: [], prev: null,
-        error: '同步 WorkBuddy 最近会话列表失败：' + ((e && e.message) || e)
+        error: '同步最近会话列表失败：' + ((e && e.message) || e)
       };
     }
   }
@@ -572,9 +916,16 @@ async function deleteSession(agentId, sessionId, opts) {
   };
 }
 
-/* ---------------- WorkBuddy 最近会话列表同步（FR-68）：sessions.deleted_at 软删除 + sidebar-list-snapshot.json ---------------- */
+/* ---------------- 最近会话列表同步（FR-68）：WorkBuddy 系列 sessions.deleted_at 软删除 + 侧栏快照；CodeBuddy conversations.deleted_at ---------------- */
+const LIST_SYNC_AGENTS = {
+  workbuddy: { root: '.workbuddy', dbFile: 'workbuddy.db', table: 'sessions', withUpdated: true, snapshots: true },
+  'workbuddy-ai': { root: '.workbuddy-ai', dbFile: 'workbuddy.db', table: 'sessions', withUpdated: true, snapshots: true },
+  codebuddy: { root: '.codebuddy', dbFile: 'codebuddy.db', table: 'conversations', withUpdated: false, snapshots: false }
+};
+
 function workbuddyListRoot(agentId, home) {
-  return path.join(home, agentId === 'workbuddy-ai' ? '.workbuddy-ai' : '.workbuddy');
+  const cfg = LIST_SYNC_AGENTS[agentId];
+  return path.join(home, cfg ? cfg.root : (agentId === 'workbuddy-ai' ? '.workbuddy-ai' : '.workbuddy'));
 }
 
 function writeJsonAtomic(file, data) {
@@ -586,31 +937,38 @@ function writeJsonAtomic(file, data) {
 // 把会话从 WorkBuddy 最近会话列表移除：与 WorkBuddy 自身删除一致，UPDATE sessions SET deleted_at/updated_at/unread=0
 // 并清理侧栏启动快照缓存；返回 { ok, sessionId, dbPath, dbUpdated, snapshot:[{path,removed:[{index,item}]}], prev, error? }
 function hideWorkbuddySessionFromList(agentId, home, sessionId, now) {
+  const cfg = LIST_SYNC_AGENTS[agentId] || LIST_SYNC_AGENTS.workbuddy;
   const root = workbuddyListRoot(agentId, home);
-  const dbPath = path.join(root, 'workbuddy.db');
+  const dbPath = path.join(root, cfg.dbFile);
   const ts = now != null && isFinite(new Date(now).getTime()) ? new Date(now).getTime() : Date.now();
   const out = { ok: false, sessionId, dbPath, dbUpdated: 0, snapshot: [], prev: null, error: '' };
-  if (!trash.existsL(dbPath)) { out.error = '未找到 WorkBuddy 会话数据库：' + dbPath; return out; }
+  if (!trash.existsL(dbPath)) { out.error = '未找到会话数据库：' + dbPath; return out; }
   let DatabaseSync;
   try { ({ DatabaseSync } = require('node:sqlite')); }
-  catch (e) { out.error = '当前运行环境不支持 SQLite，无法同步 WorkBuddy 最近会话列表'; return out; }
+  catch (e) { out.error = '当前运行环境不支持 SQLite，无法同步最近会话列表'; return out; }
   let db = null;
   try {
     db = new DatabaseSync(dbPath, { timeout: 4000 });
     let row = null;
-    try { row = db.prepare('SELECT deleted_at, updated_at, unread FROM sessions WHERE id = ?').get(sessionId); }
-    catch (e) { out.error = '读取 WorkBuddy 会话数据库失败：' + ((e && e.message) || e); return out; }
+    try {
+      row = cfg.withUpdated
+        ? db.prepare(`SELECT deleted_at, updated_at, unread FROM ${cfg.table} WHERE id = ?`).get(sessionId)
+        : db.prepare(`SELECT deleted_at FROM ${cfg.table} WHERE id = ?`).get(sessionId);
+    } catch (e) { out.error = '读取会话数据库失败：' + ((e && e.message) || e); return out; }
     if (row && (row.deleted_at == null || row.deleted_at < 0)) {
-      const info = db.prepare('UPDATE sessions SET deleted_at = ?, updated_at = ?, unread = 0 WHERE id = ? AND (deleted_at IS NULL OR deleted_at < 0)').run(ts, ts, sessionId);
+      const info = cfg.withUpdated
+        ? db.prepare(`UPDATE ${cfg.table} SET deleted_at = ?, updated_at = ?, unread = 0 WHERE id = ? AND (deleted_at IS NULL OR deleted_at < 0)`).run(ts, ts, sessionId)
+        : db.prepare(`UPDATE ${cfg.table} SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`).run(ts, sessionId);
       out.dbUpdated = Number(info.changes) || 0;
-      if (out.dbUpdated > 0) out.prev = { updatedAt: row.updated_at, unread: row.unread };
+      if (out.dbUpdated > 0) out.prev = cfg.withUpdated ? { updatedAt: row.updated_at, unread: row.unread } : {};
     }
   } catch (e) {
-    out.error = '同步 WorkBuddy 最近会话列表失败：' + ((e && e.message) || e);
+    out.error = '同步最近会话列表失败：' + ((e && e.message) || e);
     return out;
   } finally {
     try { if (db) db.close(); } catch (e) { /* ignore */ }
   }
+  if (!cfg.snapshots) { out.ok = true; return out; }
   let entries = [];
   try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch (e) { entries = []; }
   for (const ent of entries) {
@@ -643,7 +1001,9 @@ function restoreWorkbuddyList(info) {
       const { DatabaseSync } = require('node:sqlite');
       const db = new DatabaseSync(info.dbPath, { timeout: 4000 });
       try {
-        const r = db.prepare('UPDATE sessions SET deleted_at = NULL, updated_at = ?, unread = ? WHERE id = ?').run(info.prev.updatedAt, info.prev.unread || 0, info.sessionId);
+        const r = /workbuddy\.db$/i.test(info.dbPath)
+          ? db.prepare('UPDATE sessions SET deleted_at = NULL, updated_at = ?, unread = ? WHERE id = ?').run(info.prev.updatedAt, info.prev.unread || 0, info.sessionId)
+          : db.prepare('UPDATE conversations SET deleted_at = NULL WHERE id = ?').run(info.sessionId);
         res.dbRestored = Number(r.changes) || 0;
       } finally { db.close(); }
     } catch (e) {

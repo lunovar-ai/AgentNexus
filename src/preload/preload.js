@@ -58,5 +58,7 @@ contextBridge.exposeInMainWorld('api', {
   mcpSync: (key, targets) => ipcRenderer.invoke('mcp:sync', { key, targets }),
   mcpDelete: (key, targets) => ipcRenderer.invoke('mcp:delete', { key, targets }),
   mcpTrashList: () => ipcRenderer.invoke('mcp:trashList'),
-  mcpRestore: (trashPath, overwrite) => ipcRenderer.invoke('mcp:restore', { trashPath, overwrite: !!overwrite })
+  mcpRestore: (trashPath, overwrite) => ipcRenderer.invoke('mcp:restore', { trashPath, overwrite: !!overwrite }),
+  mcpMarketSearch: (query, opts) => ipcRenderer.invoke('mcp:marketSearch', Object.assign({ query }, opts || {})),
+  mcpMarketInstall: (item, targets) => ipcRenderer.invoke('mcp:marketInstall', { item, targets })
 });

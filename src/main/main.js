@@ -19,6 +19,7 @@ const diffLib = require('../lib/diff');
 const sessionsLib = require('../lib/sessions');
 const skillsLib = require('../lib/skills');
 const marketLib = require('../lib/skill-market');
+const mcpMarketLib = require('../lib/mcp-market');
 const trashLib = require('../lib/trash');
 const mcpLib = require('../lib/mcp');
 const masterEdit = require('../lib/master-edit');
@@ -730,6 +731,20 @@ function registerIpc() {
     const o = opts || {};
     try { return mcpLib.restoreMcpFromTrash(o.trashPath, { home: HOME, memoryDir: getConfig().memoryDir, overwrite: !!o.overwrite }); }
     catch (e) { return { ok: false, error: '还原 MCP 失败：' + ((e && e.message) || e) }; }
+  });
+
+  // ---------- MCP 市场（FR-70：官方 MCP Registry 搜索 + 按下载量降序 + 一键安装到所选 Agent） ----------
+  ipcMain.handle('mcp:marketSearch', async (_e, opts) => {
+    const o = opts || {};
+    try { return await mcpMarketLib.searchMcpMarket(o.query, { limit: o.limit }); }
+    catch (e) { return { ok: false, error: '搜索 MCP 市场失败：' + ((e && e.message) || e), servers: [] }; }
+  });
+
+  ipcMain.handle('mcp:marketInstall', (_e, opts) => {
+    const o = opts || {};
+    try {
+      return mcpMarketLib.installMarketMcp({ home: HOME, memoryDir: getConfig().memoryDir, item: o.item, targets: o.targets });
+    } catch (e) { return { ok: false, error: '安装 MCP 失败：' + ((e && e.message) || e), installed: [], failed: [] }; }
   });
 
   // 查询指定废纸篓路径是否仍然存在（只认系统废纸篓内的路径；用于删除结果按具体文件实时同步，不靠总数猜）

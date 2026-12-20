@@ -673,7 +673,7 @@ function registerIpc() {
   ipcMain.handle('sessions:restore', async (_e, opts) => {
     const o = opts || {};
     try {
-      return await sessionsLib.restoreSession(o.items, { home: HOME, platform: process.platform });
+      return await sessionsLib.restoreSession(o.items, { home: HOME, platform: process.platform, listSync: o.listSync || null });
     } catch (e) { return { ok: false, error: '恢复会话失败：' + ((e && e.message) || e) }; }
   });
 

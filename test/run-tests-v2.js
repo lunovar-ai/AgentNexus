@@ -2712,8 +2712,134 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     // ④ 渲染层：废纸篓清空后隐藏并清空提示框，不再停留「已彻底删除」文案
     const sessUi = readSrc(root, 'src/renderer/js/features/sessions.js');
     ok('AC-63 会话提示框：没有 pending / restored / failed 项时隐藏 #sessionsNotice、清空文本并置 S.sessions.lastDel = null',
-      /if \(!pending\.length && !restored\.length && !\(d\.failed && d\.failed\.length\)\) \{[\s\S]*?S\.sessions\.lastDel = null;[\s\S]*?\$\('#sessionsNoticeText'\)\.innerHTML = '';[\s\S]*?\$\('#sessionsNotice'\)\.classList\.add\('hidden'\);[\s\S]*?return;/.test(sessUi)
+      /if \(!pending\.length && !restored\.length && !\(d\.failed && d\.failed\.length\) && !listErr\) \{[\s\S]*?S\.sessions\.lastDel = null;[\s\S]*?\$\('#sessionsNoticeText'\)\.innerHTML = '';[\s\S]*?\$\('#sessionsNotice'\)\.classList\.add\('hidden'\);[\s\S]*?return;/.test(sessUi)
       && !/已清空：该会话记录已被彻底删除/.test(sessUi) && !/该会话记录已被彻底删除（不可再恢复）/.test(sessUi));
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
+  console.log('== AC-64 WorkBuddy 会话彻底删除（最近列表同步移除）+ 提示条序号单行列表（FR-68 / FR-52 修订） ==');
+  {
+    const sessions = require('../src/lib/sessions');
+    const { DatabaseSync } = require('node:sqlite');
+    const root = path.join(__dirname, '..');
+    const home = mkHome();
+    const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
+    const jl = (arr) => arr.map((o) => JSON.stringify(o)).join('\n') + '\n';
+    const trashDir = path.join(home, '.Trash');
+    const sid = '88888888-9999-aaaa-bbbb-cccccccccccc';
+    const keepSid = '99999999-aaaa-bbbb-cccc-dddddddddddd';
+    const wbRoot = path.join(home, '.workbuddy');
+    const proj = path.join(wbRoot, 'projects', 'proj');
+    w(path.join(proj, sid + '.jsonl'), jl([
+      { type: 'ai-title', aiTitle: '打招呼', cwd: '/tmp/wb', sessionId: sid },
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<user_query>你好</user_query>' }] }
+    ]));
+    w(path.join(proj, sid, 'tool-results', 'r1.txt'), 'r');
+    w(path.join(proj, sid + '.acp-session.json'), '{}');
+    w(path.join(proj, sid + '.file-rollback.ndjson'), '{}\n');
+    w(path.join(proj, keepSid + '.jsonl'), jl([
+      { type: 'ai-title', aiTitle: '保留会话', cwd: '/tmp/wb', sessionId: keepSid },
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<user_query>保留</user_query>' }] }
+    ]));
+
+    // WorkBuddy 数据库（sessions 表）+ 侧栏启动快照
+    const dbPath = path.join(wbRoot, 'workbuddy.db');
+    fs.mkdirSync(wbRoot, { recursive: true });
+    {
+      const db = new DatabaseSync(dbPath);
+      db.exec('CREATE TABLE sessions (id TEXT PRIMARY KEY, updated_at INTEGER, deleted_at INTEGER, unread INTEGER)');
+      const ins = db.prepare('INSERT INTO sessions (id, updated_at, deleted_at, unread) VALUES (?,?,?,?)');
+      ins.run(sid, 111, null, 2);
+      ins.run(keepSid, 222, null, 1);
+      db.close();
+    }
+    const snapPath = path.join(wbRoot, 'uid-demo', 'sidebar-list-snapshot.json');
+    w(snapPath, JSON.stringify({ version: 3, savedAt: 123, items: [{ id: sid, title: '打招呼' }, { id: keepSid, title: '保留会话' }, { id: 'third', title: '其它' }] }));
+    const readRow = (p, id) => { const db = new DatabaseSync(p, { readOnly: true }); const r = db.prepare('SELECT * FROM sessions WHERE id = ?').get(id); db.close(); return r; };
+
+    const d1 = await sessions.deleteSession('workbuddy', sid, { home });
+    const row1 = readRow(dbPath, sid);
+    const keepRow = readRow(dbPath, keepSid);
+    const snap1 = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
+    ok('AC-64 删除 WorkBuddy 会话：返回 listSync，数据库 sessions 行被软删除（deleted_at/updated_at/unread），保留行不变',
+      d1.ok === true && !!d1.listSync && d1.listSync.ok === true && d1.listSync.dbUpdated === 1
+      && typeof row1.deleted_at === 'number' && row1.deleted_at > 0 && row1.updated_at === row1.deleted_at && row1.unread === 0
+      && keepRow.deleted_at === null && keepRow.updated_at === 222 && keepRow.unread === 1, JSON.stringify({ d1, row1 }));
+    ok('AC-64 删除 WorkBuddy 会话：侧栏快照移除目标会话，其它条目与顺序不变；文件全部移入废纸篓',
+      snap1.items.length === 2 && snap1.items[0].id === keepSid && snap1.items[1].id === 'third'
+      && !fs.existsSync(path.join(proj, sid + '.jsonl')) && !fs.existsSync(path.join(proj, sid))
+      && fs.existsSync(path.join(trashDir, sid + '.jsonl')), JSON.stringify(snap1));
+
+    const r1 = await sessions.restoreSession(d1.trashed, { home, listSync: d1.listSync });
+    const row2 = readRow(dbPath, sid);
+    const snap2 = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
+    ok('AC-64 恢复 WorkBuddy 会话：数据库行还原 deleted_at=NULL / 原 updated_at / 原 unread，快照条目按原下标插回，文件还原',
+      r1.ok === true && r1.listSync && r1.listSync.ok === true && r1.listSync.dbRestored === 1
+      && row2.deleted_at === null && row2.updated_at === 111 && row2.unread === 2
+      && snap2.items.length === 3 && snap2.items[0].id === sid && snap2.items[0].title === '打招呼'
+      && snap2.items[1].id === keepSid && snap2.items[2].id === 'third'
+      && fs.existsSync(path.join(proj, sid + '.jsonl')) && fs.existsSync(path.join(proj, sid, 'tool-results', 'r1.txt')), JSON.stringify({ r1, row2, snap2 }));
+
+    // ④ WorkBuddy 国际版
+    const aiSid = 'aaaaaaaa-1111-2222-3333-444444444444';
+    const aiRoot = path.join(home, '.workbuddy-ai');
+    const aiProj = path.join(aiRoot, 'projects', 'proj');
+    w(path.join(aiProj, aiSid + '.jsonl'), jl([
+      { type: 'ai-title', aiTitle: 'AI 会话', cwd: '/tmp/wbai', sessionId: aiSid },
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<user_query>hi</user_query>' }] }
+    ]));
+    w(path.join(aiProj, aiSid + '.acp-session.json'), '{}');
+    const aiDb = path.join(aiRoot, 'workbuddy.db');
+    fs.mkdirSync(aiRoot, { recursive: true });
+    {
+      const db = new DatabaseSync(aiDb);
+      db.exec('CREATE TABLE sessions (id TEXT PRIMARY KEY, updated_at INTEGER, deleted_at INTEGER, unread INTEGER)');
+      db.prepare('INSERT INTO sessions (id, updated_at, deleted_at, unread) VALUES (?,?,?,?)').run(aiSid, 333, null, 0);
+      db.close();
+    }
+    const aiSnap = path.join(aiRoot, 'uid-ai', 'sidebar-list-snapshot.json');
+    w(aiSnap, JSON.stringify({ version: 3, items: [{ id: aiSid, title: 'AI 会话' }, { id: 'other', title: '其它' }] }));
+    const d2 = await sessions.deleteSession('workbuddy-ai', aiSid, { home });
+    const aiRow = readRow(aiDb, aiSid);
+    const aiSnapObj = JSON.parse(fs.readFileSync(aiSnap, 'utf8'));
+    ok('AC-64 删除 WorkBuddy 国际版会话：同样软删除 workbuddy.db 行并从侧栏快照移除，.jsonl 与附属文件进入废纸篓',
+      d2.ok === true && d2.listSync && d2.listSync.ok === true && d2.listSync.dbUpdated === 1
+      && typeof aiRow.deleted_at === 'number' && aiRow.deleted_at > 0
+      && aiSnapObj.items.length === 1 && aiSnapObj.items[0].id === 'other'
+      && !fs.existsSync(path.join(aiProj, aiSid + '.jsonl')) && !fs.existsSync(path.join(aiProj, aiSid + '.acp-session.json'))
+      && fs.existsSync(path.join(trashDir, aiSid + '.jsonl')), JSON.stringify({ d2, aiRow, aiSnapObj }));
+
+    // ⑤ 缺少数据库文件：文件照常删除，listSync 返回明确错误且不抛异常
+    const h2 = mkHome();
+    const noDbSid = 'bbbbbbbb-1111-2222-3333-444444444444';
+    const noDbProj = path.join(h2, '.workbuddy', 'projects', 'proj');
+    w(path.join(noDbProj, noDbSid + '.jsonl'), jl([
+      { type: 'ai-title', aiTitle: '无数据库会话', cwd: '/tmp/wb', sessionId: noDbSid },
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<user_query>hi</user_query>' }] }
+    ]));
+    const d3 = await sessions.deleteSession('workbuddy', noDbSid, { home: h2 });
+    ok('AC-64 缺少 workbuddy.db 时：文件照常移入废纸篓，listSync.ok=false 且 error 说明未找到数据库',
+      d3.ok === true && d3.listSync && d3.listSync.ok === false && /未找到|数据库/.test(d3.listSync.error || '')
+      && !fs.existsSync(path.join(noDbProj, noDbSid + '.jsonl')), JSON.stringify(d3));
+    fs.rmSync(h2, { recursive: true, force: true });
+
+    // ⑥ 渲染层 / 接线 / CSS
+    const sessUi = readSrc(root, 'src/renderer/js/features/sessions.js');
+    const preloadSrc = readSrc(root, 'preload.js');
+    const mainSrc = readSrc(root, 'main.js');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
+    ok('AC-64 渲染层：记录 trashDir / listSync / agentName，提示条渲染序号列表与缩短名，恢复时把 listSync 传给 sessionsRestore',
+      /trashDir: \(res && res\.trashDir\) \|\| ''/.test(sessUi) && /listSync: \(res && res\.listSync\) \|\| null/.test(sessUi)
+      && /function shortEntryName\(/.test(sessUi) && /function shortHomePath\(/.test(sessUi)
+      && /<ol class="sess-notice-list">/.test(sessUi) && /shortEntryName\(it\.from\)/.test(sessUi)
+      && /window\.api\.sessionsRestore\(pending\.map\(\(i\) => \(\{ from: i\.from, to: i\.to \}\)\), d\.listSync \|\| null\)/.test(sessUi)
+      && /未能从 \$\{esc\(d\.agentName \|\| 'Agent'\)\} 最近会话列表移除/.test(sessUi));
+    ok('AC-64 preload / main 透传 listSync 给 restoreSession',
+      /sessionsRestore: \(items, listSync\) => ipcRenderer\.invoke\('sessions:restore', \{ items: items \|\| \[\], listSync: listSync \|\| null \}\)/.test(preloadSrc)
+      && /sessionsLib\.restoreSession\(o\.items, \{ home: HOME, platform: process\.platform, listSync: o\.listSync \|\| null \}\)/.test(mainSrc));
+    ok('AC-64 CSS：提示条列表项单行省略（nowrap + ellipsis），提示文本不再 break-all',
+      /\.sess-notice-path\s*\{[^}]*white-space:\s*nowrap[^}]*text-overflow:\s*ellipsis/.test(cssSrc)
+      && !/\.sess-notice-text\s*\{[^}]*word-break:\s*break-all/.test(cssSrc));
     fs.rmSync(home, { recursive: true, force: true });
   }
 

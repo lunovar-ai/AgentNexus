@@ -523,7 +523,7 @@ function sessionTargetsOf(agentId, entry, home) {
 }
 
 // 删除一条本地会话：文件（或会话目录）移入废纸篓，返回去向供界面提示
-// 返回 { ok, agentId, sessionId, title, trashed:[{from,to}], failed:[{from,error}], trashDir, note, error? }
+// 返回 { ok, agentId, sessionId, title, trashed:[{from,to}], failed:[{from,error}], trashDir, listSync, note, error? }
 async function deleteSession(agentId, sessionId, opts) {
   const o = opts || {};
   const meta = agentMeta(agentId);
@@ -551,12 +551,123 @@ async function deleteSession(agentId, sessionId, opts) {
       failed, trashDir: trash.trashDirOf(trashOpts)
     };
   }
+  // WorkBuddy 国际版 / 国内版：同步从「最近会话」列表彻底移除（FR-68：数据库软删除 + 侧栏快照移除）
+  let listSync = null;
+  if (agentId === 'workbuddy' || agentId === 'workbuddy-ai') {
+    try { listSync = hideWorkbuddySessionFromList(agentId, home, sessionId, o.now); }
+    catch (e) {
+      listSync = {
+        ok: false, sessionId, dbPath: path.join(workbuddyListRoot(agentId, home), 'workbuddy.db'),
+        dbUpdated: 0, snapshot: [], prev: null,
+        error: '同步 WorkBuddy 最近会话列表失败：' + ((e && e.message) || e)
+      };
+    }
+  }
   return {
     ok: true, agentId, sessionId, title: entry.title || '',
     trashed, failed,
     trashDir: trash.trashDirOf(trashOpts),
+    listSync,
     note: '已移入系统废纸篓（可在软件内点击「恢复」还原）'
   };
+}
+
+/* ---------------- WorkBuddy 最近会话列表同步（FR-68）：sessions.deleted_at 软删除 + sidebar-list-snapshot.json ---------------- */
+function workbuddyListRoot(agentId, home) {
+  return path.join(home, agentId === 'workbuddy-ai' ? '.workbuddy-ai' : '.workbuddy');
+}
+
+function writeJsonAtomic(file, data) {
+  const tmp = file + '.amh-tmp-' + process.pid + '-' + Date.now();
+  fs.writeFileSync(tmp, JSON.stringify(data), 'utf8');
+  fs.renameSync(tmp, file);
+}
+
+// 把会话从 WorkBuddy 最近会话列表移除：与 WorkBuddy 自身删除一致，UPDATE sessions SET deleted_at/updated_at/unread=0
+// 并清理侧栏启动快照缓存；返回 { ok, sessionId, dbPath, dbUpdated, snapshot:[{path,removed:[{index,item}]}], prev, error? }
+function hideWorkbuddySessionFromList(agentId, home, sessionId, now) {
+  const root = workbuddyListRoot(agentId, home);
+  const dbPath = path.join(root, 'workbuddy.db');
+  const ts = now != null && isFinite(new Date(now).getTime()) ? new Date(now).getTime() : Date.now();
+  const out = { ok: false, sessionId, dbPath, dbUpdated: 0, snapshot: [], prev: null, error: '' };
+  if (!trash.existsL(dbPath)) { out.error = '未找到 WorkBuddy 会话数据库：' + dbPath; return out; }
+  let DatabaseSync;
+  try { ({ DatabaseSync } = require('node:sqlite')); }
+  catch (e) { out.error = '当前运行环境不支持 SQLite，无法同步 WorkBuddy 最近会话列表'; return out; }
+  let db = null;
+  try {
+    db = new DatabaseSync(dbPath, { timeout: 4000 });
+    let row = null;
+    try { row = db.prepare('SELECT deleted_at, updated_at, unread FROM sessions WHERE id = ?').get(sessionId); }
+    catch (e) { out.error = '读取 WorkBuddy 会话数据库失败：' + ((e && e.message) || e); return out; }
+    if (row && (row.deleted_at == null || row.deleted_at < 0)) {
+      const info = db.prepare('UPDATE sessions SET deleted_at = ?, updated_at = ?, unread = 0 WHERE id = ? AND (deleted_at IS NULL OR deleted_at < 0)').run(ts, ts, sessionId);
+      out.dbUpdated = Number(info.changes) || 0;
+      if (out.dbUpdated > 0) out.prev = { updatedAt: row.updated_at, unread: row.unread };
+    }
+  } catch (e) {
+    out.error = '同步 WorkBuddy 最近会话列表失败：' + ((e && e.message) || e);
+    return out;
+  } finally {
+    try { if (db) db.close(); } catch (e) { /* ignore */ }
+  }
+  let entries = [];
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch (e) { entries = []; }
+  for (const ent of entries) {
+    if (!ent.isDirectory()) continue;
+    const snapPath = path.join(root, ent.name, 'sidebar-list-snapshot.json');
+    if (!trash.existsL(snapPath)) continue;
+    try {
+      const data = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
+      if (!data || !Array.isArray(data.items)) continue;
+      const removed = [];
+      data.items = data.items.filter((it, idx) => {
+        if (it && it.id === sessionId) { removed.push({ index: idx, item: it }); return false; }
+        return true;
+      });
+      if (!removed.length) continue;
+      writeJsonAtomic(snapPath, data);
+      out.snapshot.push({ path: snapPath, removed });
+    } catch (e) { /* 单个快照损坏 / 写入失败不影响其它步骤 */ }
+  }
+  out.ok = true;
+  return out;
+}
+
+// 恢复 WorkBuddy 最近会话列表：还原 sessions 行（deleted_at = NULL、原 updated_at / unread）并把快照条目按原下标插回
+function restoreWorkbuddyList(info) {
+  const res = { ok: true, dbRestored: 0, snapshotRestored: 0, error: '' };
+  if (!info || typeof info !== 'object') return res;
+  if (info.dbPath && info.sessionId && info.prev) {
+    try {
+      const { DatabaseSync } = require('node:sqlite');
+      const db = new DatabaseSync(info.dbPath, { timeout: 4000 });
+      try {
+        const r = db.prepare('UPDATE sessions SET deleted_at = NULL, updated_at = ?, unread = ? WHERE id = ?').run(info.prev.updatedAt, info.prev.unread || 0, info.sessionId);
+        res.dbRestored = Number(r.changes) || 0;
+      } finally { db.close(); }
+    } catch (e) {
+      res.ok = false;
+      res.error = '恢复 WorkBuddy 最近会话列表失败：' + ((e && e.message) || e);
+    }
+  }
+  for (const s of Array.isArray(info.snapshot) ? info.snapshot : []) {
+    if (!s || !s.path) continue;
+    try {
+      const data = JSON.parse(fs.readFileSync(s.path, 'utf8'));
+      if (!data || !Array.isArray(data.items)) continue;
+      if (data.items.some((it) => it && it.id === info.sessionId)) continue;
+      const removed = Array.isArray(s.removed) ? s.removed.slice().sort((a, b) => a.index - b.index) : [];
+      for (const r of removed) {
+        if (!r || !r.item) continue;
+        const idx = Math.max(0, Math.min(data.items.length, Number(r.index) || 0));
+        data.items.splice(idx, 0, r.item);
+      }
+      writeJsonAtomic(s.path, data);
+      res.snapshotRestored++;
+    } catch (e) { /* 快照只是启动缓存，恢复失败不影响主流程 */ }
+  }
+  return res;
 }
 
 // 恢复被删除的会话文件（FR-67）：把删除结果里的 to（废纸篓路径）移回 from（原位置），不覆盖已有文件
@@ -574,11 +685,17 @@ async function restoreSession(items, opts) {
     if (r.ok) restored.push({ from: it.from, trashPath: it.to });
     else failed.push({ from: it.from, error: r.error });
   }
+  let listSync = null;
+  if (restored.length && o.listSync) {
+    try { listSync = restoreWorkbuddyList(o.listSync); }
+    catch (e) { listSync = { ok: false, dbRestored: 0, snapshotRestored: 0, error: '恢复 WorkBuddy 最近会话列表失败：' + ((e && e.message) || e) }; }
+  }
   return {
     ok: restored.length > 0,
     restored, failed,
+    listSync,
     error: restored.length ? undefined : ((failed[0] && failed[0].error) || '恢复失败')
   };
 }
 
-module.exports = { listSessions, readSession, deleteSession, restoreSession, SUPPORTED };
+module.exports = { listSessions, readSession, deleteSession, restoreSession, hideWorkbuddySessionFromList, restoreWorkbuddyList, SUPPORTED };

@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld('api', {
   sessionsList: (agentId) => ipcRenderer.invoke('sessions:list', agentId),
   sessionsRead: (agentId, sessionId) => ipcRenderer.invoke('sessions:read', agentId, sessionId),
   sessionsDelete: (agentId, sessionId) => ipcRenderer.invoke('sessions:delete', { agentId, sessionId }),
-  sessionsRestore: (items) => ipcRenderer.invoke('sessions:restore', { items: items || [] }),
+  sessionsRestore: (items, listSync) => ipcRenderer.invoke('sessions:restore', { items: items || [], listSync: listSync || null }),
   openTrash: () => ipcRenderer.invoke('trash:open'),
   trashStatus: (paths) => ipcRenderer.invoke('trash:status', { paths: paths || [] }),
   onTrashChanged: (cb) => {

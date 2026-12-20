@@ -3,25 +3,25 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, Notification, na
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { scanMemories } = require('./lib/scanner');
-const mergerLib = require('./lib/merger');
+const { scanMemories } = require('../lib/scanner');
+const mergerLib = require('../lib/merger');
 const { PROVIDERS, consolidateWithAI, composeDocument } = mergerLib;
-const switcher = require('./lib/switcher');
-const cfgLib = require('./lib/config');
-const history = require('./lib/history');
-const nativeMem = require('./lib/native');
-const redactor = require('./lib/redactor');
-const secretsLib = require('./lib/secrets');
-const scheduler = require('./lib/scheduler');
-const consolidateLib = require('./lib/consolidate');
-const exitGuard = require('./lib/exit-guard');
-const diffLib = require('./lib/diff');
-const sessionsLib = require('./lib/sessions');
-const skillsLib = require('./lib/skills');
-const marketLib = require('./lib/skill-market');
-const trashLib = require('./lib/trash');
-const mcpLib = require('./lib/mcp');
-const masterEdit = require('./lib/master-edit');
+const switcher = require('../lib/switcher');
+const cfgLib = require('../lib/config');
+const history = require('../lib/history');
+const nativeMem = require('../lib/native');
+const redactor = require('../lib/redactor');
+const secretsLib = require('../lib/secrets');
+const scheduler = require('../lib/scheduler');
+const consolidateLib = require('../lib/consolidate');
+const exitGuard = require('../lib/exit-guard');
+const diffLib = require('../lib/diff');
+const sessionsLib = require('../lib/sessions');
+const skillsLib = require('../lib/skills');
+const marketLib = require('../lib/skill-market');
+const trashLib = require('../lib/trash');
+const mcpLib = require('../lib/mcp');
+const masterEdit = require('../lib/master-edit');
 
 // Skill 市场详情缓存（最近 20 条）：安装时复用已拉取的下载包，避免重复下载
 const marketCache = new Map();
@@ -43,7 +43,7 @@ try {
 } catch (e) { /* ignore */ }
 
 const HOME = os.homedir();
-const PROJECT_DIR = __dirname;
+const PROJECT_DIR = path.join(__dirname, '..', '..'); // 仓库 / 安装包根目录（src/main 上两级）
 if (process.argv.some((a) => a.startsWith('--shot='))) app.disableHardwareAcceleration();
 let mainWindow = null;
 
@@ -865,7 +865,7 @@ function showMainWindow() {
 
 function createTray() {
   try {
-    const iconPath = path.join(__dirname, 'assets', 'icon.png');
+    const iconPath = path.join(PROJECT_DIR, 'assets', 'icon.png');
     let img = nativeImage.createFromPath(iconPath);
     if (img.isEmpty()) return null;
     img = img.resize({ width: 16, height: 16 });
@@ -886,7 +886,7 @@ function createTray() {
 
 function agentNameList() {
   try {
-    const { AGENTS } = require('./lib/agents');
+    const { AGENTS } = require('../lib/agents');
     return AGENTS.map((a) => ({ id: a.id, name: a.name }));
   } catch (e) { return []; }
 }
@@ -976,9 +976,9 @@ function createWindow() {
     backgroundColor: '#f3ecdd',
     // 使用系统标准标题栏：内容区从标题栏下方开始，macOS 红绿灯与内容互不重叠
     titleBarStyle: 'default',
-    icon: path.join(__dirname, 'assets', 'icon.png'),
+    icon: path.join(PROJECT_DIR, 'assets', 'icon.png'),
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false
     }
@@ -993,7 +993,7 @@ function createWindow() {
     }
   });
   mainWindow.on('closed', () => { mainWindow = null; });
-  mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 }
 
 async function smoke() {
@@ -1018,9 +1018,9 @@ async function shot(outPath, js) {
   const win = new BrowserWindow({
     width: 1040, height: 800, show: false,
     backgroundColor: '#f3ecdd',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
+    webPreferences: { preload: path.join(__dirname, '..', 'preload', 'preload.js'), contextIsolation: true, nodeIntegration: false }
   });
-  await win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  await win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   await new Promise((r) => setTimeout(r, 1300));
   if (js) {
     try { await win.webContents.executeJavaScript(js); } catch (e) { console.error('shot js err:', e.message); }

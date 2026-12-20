@@ -1,0 +1,119 @@
+/* 职责：视图样式：Skill 市场与编辑、弹窗缩放 / 拖动、MCP 管理 */
+/* ===================== Task 17~20：Skill 市场 / 实时编辑 / 按位置删除 / 会话删除 / 弹窗滚动锁定与缩放 ===================== */
+.btn.danger { background: var(--red-soft); border-color: var(--red); color: var(--red); box-shadow: 3px 3px 0 var(--ink); }
+.btn.danger:hover:not(:disabled) { box-shadow: 4px 4px 0 var(--ink); }
+.btn.danger:active:not(:disabled) { box-shadow: 1px 1px 0 var(--ink); }
+.btn.primary.danger { background: var(--red); color: #fff; }
+.btn.sm.danger { box-shadow: 2px 2px 0 var(--ink); }
+
+/* Skill 管理：已安装 / Skill 市场 分段页 */
+.skill-tabs { margin: 0 0 14px; width: fit-content; }
+.skill-tabs button { padding: 6px 16px; font-size: 13px; }
+.market-search-row { display: flex; gap: 8px; align-items: center; }
+.market-search-row .input { flex: 1; }
+.market-item .market-source { font-size: 11.5px; color: var(--ink-2); }
+.market-install-box { border: 2px dashed rgba(33, 24, 56, .25); border-radius: 12px; background: var(--paper); padding: 10px 12px; margin-bottom: 10px; }
+.market-install-head { font-size: 12px; font-weight: 800; color: var(--ink-2); margin-bottom: 6px; }
+.market-targets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 10px; max-height: 116px; overflow: auto; padding: 4px 2px; border-radius: 8px; overscroll-behavior: contain; }
+.market-target { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--ink-2); cursor: pointer; min-width: 0; padding: 2px 4px; border-radius: 7px; }
+.market-target:hover { background: rgba(75, 58, 199, .07); }
+.market-target input { width: 14px; height: 14px; accent-color: var(--purple); flex-shrink: 0; }
+.market-target .mt-name { display: inline-flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.market-target .agent-ico { width: 15px; height: 15px; }
+.market-target.detected .mt-name { color: var(--ink); }
+.market-install-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.market-install-box .skill-result { margin: 8px 0 0; }
+.skill-close-row { align-items: center; }
+.close-spacer { flex: 1; }
+.skill-edit-opts { margin-top: 8px; justify-content: space-between; }
+.skill-delete-list { display: flex; flex-direction: column; gap: 6px; max-height: 34vh; overflow: auto; margin-bottom: 10px; padding-right: 2px; overscroll-behavior: contain; }
+.skill-delete-row { display: flex; align-items: center; gap: 8px; border: 2px solid var(--ink); border-radius: 11px; background: var(--paper); padding: 8px 10px; cursor: pointer; transition: background var(--hover-ease), box-shadow var(--hover-ease), transform var(--hover-ease); }
+.skill-delete-row:hover { background: var(--card); transform: var(--hover-lift); box-shadow: 2px 2px 0 var(--ink); }
+.skill-delete-row input { width: 16px; height: 16px; accent-color: var(--red); flex-shrink: 0; }
+.skill-delete-row .si-agent { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; white-space: nowrap; }
+.skill-delete-row .si-agent .agent-ico { width: 16px; height: 16px; }
+.skill-delete-row .si-path { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); word-break: break-all; }
+.skill-delete-quick { margin-bottom: 10px; }
+
+/* 会话记录：删除按钮 / 去向提示条 */
+.sess-head-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.sess-hint { margin: -4px 0 10px; }
+.sess-notice { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 0 10px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 12px; background: var(--teal-soft); font-size: 12.5px; font-weight: 700; line-height: 1.65; }
+.sess-notice-text { min-width: 0; word-break: break-all; user-select: text; }
+.sess-notice-path { font-size: 11px; font-weight: 600; color: var(--ink-2); margin-top: 3px; }
+.sess-notice-fail { color: var(--red); font-size: 12px; margin-top: 4px; }
+.sess-item { display: flex; align-items: center; gap: 10px; }
+.sess-item .sess-main { flex: 1; min-width: 0; }
+.sess-item .sess-del { flex-shrink: 0; }
+#modalConfirm .lead { white-space: pre-line; }
+
+/* 弹窗可拖拽调整大小：把手位于 .modal 边缘（不随 .modal-body 滚动） */
+.modal-resize-handle { position: absolute; z-index: 5; touch-action: none; }
+.modal-resize-handle.dir-n { top: 0; left: 16px; right: 16px; height: 6px; cursor: ns-resize; }
+.modal-resize-handle.dir-s { bottom: 0; left: 16px; right: 16px; height: 6px; cursor: ns-resize; }
+.modal-resize-handle.dir-e { right: 0; top: 16px; bottom: 16px; width: 6px; cursor: ew-resize; }
+.modal-resize-handle.dir-w { left: 0; top: 16px; bottom: 16px; width: 6px; cursor: ew-resize; }
+.modal-resize-handle.dir-ne { top: 0; right: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+.modal-resize-handle.dir-nw { top: 0; left: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.modal-resize-handle.dir-se { bottom: 0; right: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.modal-resize-handle.dir-sw { bottom: 0; left: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+.modal-resize-handle:hover { background: rgba(75, 58, 199, .08); }
+.modal-resize-handle.dir-se::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-right: 2px solid rgba(33, 24, 56, .4); border-bottom: 2px solid rgba(33, 24, 56, .4); border-radius: 0 0 3px 0; pointer-events: none; }
+.modal.resizing { box-shadow: 10px 10px 0 var(--ink); }
+body.modal-resizing { user-select: none !important; }
+
+/* 调整过尺寸的弹窗（.modal.resized）：内容区随高度伸展、底部按钮行贴底 */
+.modal.resized .modal-body { display: flex; flex-direction: column; }
+.modal.resized .modal-body > .md-body { flex: 1 1 auto; min-height: 80px; max-height: none; }
+.modal.resized .modal-body > .close-row { margin-top: auto; padding-top: 14px; }
+.modal.resized .modal-body > .modal-edit-wrap:not(.hidden) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.modal.resized .modal-body > .modal-edit-wrap textarea { flex: 1 1 auto; min-height: 120px; resize: none; }
+.modal.resized .modal-body > #sessionsListView:not(.hidden),
+.modal.resized .modal-body > #sessionsDetailView:not(.hidden) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.modal.resized .modal-body > #sessionsListView .sess-list,
+.modal.resized .modal-body > #sessionsDetailView .sess-messages { flex: 1 1 auto; min-height: 0; max-height: none; }
+.modal.resized .modal-body > .history-layout { flex: 1 1 auto; min-height: 0; }
+.modal.resized .modal-body > .history-layout .history-side { max-height: none; min-height: 0; }
+.modal.resized .modal-body > .history-layout .history-main { min-height: 0; }
+.modal.resized .modal-body > .history-layout .diff-wrap { flex: 1 1 auto; min-height: 0; max-height: none; }
+.modal.resized .modal-body > .skill-installs { max-height: 18vh; flex-shrink: 0; }
+#marketDetailLink { white-space: nowrap; flex-shrink: 0; }
+
+/* ===================== 修复：Skill 编辑态遮挡 + 弹窗可拖动 ===================== */
+#modalSkill.skill-editing #skillInstalls { display: none; }
+.modal h2, .modal .sess-head { cursor: move; }
+.modal .sess-head .btn, .modal .sess-head .link, .modal .sess-head a, .modal .sess-head input { cursor: pointer; }
+.modal.dragging { box-shadow: 12px 12px 0 var(--ink); }
+body.modal-dragging { user-select: none !important; cursor: move; }
+
+/* ===================== Task 22/23：MCP 管理 ===================== */
+.mcp-stats { grid-template-columns: repeat(3, 1fr); }
+.mcp-card .mcp-summary { font-size: 11.5px; color: var(--ink-2); margin-top: 4px; word-break: break-all; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcp-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; border: 1.5px solid var(--ink); font-family: var(--font-mono); font-size: 10px; font-weight: 800; vertical-align: middle; background: var(--paper-2); color: var(--ink-2); }
+.mcp-badge.t-stdio { background: var(--teal-soft); color: var(--ink); }
+.mcp-badge.t-http, .mcp-badge.t-sse { background: var(--purple-soft); color: var(--ink); }
+.mcp-badge.builtin { background: var(--yellow-soft); color: var(--ink); }
+.mcp-badge.warn { background: var(--orange-soft); color: var(--ink); }
+.mcp-badge.on { background: var(--teal); color: #fff; }
+.mcp-badge.off { background: var(--paper-2); color: var(--muted); }
+.mcp-agents-card { margin-top: 14px; padding: 16px 20px; }
+.mcp-sources .mcp-source-row { display: flex; align-items: center; gap: 8px; padding: 6px 6px; border-bottom: 1px dashed rgba(33, 24, 56, .16); border-radius: 8px; cursor: pointer; }
+.mcp-sources .mcp-source-row:last-child { border-bottom: none; }
+.mcp-sources .mcp-source-row:hover { background: var(--card); }
+.mcp-sources .mcp-source-row.active { background: var(--purple-soft); }
+.mcp-sources .si-agent { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.mcp-sources .si-agent .agent-ico { width: 16px; height: 16px; }
+.mcp-sources .si-path { flex: 1; min-width: 0; }
+.mcp-source-act { flex-shrink: 0; }
+.mcp-noswitch { font-size: 11px; color: var(--muted); font-weight: 700; cursor: help; border-bottom: 1px dashed rgba(33, 24, 56, .3); }
+pre.mcp-code { background: #1b1430; color: #f4ecd9; border: 2px solid var(--ink); border-radius: 12px; padding: 12px 14px; margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; user-select: text; max-height: 36vh; overflow: auto; overscroll-behavior: contain; }
+.mcp-add-area { min-height: 76px; resize: vertical; line-height: 1.55; font-size: 12.5px; }
+.mcp-trash-list { display: flex; flex-direction: column; gap: 8px; max-height: 40vh; overflow: auto; margin-bottom: 10px; padding-right: 2px; overscroll-behavior: contain; }
+.mcp-trash-item { display: flex; align-items: center; gap: 10px; border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 9px 12px; }
+.mcp-trash-main { flex: 1; min-width: 0; }
+.mcp-trash-name { font-weight: 800; font-size: 13px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; word-break: break-all; }
+.mcp-trash-sub { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); font-weight: 600; margin-top: 3px; word-break: break-all; }
+.mcp-trash-sub .si-agent { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }
+.mcp-trash-sub .agent-ico { width: 14px; height: 14px; }
+.modal.resized .modal-body > pre.mcp-code { flex: 1 1 auto; min-height: 80px; max-height: none; }
+

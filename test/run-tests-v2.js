@@ -4,13 +4,36 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { MARKER } = require('../lib/agents');
-const cfgLib = require('../lib/config');
-const switcher = require('../lib/switcher');
-const history = require('../lib/history');
-const nativeMem = require('../lib/native');
-const redactor = require('../lib/redactor');
-const { scanMemories } = require('../lib/scanner');
+const { MARKER } = require('../src/lib/agents');
+const cfgLib = require('../src/lib/config');
+const switcher = require('../src/lib/switcher');
+const history = require('../src/lib/history');
+const nativeMem = require('../src/lib/native');
+const redactor = require('../src/lib/redactor');
+const { scanMemories } = require('../src/lib/scanner');
+
+// 源码读取辅助：按逻辑名读取拆分后的企业级目录（src/main、src/preload、src/renderer、src/lib）
+function walkSourceFiles(dir, exts, out) {
+  const list = out || [];
+  let entries = [];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return list; }
+  for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const abs = path.join(dir, e.name);
+    if (e.isDirectory()) walkSourceFiles(abs, exts, list);
+    else if (exts.some((x) => e.name.endsWith(x))) list.push(abs);
+  }
+  return list;
+}
+function readSrc(root, rel) {
+  const join = (arr) => arr.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  if (rel === 'main.js') return join(walkSourceFiles(path.join(root, 'src', 'main'), ['.js']));
+  if (rel === 'preload.js') return fs.readFileSync(path.join(root, 'src', 'preload', 'preload.js'), 'utf8');
+  if (rel === 'renderer/app.js') return join(walkSourceFiles(path.join(root, 'src', 'renderer', 'js'), ['.js']));
+  if (rel === 'renderer/index.html') return fs.readFileSync(path.join(root, 'src', 'renderer', 'index.html'), 'utf8');
+  if (rel === 'renderer/styles.css') return join(walkSourceFiles(path.join(root, 'src', 'renderer', 'styles'), ['.css']));
+  if (rel.startsWith('lib/')) return fs.readFileSync(path.join(root, 'src', rel), 'utf8');
+  return fs.readFileSync(path.join(root, rel), 'utf8');
+}
 
 let passed = 0;
 function ok(name, cond, extra) {
@@ -234,9 +257,9 @@ console.log('== AC-6 整理链路脱敏 ==');
   ok('AC-6 脱敏后的扫描内容不含任何敏感原文', rawValues.every((v) => !safeText.includes(v)), safeText);
   const expected = ['<PHONE_1>', '<LANDLINE_1>', '<EMAIL_1>', '<IDCARD_1>', '<BANKCARD_1>', '<APIKEY_1>', '<PRIVATEKEY_1>', '<PASSWORD_1>', '<NAME_1>', '<SCHOOL_1>', '<COMPANY_1>'];
   ok('AC-6 含全部对应占位符', expected.every((p) => safeText.includes(p)), expected.filter((p) => !safeText.includes(p)).join(','));
-  const msgs = require('../lib/merger').buildMessages(red.scan);
+  const msgs = require('../src/lib/merger').buildMessages(red.scan);
   ok('AC-6 发往模型的 prompt 不含敏感原文', rawValues.every((v) => !msgs.user.includes(v)));
-  const composed = require('../lib/merger').composeDocument(safeText, { usedAI: true, model: 'm', agentCount: 1, fileCount: 1 });
+  const composed = require('../src/lib/merger').composeDocument(safeText, { usedAI: true, model: 'm', agentCount: 1, fileCount: 1 });
   const final = redactor.redactText(composed, {});
   ok('AC-6 落盘前兜底脱敏后不含敏感原文', rawValues.every((v) => !final.text.includes(v)) && final.text.includes('<EMAIL_1>'));
   fs.rmSync(home, { recursive: true, force: true });
@@ -298,7 +321,7 @@ console.log('== AC-20 自定义脱敏 ==');
 // ---------- AC-10 明文 Key 迁移 ----------
 console.log('== AC-10 明文 Key 迁移 ==');
 {
-  const secretsLib = require('../lib/secrets');
+  const secretsLib = require('../src/lib/secrets');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-cfg-'));
   const KEY = 'sk-' + 'migrate1234567890abcd';
   cfgLib.saveConfig(dir, Object.assign({}, cfgLib.DEFAULTS, { apiKey: KEY }));
@@ -334,7 +357,7 @@ console.log('== AC-10 明文 Key 迁移 ==');
 // ---------- AC-11 渲染进程返回值不泄露 Key ----------
 console.log('== AC-11 Key 不外泄 ==');
 {
-  const secretsLib = require('../lib/secrets');
+  const secretsLib = require('../src/lib/secrets');
   const KEY = 'sk-' + 'public1234567890wxyz';
   const cfg = Object.assign({}, cfgLib.DEFAULTS, { apiKeyEnc: 'enc:v1:AAAA' });
   const pub = secretsLib.publicConfig(cfg, KEY);
@@ -355,9 +378,9 @@ console.log('== AC-11 Key 不外泄 ==');
   ok('AC-11 解出后返回给渲染层仍为打码', secretsLib.publicConfig(cfg3, sec.unseal(cfg3.apiKeyEnc)).apiKeyMasked === '****wxyz');
   fs.rmSync(dir, { recursive: true, force: true });
   const root = path.join(__dirname, '..');
-  const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-  const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-  const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+  const mainSrc = readSrc(root, 'main.js');
+  const appSrc = readSrc(root, 'renderer/app.js');
+  const htmlSrc = readSrc(root, 'renderer/index.html');
   ok('AC-11 解密失败时不再静默当作未配置：记录 keyDecryptError 并返回明确提示',
     /let keyDecryptError = null/.test(mainSrc) && /keyDecryptError = \(e && e\.message\)/.test(mainSrc)
     && /keyDecryptError: keyDecryptError \|\| null/.test(mainSrc) && /function keyDecryptHint\(/.test(mainSrc)
@@ -369,7 +392,7 @@ console.log('== AC-11 Key 不外泄 ==');
 // ---------- AC-62 本机密钥文件加密（不依赖系统钥匙串，FR-13 修订） ----------
 console.log('== AC-62 本机密钥文件加密：重建后仍可解密、不依赖钥匙串 ==');
 {
-  const secretsLib = require('../lib/secrets');
+  const secretsLib = require('../src/lib/secrets');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-keyfile-'));
   const keyFile = secretsLib.localKeyPath(dir);
   const s1 = secretsLib.createLocalSecrets({ keyFilePath: keyFile });
@@ -393,8 +416,8 @@ console.log('== AC-62 本机密钥文件加密：重建后仍可解密、不依�
   fs.rmSync(dir, { recursive: true, force: true });
   fs.rmSync(dir2, { recursive: true, force: true });
   const root = path.join(__dirname, '..');
-  const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-  const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+  const mainSrc = readSrc(root, 'main.js');
+  const htmlSrc = readSrc(root, 'renderer/index.html');
   ok('AC-62 main.js 新保存使用 createLocalSecrets（enc:v2:）且完全不再调用 safeStorage / 钥匙串；旧 enc:v1: 只提示重新输入一次；界面不再宣称依赖钥匙串',
     /secretsLib\.createLocalSecrets\(\{ keyFilePath: secretsLib\.localKeyPath/.test(mainSrc)
     && /secretsLib\.PREFIX_V2/.test(mainSrc) && /secretsLib\.PREFIX\)/.test(mainSrc)
@@ -406,7 +429,7 @@ console.log('== AC-62 本机密钥文件加密：重建后仍可解密、不依�
 // ---------- AC-17 国产模型预设 ----------
 console.log('== AC-17 国产模型预设 ==');
 {
-  const { PROVIDERS, migrateModel } = require('../lib/merger');
+  const { PROVIDERS, migrateModel } = require('../src/lib/merger');
   const ids = ['qwen', 'moonshot', 'zhipu', 'doubao', 'minimax', 'siliconflow'];
   for (const id of ids) {
     const p = PROVIDERS[id];
@@ -436,7 +459,7 @@ console.log('== AC-17 国产模型预设 ==');
 // ---------- AC-23 Agent 目录自检 ----------
 console.log('== AC-23 Agent 目录自检 ==');
 {
-  const { AGENTS } = require('../lib/agents');
+  const { AGENTS } = require('../src/lib/agents');
   const ids = AGENTS.map((a) => a.id);
   ok('AC-23 共 27 个 Agent（14 原有 + 13 全球主流）', AGENTS.length === 27, ids.join(','));
   const globalMust = ['cursor', 'windsurf', 'cline', 'roo', 'kilocode', 'continue', 'amp', 'kiro', 'warp', 'droid', 'augment', 'junie', 'zed'];
@@ -488,7 +511,7 @@ function makeClock(startMs) {
 // ---------- AC-12 定时必须先选时间 ----------
 console.log('== AC-12 定时必须先选时间 ==');
 {
-  const scheduler = require('../lib/scheduler');
+  const scheduler = require('../src/lib/scheduler');
   ok('AC-12 默认 schedule 未启用且 time 为空、freq=daily',
     cfgLib.DEFAULTS.schedule && cfgLib.DEFAULTS.schedule.enabled === false && cfgLib.DEFAULTS.schedule.time === null && cfgLib.DEFAULTS.schedule.freq === 'daily',
     JSON.stringify(cfgLib.DEFAULTS.schedule));
@@ -514,7 +537,7 @@ console.log('== AC-12 定时必须先选时间 ==');
 // ---------- AC-13 定时到点自动整理 ----------
 console.log('== AC-13 定时到点自动整理 ==');
 {
-  const scheduler = require('../lib/scheduler');
+  const scheduler = require('../src/lib/scheduler');
   const clock = makeClock(new Date(2026, 11, 17, 4, 59, 0).getTime());
   const s = scheduler.createScheduler({ now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, pollMs: 60000, debounceMs: 60000 });
   const home = mkHome();
@@ -544,7 +567,7 @@ console.log('== AC-13 定时到点自动整理 ==');
 // ---------- AC-14 自动整理免费可用 + 去抖触发（FR-63 / AC-14 改写） ----------
 console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 {
-  const scheduler = require('../lib/scheduler');
+  const scheduler = require('../src/lib/scheduler');
   const nowMs = new Date(2026, 11, 17, 12, 0, 0).getTime();
   const cfgFree = Object.assign({}, cfgLib.DEFAULTS, { autoConsolidate: { enabled: false } });
   let r = scheduler.applySchedulePatch(cfgFree, { autoConsolidate: { enabled: true } }, { now: nowMs });
@@ -585,8 +608,8 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 (async () => {
   console.log('== AC-15 互斥锁与失败不写盘 ==');
   {
-    const consolidateLib = require('../lib/consolidate');
-    const merger = require('../lib/merger');
+    const consolidateLib = require('../src/lib/consolidate');
+    const merger = require('../src/lib/merger');
     const home = mkHome();
     const { memoryDir, masterPath } = mkMaster(home, doc('旧版 U'));
     history.writeWithHistory({ memoryDir, masterPath, content: doc('旧版 U'), scan: { agents: [] }, meta: baseMeta({ trigger: 'first' }) });
@@ -635,11 +658,11 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-55 完全免费：移除付费与许可门控（FR-63） ==');
   {
     const root = path.join(__dirname, '..');
-    const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+    const read = (rel) => readSrc(root, rel);
     const mainSrc = read('main.js'), preloadSrc = read('preload.js'), appSrc = read('renderer/app.js');
     const htmlSrc = read('renderer/index.html');
     const schedSrc = read('lib/scheduler.js'), readmeSrc = read('README.md');
-    ok('AC-55 许可库与签发脚本已删除', !fs.existsSync(path.join(root, 'lib', 'license.js')) && !fs.existsSync(path.join(root, 'scripts', 'issue-license.js')));
+    ok('AC-55 许可库与签发脚本已删除', !fs.existsSync(path.join(root, 'src', 'lib', 'license.js')) && !fs.existsSync(path.join(root, 'scripts', 'issue-license.js')));
     ok('AC-55 DEFAULTS 不含 plan / license', !('plan' in cfgLib.DEFAULTS) && !('license' in cfgLib.DEFAULTS));
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-free-'));
     fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ provider: 'deepseek', plan: 'pro', license: { key: 'x', expiresAt: '2099-01-01' }, schedule: { enabled: false, time: null, freq: 'daily' } }), 'utf8');
@@ -656,7 +679,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-22 退出提醒 ==');
   {
-    const exitGuard = require('../lib/exit-guard');
+    const exitGuard = require('../src/lib/exit-guard');
     const agents = [{ id: 'claude', name: 'Claude Code' }, { id: 'qoder', name: 'Qoder' }];
     const quiet = exitGuard.buildExitPrompt(Object.assign({}, cfgLib.DEFAULTS), agents);
     ok('AC-22 无待整理且无定时/自动整理时不弹框', quiet.needed === false);
@@ -680,7 +703,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-3 行级 diff ==');
   {
-    const { diffLines } = require('../lib/diff');
+    const { diffLines } = require('../src/lib/diff');
     const oldText = ['# 标题', '- 喜欢先结论后原因', '- 常用 Vue 3', '- 旧条目 X'].join('\n') + '\n';
     const newText = ['# 标题', '- 喜欢先结论后原因', '- 常用 Vue 3 与 Python', '- 新条目 Y', '- 新条目 Z'].join('\n') + '\n';
     const rows = diffLines(oldText, newText);
@@ -709,8 +732,8 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-24 仅允许 API Key 整理（无本地拼接 / 无静默回退） ==');
   {
-    const consolidateLib = require('../lib/consolidate');
-    const merger = require('../lib/merger');
+    const consolidateLib = require('../src/lib/consolidate');
+    const merger = require('../src/lib/merger');
     const home = mkHome();
     const { memoryDir, masterPath } = mkMaster(home, doc('旧版 U'));
     history.writeWithHistory({ memoryDir, masterPath, content: doc('旧版 U'), scan: { agents: [] }, meta: baseMeta({ trigger: 'first' }) });
@@ -746,7 +769,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       rNoKey.ok === false && rNoKey.aiFailed === true && /API Key/.test(rNoKey.error) && keyCalls === 0 && unchanged(), JSON.stringify(rNoKey));
 
     const root = path.join(__dirname, '..');
-    const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+    const read = (p) => readSrc(root, p);
     const mainSrc = read('main.js');
     const appSrc = read('renderer/app.js');
     const htmlSrc = read('renderer/index.html');
@@ -763,7 +786,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-25 文件内容指纹（FR-19 / FR-34） ==');
   {
-    const scheduler = require('../lib/scheduler');
+    const scheduler = require('../src/lib/scheduler');
     const crypto = require('crypto');
     const home = mkHome();
     const f1 = path.join(home, 'a.md');
@@ -790,7 +813,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && fp1 !== fp2, fp1 + ' vs ' + fp2);
     const scanNoContent = { agents: [{ id: 'claude', files: [{ path: path.join(home, 'missing.md') }] }] };
     ok('AC-25 文件不存在时跳过不抛错', Array.isArray(scheduler.collectFingerprintFiles(scanNoContent)) && scheduler.collectFingerprintFiles(scanNoContent).length === 0);
-    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    const mainSrc = readSrc(path.join(__dirname, '..'), 'main.js');
     ok('AC-25 main.js 指纹采集调用 scheduler.collectFingerprintFiles', /scheduler\.collectFingerprintFiles\(/.test(mainSrc));
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -834,7 +857,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     const m3 = history.migrateHistory(emptyOld, emptyNew);
     ok('AC-26 旧目录无历史时返回 ok:true、copied:0', m3.ok === true && m3.copied === 0 && history.listVersions(emptyNew).length === 0, JSON.stringify(m3));
 
-    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    const mainSrc = readSrc(path.join(__dirname, '..'), 'main.js');
     ok('AC-26 main.js 更换目录调用 history.migrateHistory 且失败时返回错误',
       /history\.migrateHistory\(/.test(mainSrc) && /迁移版本历史失败/.test(mainSrc));
     fs.rmSync(home, { recursive: true, force: true });
@@ -845,9 +868,9 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-27 卡片操作区统一 + 自带记忆编辑 Markdown 预览（FR-36） ==');
   {
     const root = path.join(__dirname, '..');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
     ok('AC-27 卡片按钮包在 .agent-actions 容器内且不再用内联 flex-wrap 挤压换行',
       /class="agent-actions"/.test(appSrc) && /class="note"/.test(appSrc)
       && !/display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end/.test(appSrc));
@@ -868,9 +891,9 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-28 定时默认时间可直接启用 + 频率分段控件（FR-37） ==');
   {
     const root = path.join(__dirname, '..');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
     ok('AC-28 时间输入框默认 05:00 且启用复选框初始不置灰',
       /id="setSchedTime"[^>]*value="05:00"/.test(htmlSrc)
       && /<input[^>]*id="setSchedEnabled"[^>]*>/.test(htmlSrc)
@@ -893,10 +916,10 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-56 通用全局记忆应用内预览 + 编辑 + 保存（FR-64） ==');
   {
     const root = path.join(__dirname, '..');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
     ok('AC-56 记忆管理主卡片只保留一个打开入口（无「查看内容」按钮）',
       /id="btnOpenFile"/.test(htmlSrc) && !/id="btnViewContent"/.test(htmlSrc) && !/>查看内容</.test(htmlSrc));
     ok('AC-56 #modalPreview 含预览 / 编辑分段、文本域与「保存并立即生效」，无跳转外部应用按钮',
@@ -913,7 +936,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && !/window\.api\.openFile\(/.test(appSrc));
 
     // 行为：lib/master-edit.js
-    const masterEdit = require('../lib/master-edit');
+    const masterEdit = require('../src/lib/master-edit');
     const home = mkHome();
     const { memoryDir, masterPath } = mkMaster(home, doc('旧内容'));
     history.writeWithHistory({ memoryDir, masterPath, content: doc('旧内容'), scan: { agents: [] }, meta: baseMeta({ trigger: 'first' }) });
@@ -941,7 +964,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-30 Agent 卡片会话记录（FR-39） ==');
   {
-    const sessions = require('../lib/sessions');
+    const sessions = require('../src/lib/sessions');
     const zlib = require('zlib');
     const home = mkHome();
     const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
@@ -1050,10 +1073,10 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     ok('AC-30 不存在的会话返回 ok:false', rmiss.ok === false && /不存在/.test(rmiss.error || ''), JSON.stringify(rmiss));
 
     const root = path.join(__dirname, '..');
-    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
     ok('AC-30 主进程注册 sessions:list / sessions:read 且 preload 暴露',
       /ipcMain\.handle\('sessions:list'/.test(mainSrc) && /ipcMain\.handle\('sessions:read'/.test(mainSrc)
       && /sessionsList:/.test(preloadSrc) && /sessionsRead:/.test(preloadSrc));
@@ -1066,9 +1089,9 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-31 左侧导航栏 + Skill / MCP 占位界面（FR-40） ==');
   {
     const root = path.join(__dirname, '..');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
     ok('AC-31 主界面外层为 app-shell（侧栏 + 主内容区）',
       /id="appShell"/.test(htmlSrc) && /class="sidebar"/.test(htmlSrc) && /class="app-shell/.test(htmlSrc)
       && /class="main-col"/.test(htmlSrc));
@@ -1094,12 +1117,12 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-32 WorkBuddy 国内版 / 国际版改名（FR-41） ==');
   {
-    const { AGENTS } = require('../lib/agents');
+    const { AGENTS } = require('../src/lib/agents');
     const wb = AGENTS.find((a) => a.id === 'workbuddy');
     const wbAi = AGENTS.find((a) => a.id === 'workbuddy-ai');
     ok('AC-32 workbuddy 显示名为 WorkBuddy 国内版', !!wb && wb.name === 'WorkBuddy 国内版', wb && wb.name);
     ok('AC-32 workbuddy-ai 显示名为 WorkBuddy 国际版', !!wbAi && wbAi.name === 'WorkBuddy 国际版', wbAi && wbAi.name);
-    const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
+    const readme = readSrc(path.join(__dirname, '..'), 'README.md');
     ok('AC-32 README 不再出现旧显示名', !/WorkBuddy（旧版）/.test(readme) && !/WorkBuddy AI/.test(readme));
   }
 
@@ -1149,7 +1172,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     w(path.join(home, '.claude', 'skills', 'multi-desc', 'SKILL.md'), '---\nname: multi-desc\ndescription: >\n  第一行描述\n  第二行描述\n---\n\n# Multi\n');
     fs.utimesSync(path.join(home, '.agents', 'skills', 'kimi-webbridge', 'SKILL.md'), NEW, NEW);
 
-    const skills = require('../lib/skills');
+    const skills = require('../src/lib/skills');
     const res = skills.listSkills({ home });
     skillsFixture = { home, res, skills };
     ok('AC-33 listSkills 返回 ok 与去重统计', res.ok === true && Array.isArray(res.skills) && res.skills.length === res.total, JSON.stringify({ total: res.total }));
@@ -1194,11 +1217,11 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-34 Skill IPC 与界面接线（FR-42/43） ==');
   {
     const root = path.join(__dirname, '..');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
-    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
     ok('AC-34 主进程注册 skills:list / skills:read / skills:register 且 preload 暴露',
       /ipcMain\.handle\('skills:list'/.test(mainSrc) && /ipcMain\.handle\('skills:read'/.test(mainSrc)
       && /ipcMain\.handle\('skills:register'/.test(mainSrc)
@@ -1246,7 +1269,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     // Codex 同名同内容 find-skills
     w(path.join(home, '.codex', 'skills', 'find-skills', 'SKILL.md'), skillMd('find-skills', 'Find'));
 
-    const skills = require('../lib/skills');
+    const skills = require('../src/lib/skills');
     const res = skills.registerSkills({ home, memoryDir, platform: 'darwin' });
     const hubDir = path.join(memoryDir, 'Skills');
     const globalDir = path.join(home, '.agents', 'skills');
@@ -1298,8 +1321,8 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-36 记忆管理覆盖全球主流 Agent（默认隐藏，安装后自动展示） ==');
   {
-    const { AGENTS } = require('../lib/agents');
-    const switcher = require('../lib/switcher');
+    const { AGENTS } = require('../src/lib/agents');
+    const switcher = require('../src/lib/switcher');
     const ids = AGENTS.map((a) => a.id);
     ok('AC-36 AGENTS 共 27 个且 id 唯一', AGENTS.length === 27 && new Set(ids).size === 27, String(AGENTS.length));
     const globalMust = ['cursor', 'windsurf', 'cline', 'roo', 'kilocode', 'continue', 'amp', 'kiro', 'warp', 'droid', 'augment', 'junie', 'zed'];
@@ -1320,10 +1343,10 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-37 Agent 官方图标 + 安装检测细化（FR-46） ==');
   {
     const root = path.join(__dirname, '..');
-    const { AGENTS } = require('../lib/agents');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    const { AGENTS } = require('../src/lib/agents');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
     const iconDir = path.join(root, 'assets', 'agents');
     const missing = [];
     for (const a of AGENTS) {
@@ -1394,10 +1417,10 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       wOwn.ok === true && wOwn.path === ownPath && fs.readFileSync(ownPath, 'utf8') === '# 新 .own\n');
 
     const root = path.join(__dirname, '..');
-    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
     ok('AC-38 main.js native:read / native:save 支持 filePath 且保存经 listNativeFiles 白名单校验',
       /ipcMain\.handle\('native:read', \(_e, \{ id, filePath \}/.test(mainSrc)
       && /ipcMain\.handle\('native:save', \(_e, \{ id, content, dryRun, filePath \}/.test(mainSrc)
@@ -1414,8 +1437,8 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-39 Skill 列表共享目录分隔线 + 共享目录不渲染图标（FR-48） ==');
   {
     const root = path.join(__dirname, '..');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
     ok('AC-39 agentIconImg 对 shared 返回空串（共享目录不渲染图标）',
       /function agentIconImg\(id, name, cls\) \{\s*if \(!id \|\| id === 'shared'\) return '';/.test(appSrc));
     ok('AC-39 Skill 列表在共享目录标签与 Agent 图标间输出 .skill-agents-sep 且仅在两者同时存在时',
@@ -1423,12 +1446,12 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && /class="skill-agents-sep"/.test(appSrc) && /sharedHtml \+ sep \+ icons/.test(appSrc));
     ok('AC-39 Skill 详情来源表对 shared 不输出图标', /i\.agentId === 'shared' \? '' : agentIconImg/.test(appSrc));
     ok('AC-39 CSS 定义 .skill-agents-sep 细竖线样式', /\.skill-agents-sep\s*\{[^}]*width:\s*1px/.test(cssSrc));
-    ok('AC-39 界面源码不再引用 shared.svg', !/shared\.svg/.test(appSrc) && !/shared\.svg/.test(fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8')));
+    ok('AC-39 界面源码不再引用 shared.svg', !/shared\.svg/.test(appSrc) && !/shared\.svg/.test(readSrc(root, 'renderer/index.html')));
   }
 
   console.log('== AC-40 Skill 删除：按位置选择（共享目录 / 部分 Agent / 全部）+ 移入废纸篓（FR-49） ==');
   {
-    const skills = require('../lib/skills');
+    const skills = require('../src/lib/skills');
     const home = mkHome();
     const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
     const skillMd = (name, body) => `---\nname: ${name}\ndescription: ${name} 描述\n---\n\n# ${body}\n`;
@@ -1513,10 +1536,10 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
     // ⑥ 源码接线
     const root = path.join(__dirname, '..');
-    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
     ok('AC-40 主进程注册 skills:delete 且 preload 暴露 skillsDelete',
       /ipcMain\.handle\('skills:delete'/.test(mainSrc) && /skillsDelete:/.test(preloadSrc));
     ok('AC-40 界面含删除位置弹窗与「仅共享目录 / 全选（所有位置）」快捷选择',
@@ -1533,7 +1556,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-41 Skill 市场：在线搜索 + 下载安装到 Agent / 共享目录（FR-50，注入假 fetch） ==');
   {
     let market = null;
-    try { market = require('../lib/skill-market'); } catch (e) { market = null; }
+    try { market = require('../src/lib/skill-market'); } catch (e) { market = null; }
     const home = mkHome();
     const calls = [];
     const pkgFiles = (body) => ([
@@ -1592,7 +1615,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       i1.ok === true && i1.installed.length === 2 && i1.installed.every((x) => x.action === 'installed')
       && fs.existsSync(sharedMd) && fs.existsSync(path.join(home, '.agents', 'skills', 'pdf-tools', 'scripts', 'run.py'))
       && fs.existsSync(claudeMd) && /PDF Tools/.test(fs.readFileSync(sharedMd, 'utf8')), JSON.stringify(i1));
-    const listed = require('../lib/skills').listSkills({ home }).skills.find((s) => s.key === 'pdf-tools');
+    const listed = require('../src/lib/skills').listSkills({ home }).skills.find((s) => s.key === 'pdf-tools');
     ok('AC-41 安装后可被 Skill 扫描发现（shared + claude）',
       !!listed && listed.agentIds.includes('shared') && listed.agentIds.includes('claude'), listed && listed.agentIds.join(','));
 
@@ -1615,10 +1638,10 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     ok('AC-41 未选择安装位置返回 ok:false', i5.ok === false && /安装位置/.test(i5.error || ''), JSON.stringify(i5));
 
     const root = path.join(__dirname, '..');
-    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
     ok('AC-41 主进程注册 skills:marketSearch / skills:marketDetail / skills:marketInstall 且 preload 暴露',
       /ipcMain\.handle\('skills:marketSearch'/.test(mainSrc) && /ipcMain\.handle\('skills:marketDetail'/.test(mainSrc)
       && /ipcMain\.handle\('skills:marketInstall'/.test(mainSrc)
@@ -1633,7 +1656,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-42 Skill 预览 / 实时编辑 / 保存即生效（FR-51） ==');
   {
-    const skills = require('../lib/skills');
+    const skills = require('../src/lib/skills');
     const home = mkHome();
     const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
     const OLD = new Date('2026-08-13T03:23:17Z');
@@ -1681,10 +1704,10 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       after.ok === true && after.content === ALL_CONTENT && listed && listed.hash === require('crypto').createHash('sha256').update(ALL_CONTENT, 'utf8').digest('hex'), JSON.stringify({ h: listed && listed.hash }));
 
     const root = path.join(__dirname, '..');
-    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
     ok('AC-42 主进程注册 skills:write 且 preload 暴露 skillsWrite',
       /ipcMain\.handle\('skills:write'/.test(mainSrc) && /skillsWrite:/.test(preloadSrc));
     ok('AC-42 Skill 详情弹窗含预览 / 编辑分段切换、编辑文本域与「保存并立即生效」按钮',
@@ -1697,7 +1720,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-43 会话记录删除：移入废纸篓并提示去向（FR-52） ==');
   {
-    const sessions = require('../lib/sessions');
+    const sessions = require('../src/lib/sessions');
     const zlib = require('zlib');
     const home = mkHome();
     const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
@@ -1796,10 +1819,10 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
     // ⑦ 源码接线
     const root = path.join(__dirname, '..');
-    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
     ok('AC-43 主进程注册 sessions:delete / trash:open 且 preload 暴露 sessionsDelete / openTrash',
       /ipcMain\.handle\('sessions:delete'/.test(mainSrc) && /ipcMain\.handle\('trash:open'/.test(mainSrc)
       && /sessionsDelete:/.test(preloadSrc) && /openTrash:/.test(preloadSrc));
@@ -1813,8 +1836,8 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-44 全界面弹窗：滚动锁定 + 可拖拽调整大小（FR-53） ==');
   {
     const root = path.join(__dirname, '..');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
     ok('AC-44 CSS：弹窗打开时锁定 body 滚动（modal-open → overflow hidden）',
       /(?:html|body)\.modal-open[^{]*\{[^}]*overflow:\s*hidden/.test(cssSrc) && /body\.modal-open[^{]*\{[^}]*overflow:\s*hidden/.test(cssSrc));
     ok('AC-44 CSS：.overlay 与 .modal-body 禁止滚动链穿透（overscroll-behavior: contain）',
@@ -1859,9 +1882,9 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-45 MCP 管理沿用「预览 + 实时编辑 + 保存即生效」约定（FR-54） ==');
   {
     const root = path.join(__dirname, '..');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-    const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const readme = readSrc(root, 'README.md');
     const mcpSection = htmlSrc.slice(htmlSrc.indexOf('id="viewMcp"'), htmlSrc.indexOf('</section>', htmlSrc.indexOf('id="viewMcp"')));
     ok('AC-45 #viewMcp 占位界面文案标注交互约定「预览 + 实时编辑 + 保存即生效」',
       /预览 \+ 实时编辑 \+ 保存即生效/.test(mcpSection), mcpSection.slice(-260));
@@ -1880,7 +1903,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     const deployPath = path.join(root, 'scripts', 'deploy-local.js');
     const deploySrc = fs.existsSync(deployPath) ? fs.readFileSync(deployPath, 'utf8') : '';
     const agentsSrc = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
-    const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+    const readme = readSrc(root, 'README.md');
     ok('AC-46 package.json 定义 deploy 脚本指向 scripts/deploy-local.js',
       !!pkg.scripts && pkg.scripts.deploy === 'node scripts/deploy-local.js' && fs.existsSync(deployPath));
     let deploy = null;
@@ -1969,7 +1992,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-47 MCP 扫描与同名合并（FR-56） ==');
   {
     let mcp = null;
-    try { mcp = require('../lib/mcp'); } catch (e) { mcp = null; }
+    try { mcp = require('../src/lib/mcp'); } catch (e) { mcp = null; }
     const home = mkMcpFixture();
     const res = mcp ? mcp.listMcpServers({ home }) : { ok: false, servers: [], agents: [] };
     const byKey = (k) => (res.servers || []).find((s) => s.key === k);
@@ -2020,7 +2043,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-48 MCP 详情预览与实时编辑写回（FR-57） ==');
   {
-    const mcp = require('../lib/mcp');
+    const mcp = require('../src/lib/mcp');
     const home = mkMcpFixture();
     const memoryDir = mkMemoryDir(home);
     const rd = mcp.readMcpServer('filesystem', { home });
@@ -2101,7 +2124,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-49 MCP 启停（按 Agent 原生字段，FR-58） ==');
   {
-    const mcp = require('../lib/mcp');
+    const mcp = require('../src/lib/mcp');
     const home = mkMcpFixture();
     const memoryDir = mkMemoryDir(home);
     const t1 = mcp.setMcpEnabled('filesystem', 'codex', false, { home, memoryDir });
@@ -2145,7 +2168,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-50 新增 MCP 服务器 + 总库 + 分发到多个 Agent（FR-59） ==');
   {
-    const mcp = require('../lib/mcp');
+    const mcp = require('../src/lib/mcp');
     const home = mkMcpFixture();
     const memoryDir = mkMemoryDir(home);
     const def = { transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], env: { GITHUB_TOKEN: 'ghp_test_secret_value' } };
@@ -2211,7 +2234,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-51 MCP 同步到其他 Agent（FR-59） ==');
   {
-    const mcp = require('../lib/mcp');
+    const mcp = require('../src/lib/mcp');
     const home = mkMcpFixture();
     const memoryDir = mkMemoryDir(home);
     const def = { transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], env: { GITHUB_TOKEN: 'ghp_test_secret_value' } };
@@ -2245,7 +2268,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-52 MCP 按位置删除：条目直接移入废纸篓（FR-60） ==');
   {
-    const mcp = require('../lib/mcp');
+    const mcp = require('../src/lib/mcp');
     const home = mkMcpFixture();
     const memoryDir = mkMemoryDir(home);
     const trashDir = path.join(home, '.Trash');
@@ -2308,7 +2331,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-54 MCP 废纸篓还原（FR-60） ==');
   {
-    const mcp = require('../lib/mcp');
+    const mcp = require('../src/lib/mcp');
     const home = mkMcpFixture();
     const memoryDir = mkMemoryDir(home);
     const d1 = await mcp.deleteMcpServer('designkit', { home, memoryDir, targets: ['workbuddy-ai'] });
@@ -2365,10 +2388,10 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-53 MCP 界面与 IPC 接线（FR-56 ~ FR-60） ==');
   {
     const root = path.join(__dirname, '..');
-    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
     const mcpSection = htmlSrc.slice(htmlSrc.indexOf('id="viewMcp"'), htmlSrc.indexOf('</section>', htmlSrc.indexOf('id="viewMcp"')));
     ok('AC-53 主进程注册 mcp:list/read/write/toggle/save/sync/delete/trashList/restore 且 preload 暴露',
       ['mcp:list', 'mcp:read', 'mcp:write', 'mcp:toggle', 'mcp:save', 'mcp:sync', 'mcp:delete', 'mcp:trashList', 'mcp:restore'].every((c) => new RegExp("ipcMain\\.handle\\('" + c + "'").test(mainSrc))
@@ -2394,9 +2417,9 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-57 左滑露出删除 + 两次点击确认（FR-65） ==');
   {
     const root = path.join(__dirname, '..');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
     ok('AC-57 会话列表、MCP 列表与 Skill 列表均渲染 .swipe-row / .swipe-actions / .swipe-content / .swipe-del 结构',
       /data-swipe-del="session"/.test(appSrc) && /data-swipe-del="mcp"/.test(appSrc) && /data-swipe-del="skill"/.test(appSrc)
       && /class="swipe-row"/.test(appSrc) && /class="swipe-actions"/.test(appSrc) && /class="swipe-content/.test(appSrc)
@@ -2431,9 +2454,9 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-58 左滑删除交互接线与提示（FR-65） ==');
   {
     const root = path.join(__dirname, '..');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const preloadSrc = readSrc(root, 'preload.js');
     ok('AC-58 deleteSessionBySwipe 成功后记录删除结果、渲染恢复提示并刷新会话列表',
       /async function deleteSessionBySwipe\([\s\S]*?setSessionLastDeleted\(item\.title \|\| sessionId, r\)[\s\S]*?renderSessionDeleteNotice\(\)[\s\S]*?loadSessionList\(st\.agentId\)/.test(appSrc));
     ok('AC-58 deleteMcpBySwipe 成功后记录删除结果、渲染恢复按钮并 loadMcp() / 刷新废纸篓回收计数',
@@ -2455,9 +2478,9 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-59 废纸篓与界面实时同步（按具体回收文件，FR-66） ==');
   {
     const root = path.join(__dirname, '..');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
     ok('AC-59 主进程 fs.watch 监听废纸篓并通过 trash:changed 推送，preload 暴露 onTrashChanged',
       /function startTrashWatcher\(/.test(mainSrc) && /fs\.watch\(root/.test(mainSrc)
       && /webContents\.send\('trash:changed'\)/.test(mainSrc) && /startTrashWatcher\(\);/.test(mainSrc)
@@ -2486,9 +2509,9 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 
   console.log('== AC-60 删除后一键恢复行为（FR-67，纯 Node 夹具） ==');
   {
-    const trash = require('../lib/trash');
-    const sessions = require('../lib/sessions');
-    const skills = require('../lib/skills');
+    const trash = require('../src/lib/trash');
+    const sessions = require('../src/lib/sessions');
+    const skills = require('../src/lib/skills');
     const home = mkHome();
     const trashDir = path.join(home, '.Trash');
     fs.mkdirSync(trashDir, { recursive: true });
@@ -2571,10 +2594,10 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   console.log('== AC-61 恢复按钮界面接线（FR-67） ==');
   {
     const root = path.join(__dirname, '..');
-    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
-    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
     ok('AC-61 渲染层定义三类删除结果状态 / 渲染 / 恢复函数',
       ['setMcpLastDeleted', 'renderMcpDeleteResult', 'restoreMcpDeletion', 'renderSkillDeleteResult', 'restoreSkillDeletion', 'setSessionLastDeleted', 'renderSessionDeleteNotice', 'restoreSessionDeletion'].every((fn) => new RegExp('(?:async )?function ' + fn + '\\(').test(appSrc)));
     ok('AC-61 仅在存在待恢复项时渲染「恢复」按钮（MCP / Skill / 会话）',
@@ -2596,6 +2619,102 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     ok('AC-61 主进程注册 sessions:restore / skills:restore，preload 暴露 sessionsRestore / skillsRestore',
       /ipcMain\.handle\('sessions:restore'/.test(mainSrc) && /ipcMain\.handle\('skills:restore'/.test(mainSrc)
       && /sessionsRestore:/.test(preloadSrc) && /skillsRestore:/.test(preloadSrc));
+  }
+
+  console.log('== AC-63 会话删除清理会话文件夹与附属文件 + 废纸篓清空后移除提示框（FR-52 / FR-66 修订） ==');
+  {
+    const sessions = require('../src/lib/sessions');
+    const root = path.join(__dirname, '..');
+    const home = mkHome();
+    const w = (p, content) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); };
+    const jl = (arr) => arr.map((o) => JSON.stringify(o)).join('\n') + '\n';
+    const trashDir = path.join(home, '.Trash');
+
+    // ① Claude：<sid>.jsonl + <sid>/ 文件夹（subagents / workflows）+ 另一个保留会话及其文件夹
+    const sid = '33333333-4444-5555-6666-777777777777';
+    const keepSid = '44444444-5555-6666-7777-888888888888';
+    const projDir = path.join(home, '.claude', 'projects', '-tmp-proj');
+    const cFile = path.join(projDir, sid + '.jsonl');
+    const cDir = path.join(projDir, sid);
+    const keepFile = path.join(projDir, keepSid + '.jsonl');
+    const keepDir = path.join(projDir, keepSid);
+    const body = (id, text) => jl([
+      { type: 'user', timestamp: '2026-12-19T01:00:00.000Z', cwd: '/tmp/proj', sessionId: id, message: { role: 'user', content: text } },
+      { type: 'assistant', timestamp: '2026-12-19T01:00:05.000Z', sessionId: id, message: { role: 'assistant', content: [{ type: 'text', text: '收到' }] } }
+    ]);
+    w(cFile, body(sid, '要删除的 Claude 会话'));
+    w(path.join(cDir, 'subagents', 'agent-1.json'), '{"agent":"sub"}');
+    w(path.join(cDir, 'workflows', 'w.json'), '{}');
+    w(keepFile, body(keepSid, '保留的 Claude 会话'));
+    w(path.join(keepDir, 'subagents', 'agent-2.json'), '{"agent":"keep"}');
+
+    const d1 = await sessions.deleteSession('claude', sid, { home });
+    ok('AC-63 删除 Claude 会话：.jsonl 与整个 <sid>/ 文件夹一并移入废纸篓，原位置无残留，其它会话及文件夹不受影响',
+      d1.ok === true && d1.trashed.length === 2 && d1.trashed[0].from === cFile
+      && !fs.existsSync(cFile) && !fs.existsSync(cDir)
+      && fs.existsSync(path.join(trashDir, sid + '.jsonl')) && fs.existsSync(path.join(trashDir, sid, 'subagents', 'agent-1.json'))
+      && fs.existsSync(keepFile) && fs.existsSync(path.join(keepDir, 'subagents', 'agent-2.json'))
+      && sessions.listSessions('claude', { home }).total === 1, JSON.stringify(d1));
+    const r1 = await sessions.restoreSession(d1.trashed, { home });
+    ok('AC-63 恢复会话时 .jsonl 与 <sid>/ 文件夹一起还原，列表重新列出',
+      r1.ok === true && r1.restored.length === 2 && fs.existsSync(cFile)
+      && fs.existsSync(path.join(cDir, 'subagents', 'agent-1.json')) && fs.existsSync(path.join(cDir, 'workflows', 'w.json'))
+      && sessions.listSessions('claude', { home }).total === 2, JSON.stringify(r1));
+
+    // ② WorkBuddy 国内版：<sid>.jsonl + <sid>/tool-results + .acp-session.json + .file-rollback.ndjson
+    const wbSid = '55555555-6666-7777-8888-999999999999';
+    const wbKeepSid = '66666666-7777-8888-9999-aaaaaaaaaaaa';
+    const wbDir = path.join(home, '.workbuddy', 'projects', 'proj');
+    const wbFile = path.join(wbDir, wbSid + '.jsonl');
+    const wbAcp = path.join(wbDir, wbSid + '.acp-session.json');
+    const wbRoll = path.join(wbDir, wbSid + '.file-rollback.ndjson');
+    const wbKeep = path.join(wbDir, wbKeepSid + '.jsonl');
+    const wbKeepDir = path.join(wbDir, wbKeepSid, 'tool-results', 'keep.txt');
+    w(wbFile, jl([
+      { type: 'ai-title', aiTitle: '要删除的 WorkBuddy 会话', cwd: '/tmp/wb', sessionId: wbSid },
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<user_query>你好</user_query>' }] }
+    ]));
+    w(path.join(wbDir, wbSid, 'tool-results', 'r1.txt'), 'tool result');
+    w(wbAcp, '{"sessionId":"' + wbSid + '"}');
+    w(wbRoll, '{"path":"a"}\n');
+    w(wbKeep, jl([
+      { type: 'ai-title', aiTitle: '保留的 WorkBuddy 会话', cwd: '/tmp/wb', sessionId: wbKeepSid },
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<user_query>保留</user_query>' }] }
+    ]));
+    w(wbKeepDir, 'keep');
+
+    const d2 = await sessions.deleteSession('workbuddy', wbSid, { home });
+    const leftovers = fs.readdirSync(wbDir).filter((n) => n === wbSid || n.startsWith(wbSid + '.'));
+    ok('AC-63 删除 WorkBuddy 会话：.jsonl、<sid>/tool-results 文件夹、.acp-session.json、.file-rollback.ndjson 全部移入废纸篓，原目录无残留',
+      d2.ok === true && d2.trashed.length === 4 && d2.trashed[0].from === wbFile && leftovers.length === 0
+      && !fs.existsSync(wbFile) && !fs.existsSync(path.join(wbDir, wbSid)) && !fs.existsSync(wbAcp) && !fs.existsSync(wbRoll)
+      && fs.existsSync(path.join(trashDir, wbSid + '.jsonl')) && fs.existsSync(path.join(trashDir, wbSid, 'tool-results', 'r1.txt'))
+      && fs.existsSync(path.join(trashDir, wbSid + '.acp-session.json')) && fs.existsSync(path.join(trashDir, wbSid + '.file-rollback.ndjson'))
+      && fs.existsSync(wbKeep) && fs.existsSync(wbKeepDir)
+      && sessions.listSessions('workbuddy', { home }).total === 1, JSON.stringify({ d2, leftovers }));
+
+    // ③ OpenCode：session_diff / todo 也按会话 id 存放，一并移入废纸篓
+    const ocSid = 'ses_sidecar_1';
+    const ocBase = path.join(home, '.local', 'share', 'opencode', 'storage');
+    const ocSession = path.join(ocBase, 'session', 'global', ocSid + '.json');
+    w(ocSession, JSON.stringify({ id: ocSid, title: 'OpenCode 附带数据会话', directory: '/tmp/oc', time: { created: 1766000000000, updated: 1766000005000 } }));
+    w(path.join(ocBase, 'message', ocSid, 'msg_a.json'), JSON.stringify({ id: 'msg_a', sessionID: ocSid, role: 'user', time: { created: 1766000000000 } }));
+    w(path.join(ocBase, 'part', 'msg_a', 'prt_a.json'), JSON.stringify({ id: 'prt_a', messageID: 'msg_a', type: 'text', text: '你好' }));
+    w(path.join(ocBase, 'session_diff', ocSid + '.json'), '[]');
+    w(path.join(ocBase, 'todo', ocSid + '.json'), '[]');
+    const d3 = await sessions.deleteSession('opencode', ocSid, { home });
+    ok('AC-63 删除 OpenCode 会话：session JSON、message / part 目录以及 session_diff / todo 一并移入废纸篓',
+      d3.ok === true && d3.trashed.length === 5 && !fs.existsSync(ocSession)
+      && !fs.existsSync(path.join(ocBase, 'message', ocSid)) && !fs.existsSync(path.join(ocBase, 'part', 'msg_a'))
+      && !fs.existsSync(path.join(ocBase, 'session_diff', ocSid + '.json')) && !fs.existsSync(path.join(ocBase, 'todo', ocSid + '.json'))
+      && fs.existsSync(path.join(trashDir, ocSid + '.json')), JSON.stringify(d3));
+
+    // ④ 渲染层：废纸篓清空后隐藏并清空提示框，不再停留「已彻底删除」文案
+    const sessUi = readSrc(root, 'src/renderer/js/features/sessions.js');
+    ok('AC-63 会话提示框：没有 pending / restored / failed 项时隐藏 #sessionsNotice、清空文本并置 S.sessions.lastDel = null',
+      /if \(!pending\.length && !restored\.length && !\(d\.failed && d\.failed\.length\)\) \{[\s\S]*?S\.sessions\.lastDel = null;[\s\S]*?\$\('#sessionsNoticeText'\)\.innerHTML = '';[\s\S]*?\$\('#sessionsNotice'\)\.classList\.add\('hidden'\);[\s\S]*?return;/.test(sessUi)
+      && !/已清空：该会话记录已被彻底删除/.test(sessUi) && !/该会话记录已被彻底删除（不可再恢复）/.test(sessUi));
+    fs.rmSync(home, { recursive: true, force: true });
   }
 
   console.log(`\n全部通过：${passed} 项`);

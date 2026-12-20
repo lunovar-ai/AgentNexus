@@ -4,10 +4,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
-const { scanMemories } = require('../lib/scanner');
-const { localMerge, composeDocument, buildMessages } = require('../lib/merger');
-const switcher = require('../lib/switcher');
-const { MARKER } = require('../lib/agents');
+const { scanMemories } = require('../src/lib/scanner');
+const { localMerge, composeDocument, buildMessages } = require('../src/lib/merger');
+const switcher = require('../src/lib/switcher');
+const { MARKER } = require('../src/lib/agents');
 
 function mk(home, rel, content) {
   const p = path.join(home, rel);

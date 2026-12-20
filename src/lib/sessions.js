@@ -476,6 +476,21 @@ function readSession(agentId, sessionId, opts) {
 }
 
 /* ---------------- 删除会话：一律移入系统废纸篓 / 回收站（不永久删除） ---------------- */
+// 同一目录下属于该会话的全部产物：<sessionId>/ 会话文件夹（Claude 的 subagents / workflows、WorkBuddy 的 tool-results 等）
+// 与 <sessionId>.* 附属文件（.acp-session.json、.file-rollback.ndjson 等）；只按会话文件名精确匹配，不碰其它会话
+function sessionSidecarTargets(file) {
+  const dir = path.dirname(file);
+  const sid = baseNameNoExt(file);
+  if (!sid) return [];
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (e) { return []; }
+  const out = [];
+  for (const n of names) {
+    if (n === sid || n.startsWith(sid + '.')) out.push(path.join(dir, n));
+  }
+  return out;
+}
+
 // 定位某条会话对应的磁盘文件 / 目录（只允许删除会话扫描结果里对应会话的文件，白名单）
 function sessionTargetsOf(agentId, entry, home) {
   if (agentId === 'grok') return [path.dirname(entry.file)]; // 整个会话目录（summary.json / chat_history.jsonl 等）
@@ -484,6 +499,11 @@ function sessionTargetsOf(agentId, entry, home) {
     const out = [entry.file];
     const msgDir = path.join(base, 'message', entry.id);
     out.push(msgDir);
+    // 按会话 id 存放的附带数据（存在时一并清理）
+    for (const sub of ['session_diff', 'todo']) {
+      const p = path.join(base, sub, entry.id + '.json');
+      if (trash.existsL(p)) out.push(p);
+    }
     let names = [];
     try { names = fs.readdirSync(msgDir).filter((n) => /\.json$/i.test(n)); } catch (e) { names = []; }
     for (const n of names) {
@@ -494,7 +514,12 @@ function sessionTargetsOf(agentId, entry, home) {
     }
     return out;
   }
-  return [entry.file];
+  // Claude / Codex / WorkBuddy：会话文件本体 + 同目录下同名的会话文件夹与附属文件
+  const out = [entry.file];
+  for (const p of sessionSidecarTargets(entry.file)) {
+    if (p !== entry.file) out.push(p);
+  }
+  return out;
 }
 
 // 删除一条本地会话：文件（或会话目录）移入废纸篓，返回去向供界面提示

@@ -350,8 +350,13 @@
     </section>
 <!-- 设置：左侧导航独立界面 -->
 <section id="viewSettings" class="wrap hidden">
-  <h2>设置</h2>
-    <p class="lead">API Key 经本机加密保存在本机（密钥文件仅当前用户可读，不依赖系统钥匙串），用于调用模型整理记忆。为安全起见每次打开都不会回显已保存的 Key，留空保存则保持不变。</p>
+  <div class="view-head">
+    <div>
+      <h2>设置</h2>
+      <p class="lead">API Key 经本机加密保存在本机（密钥文件仅当前用户可读，不依赖系统钥匙串），用于调用模型整理记忆。为安全起见每次打开都不会回显已保存的 Key，留空保存则保持不变。</p>
+    </div>
+  </div>
+  <div class="card settings-card">
     <div class="field">
       <label>服务商</label>
       <div class="seg" id="setProviderSeg">
@@ -383,7 +388,6 @@
         <button class="btn sm" id="btnSetChangeDir" type="button">更改位置…</button>
       </div>
     </div>
-
     <div class="divider"></div>
     <div class="field">
       <label>定时整理</label>
@@ -397,7 +401,6 @@
       </div>
       <div class="hint" id="schedHint">默认每天早上 05:00，可直接勾选启用，也可修改时间与频率。</div>
     </div>
-
     <div class="field">
       <label>自动整理</label>
       <div class="inline-row">
@@ -405,39 +408,43 @@
       </div>
       <div class="hint" id="autoHint">每 60 秒检查各 Agent 记忆文件变化，去抖 60 秒后自动整理（应用需保持后台常驻）。</div>
     </div>
-
     <div class="close-row">
       <button class="btn" id="btnSettingsCancel" type="button">取消</button>
       <button class="btn primary" id="btnSettingsSave" type="button">保存</button>
     </div>
+  </div>
 </section>
 
 <!-- 版本历史 / 左右两屏 diff：左侧导航独立界面 -->
 <section id="viewHistory" class="wrap hidden">
-  <h2>版本历史</h2>
-    <p class="lead">每次整理 / 回滚都会生成一个新版本，全部保存在本机 <span class="mono">.history/</span>，不会上传云端。选择任意两个版本可左右对比（新增绿 / 删除红 / 修改黄）。</p>
-    <div class="history-layout">
-      <div class="history-side">
-        <div class="history-tools">
-          <span class="small" id="historyCount"></span>
-          <button class="btn sm" id="btnHistoryRefresh" type="button">刷新</button>
-        </div>
-        <div class="timeline" id="historyList"></div>
-      </div>
-      <div class="history-main">
-        <div class="diff-bar">
-          <label>对比：</label>
-          <select class="input mono" id="diffFrom"></select>
-          <span>→</span>
-          <select class="input mono" id="diffTo"></select>
-          <span class="small" id="diffStats"></span>
-        </div>
-        <div class="diff-wrap" id="diffPane"><div class="diff-empty">选择两个版本后显示差异</div></div>
-        <div class="close-row">
-          <button class="btn" id="btnHistoryClose" type="button">返回记忆管理</button>
-        </div>
-      </div>
+  <div class="view-head">
+    <div>
+      <h2>版本历史</h2>
+      <p class="lead">每次整理 / 回滚都会生成一个新版本，全部保存在本机 <span class="mono">.history/</span>，不会上传云端。选择任意两个版本可左右对比（新增绿 / 删除红 / 修改黄）。</p>
     </div>
+    <div class="view-head-actions">
+      <span class="small" id="historyCount"></span>
+      <button class="btn sm" id="btnHistoryToggle" type="button" title="显示 / 隐藏版本记录列表，默认展示最近两个版本的对比">版本记录（0）</button>
+      <button class="btn sm" id="btnHistoryRefresh" type="button">刷新</button>
+      <button class="btn sm" id="btnHistoryClose" type="button">返回记忆管理</button>
+    </div>
+  </div>
+  <div class="history-layout history-collapsed" id="historyLayout">
+    <div class="history-side">
+      <div class="history-side-title">版本时间线</div>
+      <div class="timeline" id="historyList"></div>
+    </div>
+    <div class="history-main">
+      <div class="diff-bar">
+        <span class="diff-label">对比</span>
+        <select class="input mono" id="diffFrom"></select>
+        <span class="diff-arrow">→</span>
+        <select class="input mono" id="diffTo"></select>
+        <span class="small" id="diffStats"></span>
+      </div>
+      <div class="diff-wrap" id="diffPane"><div class="diff-empty">选择两个版本后显示差异</div></div>
+    </div>
+  </div>
 </section>
 
   </main>

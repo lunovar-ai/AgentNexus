@@ -3141,5 +3141,31 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && (htmlSrc.match(/class="swipe-row notice-swipe hidden"/g) || []).length === 3);
   }
 
+  console.log('== AC-72 页面布局统一：内容区铺满居中 + 设置/版本历史新排布 ==');
+  {
+    const root = path.join(__dirname, '..');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
+    ok('AC-72 右侧主区域固定视口高度、各页面铺满剩余高度并居中（最大宽度 1360）',
+      /\.main-col\s*\{[^}]*height:\s*100vh[^}]*overflow:\s*hidden/.test(cssSrc)
+      && /\.app-shell \.wrap\s*\{[^}]*flex:\s*1 1 auto[^}]*max-width:\s*1360px[^}]*margin:\s*0 auto[^}]*display:\s*flex/.test(cssSrc)
+      && /#viewSkills \.skill-list, #viewMcp \.skill-list\s*\{[^}]*flex:\s*1 1 auto[^}]*overflow:\s*auto/.test(cssSrc)
+      && /\.mcp-agent-strip\s*\{[^}]*justify-content:\s*center/.test(cssSrc));
+    ok('AC-72 设置页卡片居中占满可用宽度；版本历史改为头部操作 + 左时间线卡片 + 右 diff 卡片铺满高度',
+      /id="viewSettings"[\s\S]*?class="card settings-card"/.test(htmlSrc)
+      && /class="view-head"/.test(htmlSrc) && /class="view-head-actions"/.test(htmlSrc)
+      && /id="viewHistory"[\s\S]*?class="history-side-title"/.test(htmlSrc)
+      && /id="btnHistoryToggle"/.test(htmlSrc) && /class="history-layout history-collapsed" id="historyLayout"/.test(htmlSrc)
+      && /function toggleHistorySide\(/.test(readSrc(root, 'src/renderer/js/features/history.js'))
+      && /#btnHistoryToggle'\)\.addEventListener\('click', toggleHistorySide\)/.test(readSrc(root, 'src/renderer/js/bindings/module-bindings.js'))
+      && /\.settings-card\s*\{[^}]*max-width:\s*980px[^}]*margin:\s*0 auto/.test(cssSrc)
+      && /#viewHistory \.history-layout\s*\{[^}]*grid-template-columns:\s*300px minmax\(0, 1fr\)/.test(cssSrc)
+      && /#viewHistory \.history-side, #viewHistory \.history-main\s*\{[^}]*border:\s*2px solid var\(--ink\)[^}]*border-radius:\s*16px/.test(cssSrc)
+      && /#viewHistory \.diff-wrap\s*\{[^}]*flex:\s*1 1 auto[^}]*max-height:\s*none/.test(cssSrc)
+      && /#viewHistory \.history-layout\.history-collapsed\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/.test(cssSrc)
+      && /#viewHistory \.history-layout\.history-collapsed \.history-side\s*\{[^}]*display:\s*none/.test(cssSrc)
+      && /#viewHistory \.tl-actions\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/.test(cssSrc));
+  }
+
   console.log(`\n全部通过：${passed} 项`);
 })();

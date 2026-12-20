@@ -14,7 +14,7 @@ const S = {
   master: { tab: 'preview', confirm: false, exists: true, path: '' },
   schedule: null,
   native: { id: null, name: '', path: '', mode: '', confirm: false, tab: 'preview', files: [], currentPath: '', entryPath: '', entryExists: true },
-  history: { versions: [], fromId: null, toId: null },
+  history: { versions: [], fromId: null, toId: null, showSide: false },
   sessions: { agentId: null, agentName: '', supported: true, list: [], filter: '', note: '', detailId: null, lastDel: null },
   skills: {
     list: [], agents: [], total: 0, sourceTotal: 0, filter: '', agentFilter: '', loading: false,

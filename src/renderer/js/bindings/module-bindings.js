@@ -4,6 +4,7 @@ function bindV2() {
   // 版本历史
   $('#btnHistoryClose').addEventListener('click', () => switchView('memory'));
   $('#btnHistoryRefresh').addEventListener('click', loadHistory);
+  $('#btnHistoryToggle').addEventListener('click', toggleHistorySide);
   $('#historyList').addEventListener('click', async (e) => {
     const rb = e.target.closest('[data-rollback]');
     if (rb) { await rollbackToVersion(rb.dataset.rollback); return; }

@@ -11,9 +11,24 @@ async function loadHistory() {
   await computeDiff();
 }
 
+function toggleHistorySide() {
+  const layout = $('#historyLayout');
+  if (!layout) return;
+  const show = layout.classList.contains('history-collapsed');
+  layout.classList.toggle('history-collapsed', !show);
+  S.history.showSide = show;
+  const btn = $('#btnHistoryToggle');
+  if (btn) btn.classList.toggle('active', show);
+}
+
 function renderHistory() {
   const list = S.history.versions || [];
   $('#historyCount').textContent = `${list.length} 个版本`;
+  const toggleBtn = $('#btnHistoryToggle');
+  if (toggleBtn) {
+    toggleBtn.textContent = `版本记录（${list.length}）`;
+    toggleBtn.classList.toggle('active', !!S.history.showSide);
+  }
   const selFrom = $('#diffFrom'), selTo = $('#diffTo');
   if (!list.length) {
     selFrom.innerHTML = ''; selTo.innerHTML = '';

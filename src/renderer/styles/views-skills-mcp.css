@@ -145,9 +145,51 @@ pre.mcp-code { background: #1b1430; color: #f4ecd9; border: 2px solid var(--ink)
 .pager-btn:disabled { opacity: .4; cursor: default; box-shadow: 1px 1px 0 var(--ink); }
 .pager-gap { color: var(--muted); font-weight: 700; padding: 0 2px; }
 
-/* 设置 / 版本历史：左侧导航独立界面 */
-#viewSettings h2, #viewHistory h2 { margin: 0 0 6px; font-family: var(--font-display); font-size: 18px; font-weight: 800; }
-#viewSettings .lead, #viewHistory .lead { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
-#viewSettings .field, #viewSettings .close-row { max-width: 680px; }
-#viewHistory .history-layout { min-height: 60vh; }
-#viewHistory .close-row { margin-top: 10px; }
+/* ===================== v1.17 布局统一：内容区居中铺满 + 设置 / 版本历史新排布 ===================== */
+/* 右侧主区域固定视口高度，各页面内部滚动；内容居中并限制最大宽度 */
+.main-col { display: flex; flex-direction: column; height: 100vh; min-height: 0; overflow: hidden; }
+.app-shell .wrap { flex: 1 1 auto; min-height: 0; width: 100%; max-width: 1360px; margin: 0 auto; display: flex; flex-direction: column; overflow: auto; padding: 24px 28px 24px; }
+.app-shell .wrap > * { flex-shrink: 0; }
+
+/* 页面头部统一（标题 + 说明 + 右侧操作） */
+.view-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.view-head h2 { margin: 0 0 4px; font-family: var(--font-display); font-size: 20px; font-weight: 800; }
+.view-head > div:first-child { flex: 1 1 460px; min-width: 0; }
+.view-head .lead { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; max-width: none; }
+.view-head-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+/* Skill / MCP：统计 + 卡片铺满剩余高度，列表内部滚动 */
+#viewSkills, #viewMcp, #viewHistory { overflow: hidden; }
+#skillPaneInstalled, #skillPaneMarket, #mcpPaneInstalled, #mcpPaneMarket { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+#viewSkills .skill-card, #viewMcp .skill-card, .market-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#viewSkills .skill-list, #viewMcp .skill-list { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; }
+#viewMcp .mcp-agents-card { flex: 0 0 auto; }
+.mcp-agent-strip { justify-content: center; }
+.mcp-agents-card .mcp-agent-label { text-align: center; }
+#mcpSearch { flex: 1 1 100%; width: 100%; min-width: 0; }
+
+/* 设置：卡片居中、占满可用宽度 */
+#viewSettings { overflow: auto; }
+.settings-card { width: 100%; max-width: 980px; margin: 0 auto; padding: 22px 26px; }
+#viewSettings .settings-card .field, #viewSettings .settings-card .close-row { max-width: none; }
+#viewSettings .settings-card .field { margin-bottom: 16px; }
+#viewSettings .settings-card .close-row { margin-top: 6px; }
+
+/* 版本历史：头部工具栏 + 左侧时间线卡片 + 右侧 diff 卡片，铺满剩余高度 */
+#viewHistory .history-layout { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; }
+/* 默认收起版本时间线，让 diff 尽量占满宽度；点「版本记录」按钮才展开 */
+#viewHistory .history-layout.history-collapsed { grid-template-columns: minmax(0, 1fr); }
+#viewHistory .history-layout.history-collapsed .history-side { display: none; }
+#viewHistory .history-side, #viewHistory .history-main { background: var(--card); border: 2px solid var(--ink); border-radius: 16px; box-shadow: var(--shadow-sm); padding: 12px 14px; min-height: 0; max-height: none; }
+#viewHistory .history-side { display: flex; flex-direction: column; gap: 8px; border-right: 2px solid var(--ink); padding-right: 14px; }
+#viewHistory .history-side-title { font-family: var(--font-display); font-size: 13px; font-weight: 800; padding: 2px 2px 6px; border-bottom: 2px dashed rgba(33, 24, 56, .16); }
+#viewHistory .timeline { flex: 1 1 auto; min-height: 0; overflow: auto; gap: 10px; padding-right: 2px; }
+#viewHistory .history-main { display: flex; flex-direction: column; gap: 10px; }
+#viewHistory .diff-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 2px dashed rgba(33, 24, 56, .16); }
+#viewHistory .diff-bar .diff-label { font-size: 12px; font-weight: 800; color: var(--ink-2); }
+#viewHistory .diff-bar select { flex: 1 1 0; max-width: none; width: auto; min-width: 0; padding: 5px 4px; font-size: 11px; }
+#viewHistory .diff-bar .diff-arrow { color: var(--muted); font-weight: 800; }
+#viewHistory .diff-bar #diffStats { flex: 1 1 100%; color: var(--ink-2); font-weight: 700; }
+#viewHistory .diff-wrap { flex: 1 1 auto; min-height: 0; max-height: none; }
+#viewHistory .tl-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+#viewHistory .tl-actions .btn.sm { padding: 4px 2px; font-size: 10.5px; white-space: nowrap; box-shadow: 1px 1px 0 var(--ink); }

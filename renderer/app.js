@@ -1513,6 +1513,7 @@ async function handleSwipeDeleteClick(btn) {
   try {
     if (kind === 'session') await deleteSessionBySwipe(id);
     else if (kind === 'mcp') await deleteMcpBySwipe(id);
+    else if (kind === 'skill') await deleteSkillBySwipe(id);
     else resetSwipeConfirm();
   } catch (e) {
     toast((e && e.message) || String(e), true);
@@ -1590,6 +1591,8 @@ async function loadSkills() {
 }
 
 function renderSkills() {
+  resetSwipeConfirm();
+  swipeOpenRow = null;
   $('#skillsStatTotal').textContent = String(S.skills.total || 0);
   $('#skillsStatSources').textContent = String(S.skills.sourceTotal || 0);
   const sel = $('#skillsAgentFilter');
@@ -1620,15 +1623,44 @@ function renderSkills() {
     const sep = (shared && others.length) ? '<span class="skill-agents-sep" aria-hidden="true"></span>' : '';
     const icons = others.map((a) => agentIconImg(a.id, a.name, 'skill-agent-ico')).join('');
     const parts = sharedHtml + sep + icons;
-    return `<div class="skill-item" data-skill-key="${esc(s.key)}" role="button" tabindex="0">
-      <div class="skill-top">
-        <div class="skill-name">${esc(s.name)}</div>
-        <span class="small mono">${esc(s.hash8)} · ${esc(s.installs)} 个来源</span>
+    return `<div class="swipe-row" data-swipe-row="skill" data-id="${esc(s.key)}">
+      <div class="swipe-actions">
+        <button class="swipe-del" data-swipe-del="skill" data-key="${esc(s.key)}" data-swipe-label="删除" data-confirm-label="确认删除" type="button" tabindex="-1" title="再次点击确认删除全部 ${esc(s.installs)} 处，移入废纸篓（可还原）">删除</button>
       </div>
-      ${s.descriptionText ? `<div class="skill-desc">${esc(s.descriptionText)}</div>` : ''}
-      <div class="skill-agents"><span class="skill-agents-label">安装的 Agent：</span><span class="skill-agent-icons">${parts}</span></div>
+      <div class="swipe-content skill-item" data-skill-key="${esc(s.key)}" role="button" tabindex="0">
+        <div class="skill-top">
+          <div class="skill-name">${esc(s.name)}</div>
+          <span class="small mono">${esc(s.hash8)} · ${esc(s.installs)} 个来源</span>
+        </div>
+        ${s.descriptionText ? `<div class="skill-desc">${esc(s.descriptionText)}</div>` : ''}
+        <div class="skill-agents"><span class="skill-agents-label">安装的 Agent：</span><span class="skill-agent-icons">${parts}</span></div>
+      </div>
     </div>`;
   }).join('');
+}
+
+// 左滑删除 Skill：删除该 Skill 的全部安装位置（移入系统废纸篓，可还原；详情弹窗里的按位置删除保留）
+async function deleteSkillBySwipe(key) {
+  const s = (S.skills.list || []).find((x) => x.key === key);
+  if (!s) { resetSwipeConfirm(); return; }
+  const r = await window.api.skillsDelete(key, 'all');
+  if (!r || (!r.ok && !(r.deleted && r.deleted.length))) {
+    toast((r && r.error) || '删除 Skill 失败', true);
+    resetSwipeConfirm();
+    return;
+  }
+  resetSwipeConfirm();
+  swipeOpenRow = null;
+  if (S.skills.currentKey === key) { S.skills.detail = null; $('#modalSkill').classList.add('hidden'); }
+  const box = $('#skillsResult');
+  box.className = 'skill-result';
+  box.innerHTML = `已将「${esc(s.name)}」移入${trashWord()} <b>${esc((r.deleted || []).length)}</b> 处（可还原）：` +
+    (r.deleted || []).map((x) => `<div class="mono">${esc(x.agentName)} · ${esc(shortPath(x.trashedTo || r.trashDir || trashWord()))}</div>`).join('') +
+    ((r.failed && r.failed.length) ? `<ul>${r.failed.map((f) => `<li>${esc(f.agentName || f.agentId)} · ${esc(f.path || '')}：${esc(f.error)}</li>`).join('')}</ul>` : '') +
+    `<div style="margin-top:6px"><button class="btn sm" data-open-trash type="button">打开${trashWord()}</button></div>`;
+  box.classList.remove('hidden');
+  await loadSkills();
+  toast(`已移入${trashWord()} ${(r.deleted || []).length} 处，可还原`);
 }
 
 /* ---------- Skill 详情：预览 / 实时编辑 / 保存即生效 / 删除（FR-49 / FR-51） ---------- */
@@ -2047,13 +2079,25 @@ async function loadMcp() {
   }
 }
 
+function syncMcpTrashUi(n) {
+  const btn = $('#btnMcpTrash');
+  if (btn) btn.textContent = n ? `废纸篓回收（${n}）` : '废纸篓回收';
+  // 废纸篓已被清空：把之前「可还原」的删除结果更新为「已彻底删除」，避免界面停留在旧状态
+  if (n === 0) {
+    const box = $('#mcpResult');
+    if (box && !box.classList.contains('hidden') && box.querySelector('[data-open-trash]')) {
+      box.className = 'skill-result';
+      box.innerHTML = '废纸篓已清空：已删除的 MCP 回收文件已被清除，相关 MCP 已彻底删除（不可再还原）。';
+    }
+  }
+}
+
 async function refreshMcpTrashCount() {
   try {
     const r = await window.api.mcpTrashList();
     const n = (r && r.ok && r.items) ? r.items.length : 0;
     S.mcp.trashCount = n;
-    const btn = $('#btnMcpTrash');
-    if (btn) btn.textContent = n ? `废纸篓回收（${n}）` : '废纸篓回收';
+    syncMcpTrashUi(n);
   } catch (e) { /* ignore */ }
 }
 
@@ -2546,8 +2590,7 @@ async function renderMcpTrashList() {
     const r = await window.api.mcpTrashList();
     const items = (r && r.ok && r.items) || [];
     S.mcp.trashCount = items.length;
-    const btn = $('#btnMcpTrash');
-    if (btn) btn.textContent = items.length ? `废纸篓回收（${items.length}）` : '废纸篓回收';
+    syncMcpTrashUi(items.length);
     if (!items.length) {
       box.innerHTML = `<div class="skill-empty">${r && r.supported === false ? 'Windows 回收站不支持读取，请手动从回收站还原回收文件。' : '废纸篓里没有 MCP 回收文件。'}</div>`;
       return;
@@ -2703,13 +2746,27 @@ function bindV2() {
   $('#btnSkillsRefresh').addEventListener('click', loadSkills);
   $('#btnSkillsRegister').addEventListener('click', registerSkills);
   $('#skillsList').addEventListener('click', async (e) => {
+    const del = e.target.closest('[data-swipe-del]');
+    if (del) { e.stopPropagation(); await handleSwipeDeleteClick(del); return; }
+    const row = e.target.closest('.swipe-row');
+    if (row && row._justDragged && Date.now() - row._justDragged < 350) return;
     const it = e.target.closest('[data-skill-key]');
-    if (it) await openSkillDetail(it.dataset.skillKey);
+    if (!it) return;
+    if (row && row.classList.contains('open')) { closeSwipeRow(row); return; }
+    await openSkillDetail(it.dataset.skillKey);
   });
   $('#skillsList').addEventListener('keydown', async (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('.swipe-actions')) return;
     const it = e.target.closest('[data-skill-key]');
-    if (it) { e.preventDefault(); await openSkillDetail(it.dataset.skillKey); }
+    if (!it) return;
+    e.preventDefault();
+    const row = it.closest('.swipe-row');
+    if (row && row.classList.contains('open')) { closeSwipeRow(row); return; }
+    await openSkillDetail(it.dataset.skillKey);
+  });
+  $('#skillsResult').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-open-trash]')) { const r = await window.api.openTrash(); if (r && !r.ok) toast(r.error || '打开废纸篓失败', true); }
   });
   $('#btnSkillClose').addEventListener('click', () => $('#modalSkill').classList.add('hidden'));
   $('#modalSkill').addEventListener('click', (e) => { if (e.target.id === 'modalSkill') $('#modalSkill').classList.add('hidden'); });
@@ -3058,7 +3115,19 @@ function initModalBehavior() {
   syncModalOpenState();
 }
 
+/* ===================== 窗口回到前台时同步外部变更（废纸篓清空 / 文件被外部修改，FR-66） ===================== */
+function refreshOnWindowActive() {
+  if (document.hidden) return;
+  if (!$('#viewMcp').classList.contains('hidden')) {
+    loadMcp();
+    if (!$('#modalMcpTrash').classList.contains('hidden')) renderMcpTrashList();
+  }
+  if (!$('#viewSkills').classList.contains('hidden')) loadSkills();
+}
+
 /* ===================== 启动 ===================== */
+window.addEventListener('focus', refreshOnWindowActive);
+document.addEventListener('visibilitychange', refreshOnWindowActive);
 window.addEventListener('DOMContentLoaded', async () => {
   initModalBehavior();
   bindSwipeGestures();

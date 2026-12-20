@@ -2360,19 +2360,20 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
     const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
-    ok('AC-57 会话列表与 MCP 列表渲染 .swipe-row / .swipe-actions / .swipe-content / .swipe-del 结构',
-      /data-swipe-del="session"/.test(appSrc) && /data-swipe-del="mcp"/.test(appSrc)
+    ok('AC-57 会话列表、MCP 列表与 Skill 列表均渲染 .swipe-row / .swipe-actions / .swipe-content / .swipe-del 结构',
+      /data-swipe-del="session"/.test(appSrc) && /data-swipe-del="mcp"/.test(appSrc) && /data-swipe-del="skill"/.test(appSrc)
       && /class="swipe-row"/.test(appSrc) && /class="swipe-actions"/.test(appSrc) && /class="swipe-content/.test(appSrc)
       && /data-confirm-label="确认删除"/.test(appSrc));
     ok('AC-57 会话列表不再渲染常驻 data-sess-del 删除按钮', !/data-sess-del=/.test(appSrc));
     ok('AC-57 渲染层定义滑动与两次确认函数，wheel 非 passive 且按 deltaX 横向滑动，pointerdown 支持鼠标拖动',
-      ['bindSwipeGestures', 'openSwipeRow', 'closeSwipeRow', 'armSwipeConfirm', 'resetSwipeConfirm', 'handleSwipeDeleteClick', 'startSwipeDrag', 'deleteSessionBySwipe', 'deleteMcpBySwipe'].every((fn) => new RegExp('(?:async )?function ' + fn + '\\(').test(appSrc))
+      ['bindSwipeGestures', 'openSwipeRow', 'closeSwipeRow', 'armSwipeConfirm', 'resetSwipeConfirm', 'handleSwipeDeleteClick', 'startSwipeDrag', 'deleteSessionBySwipe', 'deleteMcpBySwipe', 'deleteSkillBySwipe'].every((fn) => new RegExp('(?:async )?function ' + fn + '\\(').test(appSrc))
       && /addEventListener\('wheel'[\s\S]*?passive:\s*false/.test(appSrc) && /Math\.abs\(e\.deltaX\)/.test(appSrc)
       && /addEventListener\('pointerdown'/.test(appSrc) && /startSwipeDrag\(e, row\)/.test(appSrc));
-    ok('AC-57 删除按钮第一次点击只进入确认态，第二次才调用 sessionsDelete / mcpDelete',
+    ok('AC-57 删除按钮第一次点击只进入确认态，第二次才调用 sessionsDelete / mcpDelete / skillsDelete',
       /btn\.dataset\.confirm !== '1'/.test(appSrc) && /armSwipeConfirm\(btn, btn\.dataset\.confirmLabel \|\| '确认删除'\)/.test(appSrc)
-      && /deleteSessionBySwipe\(id\)/.test(appSrc) && /deleteMcpBySwipe\(id\)/.test(appSrc)
-      && /window\.api\.sessionsDelete\(st\.agentId, sessionId\)/.test(appSrc) && /window\.api\.mcpDelete\(key, targets\)/.test(appSrc));
+      && /deleteSessionBySwipe\(id\)/.test(appSrc) && /deleteMcpBySwipe\(id\)/.test(appSrc) && /deleteSkillBySwipe\(id\)/.test(appSrc)
+      && /window\.api\.sessionsDelete\(st\.agentId, sessionId\)/.test(appSrc) && /window\.api\.mcpDelete\(key, targets\)/.test(appSrc)
+      && /window\.api\.skillsDelete\(key, 'all'\)/.test(appSrc));
     ok('AC-57 MCP 左滑删除覆盖全部安装来源并提示废纸篓去向 / 打开废纸篓',
       /const targets = \(s\.installs \|\| \[\]\)\.map\(\(i\) => i\.agentId\)/.test(appSrc)
       && /data-open-trash/.test(appSrc) && /trashWord\(\)/.test(appSrc) && /废纸篓回收/.test(appSrc));
@@ -2399,12 +2400,32 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       /async function deleteMcpBySwipe\([\s\S]*?#mcpResult[\s\S]*?await loadMcp\(\)[\s\S]*?refreshMcpTrashCount\(\)/.test(appSrc));
     ok('AC-58 armSwipeConfirm 3.5 秒自动恢复，resetSwipeConfirm 恢复按钮文字与 data-confirm=0',
       /function armSwipeConfirm\([\s\S]*?3500/.test(appSrc) && /function resetSwipeConfirm\([\s\S]*?dataset\.confirm = '0'[\s\S]*?swipeLabel \|\| '删除'/.test(appSrc));
-    ok('AC-58 会话 / MCP 列表点击先判断 data-swipe-del，展开时点内容只收起不进入详情',
+    ok('AC-58 deleteSkillBySwipe 删除 Skill 全部安装位置，成功后写入 #skillsResult 并 loadSkills()',
+      /async function deleteSkillBySwipe\([\s\S]*?window\.api\.skillsDelete\(key, 'all'\)[\s\S]*?#skillsResult[\s\S]*?await loadSkills\(\)/.test(appSrc)
+      && /#skillsResult'\)\.addEventListener\('click'/.test(appSrc));
+    ok('AC-58 会话 / MCP / Skill 列表点击先判断 data-swipe-del，展开时点内容只收起不进入详情',
       /#sessionsList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-swipe-del\]'\)[\s\S]*?classList\.contains\('open'\)[\s\S]*?closeSwipeRow\(row\)/.test(appSrc)
-      && /#mcpList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-swipe-del\]'\)[\s\S]*?classList\.contains\('open'\)[\s\S]*?closeSwipeRow\(row\)/.test(appSrc));
-    ok('AC-58 界面提示包含「向左轻扫」与「废纸篓」，preload 仍暴露 sessionsDelete / mcpDelete / openTrash',
-      /向左轻扫/.test(htmlSrc) && /废纸篓/.test(htmlSrc) && /sessionsDelete:/.test(preloadSrc) && /mcpDelete:/.test(preloadSrc) && /openTrash:/.test(preloadSrc));
+      && /#mcpList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-swipe-del\]'\)[\s\S]*?classList\.contains\('open'\)[\s\S]*?closeSwipeRow\(row\)/.test(appSrc)
+      && /#skillsList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-swipe-del\]'\)[\s\S]*?classList\.contains\('open'\)[\s\S]*?closeSwipeRow\(row\)/.test(appSrc));
+    ok('AC-58 界面提示包含「向左轻扫」与「废纸篓」（Skill / MCP / 会话），preload 仍暴露 sessionsDelete / mcpDelete / skillsDelete / openTrash',
+      (htmlSrc.match(/向左轻扫/g) || []).length >= 3 && /废纸篓/.test(htmlSrc) && /sessionsDelete:/.test(preloadSrc) && /mcpDelete:/.test(preloadSrc) && /skillsDelete:/.test(preloadSrc) && /openTrash:/.test(preloadSrc));
     ok('AC-58 Agent 卡片列表不做左滑删除（无 data-agent-del / 卡片删除按钮）', !/data-agent-del/.test(appSrc) && !/data-agent-del/.test(htmlSrc));
+  }
+
+  console.log('== AC-59 废纸篓外部清空后的界面同步（FR-66） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    ok('AC-59 窗口回到前台（focus / visibilitychange）时自动刷新 MCP 列表、废纸篓回收计数与 Skill 列表',
+      /function refreshOnWindowActive\(/.test(appSrc) && /window\.addEventListener\('focus', refreshOnWindowActive\)/.test(appSrc)
+      && /document\.addEventListener\('visibilitychange', refreshOnWindowActive\)/.test(appSrc)
+      && /#viewMcp'\)\.classList\.contains\('hidden'\)[\s\S]*?loadMcp\(\)/.test(appSrc)
+      && /#modalMcpTrash'\)\.classList\.contains\('hidden'\)[\s\S]*?renderMcpTrashList\(\)/.test(appSrc)
+      && /#viewSkills'\)\.classList\.contains\('hidden'\)[\s\S]*?loadSkills\(\)/.test(appSrc));
+    ok('AC-59 废纸篓计数为 0 时把旧的「可还原」删除结果更新为「已彻底删除」',
+      /function syncMcpTrashUi\(/.test(appSrc) && /n === 0/.test(appSrc) && /box\.querySelector\('\[data-open-trash\]'\)/.test(appSrc)
+      && /废纸篓已清空：已删除的 MCP 回收文件已被清除，相关 MCP 已彻底删除（不可再还原）。/.test(appSrc)
+      && /refreshMcpTrashCount\(\)[\s\S]*?syncMcpTrashUi\(n\)/.test(appSrc) && /renderMcpTrashList\(\)[\s\S]*?syncMcpTrashUi\(items\.length\)/.test(appSrc));
   }
 
   console.log(`\n全部通过：${passed} 项`);

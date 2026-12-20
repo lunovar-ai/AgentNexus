@@ -772,6 +772,7 @@ pre.mcp-code { background: #1b1430; color: #f4ecd9; border: 2px solid var(--ink)
 .swipe-row.open .swipe-content { width: calc(100% - 108px); border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .swipe-row.dragging .swipe-content { transition: none; }
 .swipe-row .swipe-content.sess-item:hover,
-.swipe-row .swipe-content.mcp-item:hover { box-shadow: none; background: var(--card); }
+.swipe-row .swipe-content.mcp-item:hover,
+.swipe-row .swipe-content.skill-item:hover { box-shadow: none; background: var(--card); }
 .sess-list, .skill-list { overflow-x: hidden; }
 .hint.err-hint { color: var(--red); font-weight: 700; margin-top: 6px; line-height: 1.6; }

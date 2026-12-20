@@ -47,7 +47,7 @@ const S = {
     step: 1, provider: 'deepseek', apiKey: '', memoryDir: '',
     scan: null, preview: null, busy: false, runId: 0, committed: false
   },
-  plan: { plan: 'free' },
+  master: { tab: 'preview', confirm: false, exists: true, path: '' },
   schedule: null,
   native: { id: null, name: '', path: '', mode: '', confirm: false, tab: 'preview', files: [], currentPath: '', entryPath: '', entryExists: true },
   history: { versions: [], fromId: null, toId: null },
@@ -192,8 +192,12 @@ async function init() {
   renderMcpAgentIcons();
   const c = await window.api.getConfig();
   S.cfg = c.cfg; S.masterPath = c.masterPath; S.masterExists = c.masterExists; S.masterSize = c.masterSize;
+  S.keyDecryptError = c.keyDecryptError || null;
   if (!S.cfg.initialized) startWizard();
-  else showDash();
+  else {
+    await showDash();
+    if (S.keyDecryptError) toast('无法从系统钥匙串读取已保存的 API Key，请在「设置」中重新填写', true);
+  }
 }
 
 /* ===================== 向导 ===================== */
@@ -621,6 +625,7 @@ function bindWizard() {
 async function refreshConfig() {
   const c = await window.api.getConfig();
   S.cfg = c.cfg; S.masterPath = c.masterPath; S.masterExists = c.masterExists; S.masterSize = c.masterSize;
+  S.keyDecryptError = c.keyDecryptError || null;
 }
 async function refreshStatus() {
   const r = await window.api.switchStatus();
@@ -632,7 +637,6 @@ async function showDash() {
   $('#appShell').classList.remove('hidden');
   switchView('memory');
   await refreshConfig();
-  await refreshPlan();
   await refreshStatus();
   renderDash();
 }
@@ -659,14 +663,6 @@ function switchView(view) {
 
 function renderDash() {
   $('#dashMasterPath').textContent = S.masterPath;
-  // 许可徽标
-  const pb = $('#planBadge');
-  if (pb) {
-    const isPro = S.plan && S.plan.plan === 'pro';
-    pb.textContent = isPro ? ('Pro' + (S.plan.expiresAt ? ' · 至 ' + S.plan.expiresAt.slice(0, 10) : '')) : 'Free';
-    pb.className = 'badge plan-btn ' + (isPro ? 'green' : 'gray');
-    pb.title = isPro ? 'Pro 已激活（点击查看方案）' : '当前为免费版（点击查看免费版 / Pro 版方案）';
-  }
   // 待整理横幅（FR-31）
   const dirty = Array.isArray(S.cfg.dirtyAgents) ? S.cfg.dirtyAgents : [];
   const dirtySet = new Set(dirty.map((d) => (d && d.id) || d));
@@ -688,9 +684,11 @@ function renderDash() {
   if (S.masterExists) {
     badge.textContent = '已就绪';
     badge.className = 'badge green';
-    $('#dashMeta').textContent =
-      `已整理于 ${fmtTime(S.cfg.lastConsolidatedAt)} · 来源 ${S.cfg.lastAgentCount || '—'} 个 Agent / ${S.cfg.lastFileCount || '—'} 个文件 · ` +
-      `${S.cfg.lastUsedAI ? 'AI 整理' : '旧版整理'} · ${(S.masterSize / 1024).toFixed(1)} KB`;
+    const editedAt = S.cfg.lastEditAt && (!S.cfg.lastConsolidatedAt || S.cfg.lastEditAt > S.cfg.lastConsolidatedAt) ? S.cfg.lastEditAt : null;
+    $('#dashMeta').textContent = editedAt
+      ? `已手动编辑于 ${fmtTime(editedAt)} · 来源 ${S.cfg.lastAgentCount || '—'} 个 Agent / ${S.cfg.lastFileCount || '—'} 个文件 · 手动编辑 · ${(S.masterSize / 1024).toFixed(1)} KB`
+      : `已整理于 ${fmtTime(S.cfg.lastConsolidatedAt)} · 来源 ${S.cfg.lastAgentCount || '—'} 个 Agent / ${S.cfg.lastFileCount || '—'} 个文件 · ` +
+        `${S.cfg.lastUsedAI ? 'AI 整理' : '旧版整理'} · ${(S.masterSize / 1024).toFixed(1)} KB`;
   } else {
     badge.textContent = '未生成';
     badge.className = 'badge amber';
@@ -729,12 +727,90 @@ function renderDash() {
   }).join('');
 }
 
+/* ===================== 通用全局记忆：应用内预览 / 实时编辑 / 保存即生效（FR-64） ===================== */
+function updateMasterMissing() {
+  const el = $('#masterMissing');
+  if (!el) return;
+  let msg = '';
+  if (!S.master.exists) msg = '还没有生成通用全局记忆（AGENTS.md 不存在）。可以先点「重新整理记忆」生成，或切到「编辑」直接创建。';
+  el.textContent = msg;
+  el.classList.toggle('hidden', !msg);
+}
+
+function resetMasterConfirm() {
+  S.master.confirm = false;
+  const box = $('#masterRedact');
+  if (box) { box.innerHTML = ''; box.classList.add('hidden'); }
+  const btn = $('#btnMasterSave');
+  if (btn) btn.textContent = '保存并立即生效';
+}
+
+function setMasterTab(tab) {
+  const isEdit = tab === 'edit';
+  S.master.tab = isEdit ? 'edit' : 'preview';
+  $$('#masterTabs button').forEach((b) => b.classList.toggle('active', b.dataset.masterTab === S.master.tab));
+  $('#previewBody').classList.toggle('hidden', isEdit);
+  $('#masterEditWrap').classList.toggle('hidden', !isEdit);
+  $('#btnMasterSave').classList.toggle('hidden', !isEdit);
+  const hint = $('#masterModeHint');
+  if (hint) hint.textContent = isEdit ? '正在编辑 AGENTS.md 原文 · 保存后立即生效并生成新版本' : 'Markdown 排版预览 · 点「编辑」直接修改，无需离开软件';
+  if (isEdit) {
+    const ta = $('#masterEditBody');
+    setTimeout(() => { if (ta) { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; } }, 20);
+  } else {
+    renderDocInto($('#previewBody'), $('#masterEditBody').value, S.master.path || $('#previewPath').textContent);
+  }
+  updateMasterMissing();
+}
+
 async function openPreview() {
   const r = await window.api.readMaster();
-  if (!r.ok) { toast(r.error || '读取失败', true); return; }
+  if (!r || !r.ok) { toast((r && r.error) || '读取失败', true); return; }
+  S.master = { tab: 'preview', confirm: false, exists: r.exists !== false, path: r.path };
   $('#previewPath').textContent = r.path;
-  renderDocInto($('#previewBody'), r.content, r.path);
+  $('#masterEditBody').value = r.content || '';
+  resetMasterConfirm();
+  setMasterTab('preview');
   $('#modalPreview').classList.remove('hidden');
+}
+
+async function saveMasterEdit() {
+  const btn = $('#btnMasterSave');
+  const content = $('#masterEditBody').value;
+  if (!content.trim()) { toast('内容不能为空', true); return; }
+  if (btn.disabled) return;
+  if (!S.master.confirm) {
+    const dry = await window.api.saveMaster({ content, dryRun: true });
+    if (!dry || !dry.ok) { toast((dry && dry.error) || '脱敏检查失败', true); return; }
+    const total = (dry.redactions && dry.redactions.total) || 0;
+    if (total > 0) {
+      const box = $('#masterRedact');
+      box.innerHTML = redactBoxHtml(dry.redactions, dry.redactionPreview);
+      box.classList.remove('hidden');
+      S.master.confirm = true;
+      btn.textContent = `确认保存（将脱敏 ${total} 处）`;
+      return;
+    }
+  }
+  btn.disabled = true;
+  btn.textContent = '正在保存…';
+  try {
+    const r = await window.api.saveMaster({ content });
+    if (!r || !r.ok) { toast((r && r.error) || '保存失败', true); return; }
+    S.master.exists = true;
+    $('#masterEditBody').value = r.content;
+    resetMasterConfirm();
+    await refreshConfig();
+    await refreshStatus();
+    renderDash();
+    setMasterTab('preview');
+    toast('已保存并生效，已生成新版本（可在版本历史中对比或回滚）');
+  } catch (e) {
+    toast((e && e.message) || String(e), true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = S.master.confirm ? btn.textContent : '保存并立即生效';
+  }
 }
 
 async function reconsolidate() {
@@ -772,15 +848,25 @@ async function openSettings() {
   const provider = S.cfg.provider || 'deepseek';
   // 安全起见每次打开都清空 Key 输入框，不回显已保存的 Key；留空保存则保持原 Key 不变
   $('#setApiKey').value = '';
-  $('#setApiKey').placeholder = S.cfg.hasApiKey ? ('已保存 Key' + (S.cfg.apiKeyMasked ? ' ' + S.cfg.apiKeyMasked : '') + '（留空保持不变，输入新 Key 可替换）') : 'sk-...';
+  if (S.keyDecryptError) {
+    $('#setApiKey').placeholder = '已保存的 API Key 无法从钥匙串读取，请重新输入';
+  } else {
+    $('#setApiKey').placeholder = S.cfg.hasApiKey ? ('已保存 Key' + (S.cfg.apiKeyMasked ? ' ' + S.cfg.apiKeyMasked : '') + '（留空保持不变，输入新 Key 可替换）') : 'sk-...';
+  }
+  const kh = $('#setKeyHint');
+  if (kh) {
+    kh.textContent = S.keyDecryptError
+      ? '无法从系统钥匙串读取已保存的 API Key（可能钥匙串被锁定、访问被拒绝或钥匙串条目丢失）。请重新输入 API Key 并保存；若弹出钥匙串授权窗口，请输入 Mac 登录密码并点「始终允许」。'
+      : '';
+    kh.classList.toggle('hidden', !S.keyDecryptError);
+  }
   $('#setBaseUrl').value = S.cfg.baseUrl || '';
   fillModelControl('#setModel', '#setModelCustom', provider, S.cfg.model || '');
   $$('#setProviderSeg button').forEach((b) => b.classList.toggle('active', b.dataset.provider === provider));
   $('#setDirPath').textContent = S.cfg.memoryDir || S.masterPath;
-  // 定时 / 自动整理 / 许可
+  // 定时整理 / 自动整理（全部功能免费，FR-63）
   try {
     S.schedule = await window.api.scheduleGet();
-    await refreshPlan();
   } catch (e) { /* ignore */ }
   const sg = S.schedule || {};
   const sch = sg.schedule || S.cfg.schedule || { enabled: false, time: null, freq: 'daily' };
@@ -788,9 +874,7 @@ async function openSettings() {
   setSchedFreq(sch.freq === 'weekly' ? 'weekly' : 'daily');
   $('#setSchedEnabled').checked = !!sch.enabled;
   $('#setAutoEnabled').checked = !!(sg.autoConsolidate && sg.autoConsolidate.enabled);
-  $('#setLicenseKey').value = '';
   updateSchedUi();
-  updatePlanUi();
   $('#modalSettings').classList.remove('hidden');
 }
 
@@ -812,67 +896,8 @@ function updateSchedUi() {
   if (!valid) cb.checked = false;
   const freqLabel = schedFreqOf() === 'weekly' ? '每周' : '每天';
   $('#schedHint').textContent = valid
-    ? (cb.checked ? `已启用：${freqLabel} ${time} 自动整理（免费版可用；应用需保持后台常驻）。` : '默认每天早上 05:00，可直接勾选启用，也可修改时间与频率。')
+    ? (cb.checked ? `已启用：${freqLabel} ${time} 自动整理（应用需保持后台常驻）。` : '默认每天早上 05:00，可直接勾选启用，也可修改时间与频率。')
     : '请先选择时间，再启用定时整理。';
-}
-
-// 许可与自动整理控件状态（free 下自动整理禁用并提示升级，FR-21）
-function updatePlanUi() {
-  const isPro = S.plan && S.plan.plan === 'pro';
-  const auto = $('#setAutoEnabled');
-  auto.disabled = !isPro;
-  if (!isPro) auto.checked = false;
-  $('#autoHint').textContent = isPro
-    ? 'Pro 已激活：每 60 秒检查各 Agent 记忆文件变化，去抖 60 秒后自动整理。'
-    : '自动整理为 Pro 功能（免费版仅提供定时整理），请先在下方激活 Pro。';
-  let txt = isPro
-    ? `当前版本：Pro（到期：${(S.plan.expiresAt || '').slice(0, 10) || '长期'}${S.plan.email ? ' · ' + S.plan.email : ''}）`
-    : '当前版本：Free（定时整理免费可用；自动整理需 Pro）';
-  const info = S.schedule && S.schedule.planInfo;
-  if (!isPro && info && info.reason && info.reason !== '未激活') txt += ` · 许可状态：${info.reason}`;
-  $('#licenseStatus').textContent = txt;
-}
-
-/* ===================== v2：方案选择（免费版 / Pro，FR-38） ===================== */
-function openPlans() {
-  $('#planLicenseKey').value = '';
-  renderPlans();
-  $('#modalPlans').classList.remove('hidden');
-}
-
-function renderPlans() {
-  const isPro = S.plan && S.plan.plan === 'pro';
-  const fb = $('#planFreeBadge'), pb = $('#planProBadge');
-  const bf = $('#btnPlanFree'), bp = $('#btnPlanActivate');
-  if (!fb || !pb || !bf || !bp) return;
-  if (isPro) {
-    fb.textContent = '免费版'; fb.className = 'badge gray';
-    pb.textContent = '当前方案'; pb.className = 'badge green';
-    bf.textContent = '继续使用 Pro'; bf.disabled = false;
-    bp.textContent = '更新激活码'; bp.disabled = false;
-    $('#planHint').textContent = '当前已激活 Pro' + (S.plan.expiresAt ? '（到期：' + S.plan.expiresAt.slice(0, 10) + '）' : '') + '；自动整理已可用。';
-  } else {
-    fb.textContent = '当前方案'; fb.className = 'badge gray';
-    pb.textContent = '升级'; pb.className = 'badge amber';
-    bf.textContent = '当前方案'; bf.disabled = true;
-    bp.textContent = '激活 Pro'; bp.disabled = false;
-    const reason = S.plan && S.plan.reason && S.plan.reason !== '未激活' ? '（许可状态：' + S.plan.reason + '）' : '';
-    $('#planHint').textContent = '当前为免费版' + reason + '；粘贴激活码后点击「激活 Pro」。';
-  }
-}
-
-async function activateLicenseKey(key) {
-  const raw = String(key || '').trim();
-  if (!raw) { toast('请粘贴激活码', true); return { ok: false }; }
-  const r = await window.api.licenseActivate(raw);
-  if (!r || !r.ok) { toast('激活失败：' + ((r && r.reason) || '无效激活码'), true); return r || { ok: false }; }
-  toast('Pro 已激活' + (r.expiresAt ? '，到期 ' + r.expiresAt.slice(0, 10) : ''));
-  try { S.schedule = await window.api.scheduleGet(); } catch (e) { /* ignore */ }
-  await refreshPlan();
-  updatePlanUi();
-  renderPlans();
-  renderDash();
-  return r;
 }
 
 function bindDash() {
@@ -914,15 +939,13 @@ function bindDash() {
     if (r.failed && r.failed.length) toast('部分失败：' + r.failed.map((f) => f.name || f.id).join('、'), true);
     else toast('已全部切回各自记忆');
   });
-  $('#btnOpenFile').addEventListener('click', async () => { const r = await window.api.openFile(); if (!r.ok) toast(r.error || '打开失败', true); });
+  $('#btnOpenFile').addEventListener('click', openPreview);
   $('#btnOpenDir').addEventListener('click', async () => { const r = await window.api.openDir(); if (!r.ok) toast(r.error || '打开失败', true); });
-  $('#btnViewContent').addEventListener('click', openPreview);
   $('#btnReconsolidate').addEventListener('click', reconsolidate);
   $('#btnChangeDir').addEventListener('click', () => changeDirFlow());
 
   // 设置弹窗
   $('#btnOpenSettings').addEventListener('click', openSettings);
-  $('#planBadge').addEventListener('click', openPlans);
   $('#btnSettingsCancel').addEventListener('click', () => $('#modalSettings').classList.add('hidden'));
   $('#modalSettings').addEventListener('click', (e) => { if (e.target.id === 'modalSettings') $('#modalSettings').classList.add('hidden'); });
   $$('#setProviderSeg button').forEach((b) => b.addEventListener('click', () => {
@@ -940,7 +963,7 @@ function bindDash() {
       baseUrl: $('#setBaseUrl').value.trim(),
       model: readModel('#setModel', '#setModelCustom')
     });
-    // 定时整理 / 自动整理（主进程校验：未选时间不可启用、自动整理需 Pro）
+    // 定时整理 / 自动整理（主进程校验：未选时间不可启用；全部功能免费）
     const timeVal = $('#setSchedTime').value || '';
     const valid = /^\d{2}:\d{2}$/.test(timeVal);
     const schedPatch = {
@@ -957,7 +980,6 @@ function bindDash() {
       return;
     }
     await refreshConfig();
-    await refreshPlan();
     $('#modalSettings').classList.add('hidden');
     renderDash();
     if (sr && sr.keyNote) toast(sr.keyNote, true);
@@ -965,10 +987,17 @@ function bindDash() {
   });
   $('#btnSetChangeDir').addEventListener('click', () => changeDirFlow((cr) => { $('#setDirPath').textContent = cr.memoryDir; }));
 
-  // 预览弹窗
+  // 通用全局记忆弹窗（应用内预览 / 编辑 / 保存，FR-64）
   $('#btnPreviewClose').addEventListener('click', () => $('#modalPreview').classList.add('hidden'));
   $('#modalPreview').addEventListener('click', (e) => { if (e.target.id === 'modalPreview') $('#modalPreview').classList.add('hidden'); });
-  $('#btnPreviewOpenFile').addEventListener('click', async () => { await window.api.openFile(); });
+  $('#masterTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-master-tab]');
+    if (b) setMasterTab(b.dataset.masterTab);
+  });
+  $('#btnMasterSave').addEventListener('click', saveMasterEdit);
+  $('#masterEditBody').addEventListener('input', () => {
+    if (S.master.confirm) resetMasterConfirm();
+  });
 }
 
 /* ===================== v2：版本历史 / 两屏 diff / 回滚（FR-3 ~ FR-5） ===================== */
@@ -1217,6 +1246,7 @@ function showSessionsView(rerender) {
   $('#sessionsListView').classList.remove('hidden');
   $('#btnSessionsBack').classList.add('hidden');
   $('#btnSessionDeleteDetail').classList.add('hidden');
+  resetSessionDetailDelete();
   S.sessions.detailId = null;
   if (rerender === true) renderSessionList();
 }
@@ -1256,6 +1286,8 @@ async function openSessions(id) {
 }
 
 function renderSessionList() {
+  resetSwipeConfirm();
+  swipeOpenRow = null;
   const st = S.sessions;
   const q = (st.filter || '').trim().toLowerCase();
   const list = q ? st.list.filter((s) => (String(s.title || '') + ' ' + String(s.project || '')).toLowerCase().includes(q)) : st.list;
@@ -1265,16 +1297,20 @@ function renderSessionList() {
     return;
   }
   $('#sessionsList').innerHTML = list.map((s) => `
-    <div class="sess-item" data-sess-id="${esc(s.id)}" role="button" tabindex="0">
-      <div class="sess-main">
-        <div class="sess-title">${esc(s.title)}</div>
-        <div class="sess-sub">
-          ${s.project ? `<span class="mono">${esc(s.project)}</span>` : ''}
-          <span>${esc(fmtTime(s.updatedAt))}</span>
-          ${s.messageCount != null ? `<span>${esc(s.messageCount)} 条消息</span>` : ''}
+    <div class="swipe-row" data-swipe-row="session" data-id="${esc(s.id)}">
+      <div class="swipe-actions">
+        <button class="swipe-del" data-swipe-del="session" data-id="${esc(s.id)}" data-swipe-label="删除" data-confirm-label="确认删除" type="button" tabindex="-1" title="再次点击确认删除，移入废纸篓（可还原）">删除</button>
+      </div>
+      <div class="swipe-content sess-item" data-sess-id="${esc(s.id)}" role="button" tabindex="0">
+        <div class="sess-main">
+          <div class="sess-title">${esc(s.title)}</div>
+          <div class="sess-sub">
+            ${s.project ? `<span class="mono">${esc(s.project)}</span>` : ''}
+            <span>${esc(fmtTime(s.updatedAt))}</span>
+            ${s.messageCount != null ? `<span>${esc(s.messageCount)} 条消息</span>` : ''}
+          </div>
         </div>
       </div>
-      <button class="btn sm danger sess-del" data-sess-del="${esc(s.id)}" type="button" title="删除该会话记录（移入废纸篓，可还原）">删除</button>
     </div>`).join('');
 }
 
@@ -1283,6 +1319,7 @@ async function openSessionDetail(sessionId) {
   const item = st.list.find((s) => s.id === sessionId);
   if (!item) return;
   st.detailId = sessionId;
+  resetSessionDetailDelete();
   $('#sessionsDetailView').classList.remove('hidden');
   $('#sessionsListView').classList.add('hidden');
   $('#btnSessionsBack').classList.remove('hidden');
@@ -1306,21 +1343,8 @@ async function openSessionDetail(sessionId) {
   $$('#sessionsMessages .sess-md').forEach((el) => hardenMdLinks(el));
 }
 
-// 通用确认弹窗（Promise 化）：返回 true / false
-let confirmResolver = null;
-function confirmDialog(opts) {
-  const o = opts || {};
-  $('#confirmTitle').textContent = o.title || '确认操作';
-  $('#confirmMessage').textContent = o.message || '';
-  $('#btnConfirmOk').textContent = o.confirmText || '确认';
-  $('#modalConfirm').classList.remove('hidden');
-  return new Promise((resolve) => { confirmResolver = resolve; });
-}
-function closeConfirm(result) {
-  $('#modalConfirm').classList.add('hidden');
-  const r = confirmResolver;
-  confirmResolver = null;
-  if (r) r(!!result);
+function trashWord() {
+  return S.info && S.info.platform === 'win32' ? '回收站' : '废纸篓';
 }
 
 // 删除后提示：会话记录被移到了哪里（废纸篓路径 / 回收站）
@@ -1337,26 +1361,207 @@ function showSessionsNotice(title, res) {
   $('#sessionsNotice').classList.remove('hidden');
 }
 
-async function deleteSessionFlow(sessionId, titleHint) {
+/* ===================== 左滑露出删除 + 两次点击确认（FR-65：MCP 列表 / 会话列表） ===================== */
+const SWIPE_ACTION_W = 108;
+let swipeOpenRow = null;
+let swipeConfirmTimer = null;
+let swipeConfirmBtn = null;
+let detailDelConfirmTimer = null;
+
+function swipeOffsetOf(row) {
+  if (row && typeof row._swipeOffset === 'number') return row._swipeOffset;
+  return row && row.classList.contains('open') ? -SWIPE_ACTION_W : 0;
+}
+
+function setSwipeTransform(row, offset) {
+  const content = row && row.querySelector('.swipe-content');
+  if (!content) return;
+  const v = Math.max(-SWIPE_ACTION_W, Math.min(0, offset));
+  row._swipeOffset = v;
+  // 内容宽度向左收窄，右侧露出删除按钮（避免把卡片文字裁掉半截）
+  const reveal = Math.round(-v);
+  content.style.width = reveal > 0 ? `calc(100% - ${reveal}px)` : '';
+}
+
+function resetSwipeConfirm() {
+  if (swipeConfirmTimer) { clearTimeout(swipeConfirmTimer); swipeConfirmTimer = null; }
+  if (!swipeConfirmBtn) return;
+  const b = swipeConfirmBtn;
+  swipeConfirmBtn = null;
+  b.dataset.confirm = '0';
+  b.classList.remove('confirm');
+  b.disabled = false;
+  b.textContent = b.dataset.swipeLabel || '删除';
+}
+
+function armSwipeConfirm(btn, label) {
+  resetSwipeConfirm();
+  swipeConfirmBtn = btn;
+  btn.dataset.confirm = '1';
+  btn.classList.add('confirm');
+  btn.textContent = label || '确认删除';
+  swipeConfirmTimer = setTimeout(() => { if (swipeConfirmBtn === btn) resetSwipeConfirm(); }, 3500);
+}
+
+function openSwipeRow(row) {
+  if (!row) return;
+  if (swipeOpenRow && swipeOpenRow !== row) closeSwipeRow(swipeOpenRow);
+  row.classList.remove('dragging');
+  row.classList.add('open');
+  setSwipeTransform(row, -SWIPE_ACTION_W);
+  const del = row.querySelector('.swipe-del');
+  if (del) del.tabIndex = 0;
+  swipeOpenRow = row;
+  resetSwipeConfirm();
+}
+
+function closeSwipeRow(row) {
+  if (!row) return;
+  row.classList.remove('open', 'dragging');
+  setSwipeTransform(row, 0);
+  const del = row.querySelector('.swipe-del');
+  if (del) del.tabIndex = -1;
+  if (del && swipeConfirmBtn === del) resetSwipeConfirm();
+  if (swipeOpenRow === row) swipeOpenRow = null;
+}
+
+function closeAllSwipeRows(except) {
+  if (swipeOpenRow && swipeOpenRow !== except) closeSwipeRow(swipeOpenRow);
+}
+
+// 鼠标按住向左拖动（触控板双指轻扫走 wheel）：拖动后 350ms 内抑制行点击
+function startSwipeDrag(e, row) {
+  if (e.button != null && e.button !== 0) return;
+  const content = row.querySelector('.swipe-content');
+  if (!content) return;
+  const startX = e.clientX, startY = e.clientY;
+  const base = row.classList.contains('open') ? -SWIPE_ACTION_W : 0;
+  let dragging = false, cur = base;
+  const onMove = (ev) => {
+    const dx = ev.clientX - startX, dy = ev.clientY - startY;
+    if (!dragging) {
+      if (Math.abs(dx) < 8) return;
+      if (Math.abs(dx) <= Math.abs(dy)) { cleanup(); return; } // 纵向滚动，不接管
+      dragging = true;
+      closeAllSwipeRows(row);
+      resetSwipeConfirm();
+      row.classList.add('dragging');
+    }
+    if (ev.cancelable) ev.preventDefault();
+    cur = Math.max(-SWIPE_ACTION_W, Math.min(0, base + dx));
+    setSwipeTransform(row, cur);
+  };
+  const onUp = () => {
+    cleanup();
+    if (!dragging) return;
+    row.classList.remove('dragging');
+    if (cur <= -SWIPE_ACTION_W / 2) openSwipeRow(row); else closeSwipeRow(row);
+    row._justDragged = Date.now();
+  };
+  const cleanup = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+}
+
+function bindSwipeGestures() {
+  // 触控板双指左右轻扫：横向 wheel 事件累计 deltaX（非 passive 才能 preventDefault，避免页面横滑 / 后退）
+  document.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) return;
+    const row = e.target && e.target.closest ? e.target.closest('.swipe-row') : null;
+    if (!row) { closeAllSwipeRows(); return; }
+    const ax = Math.abs(e.deltaX), ay = Math.abs(e.deltaY);
+    if (ax < 0.5 || ax <= ay) return;
+    e.preventDefault();
+    closeAllSwipeRows(row);
+    resetSwipeConfirm();
+    const raw = e.deltaX * (e.deltaMode === 1 ? 16 : 1);
+    const next = Math.max(-SWIPE_ACTION_W, Math.min(0, swipeOffsetOf(row) - raw));
+    row.classList.add('dragging');
+    setSwipeTransform(row, next);
+    clearTimeout(row._wheelTimer);
+    row._wheelTimer = setTimeout(() => {
+      row.classList.remove('dragging');
+      if (row._swipeOffset <= -SWIPE_ACTION_W / 2) openSwipeRow(row); else closeSwipeRow(row);
+    }, 120);
+  }, { passive: false });
+
+  // 点击其他区域收起已展开的行；在行内容上按下时准备鼠标拖动
+  document.addEventListener('pointerdown', (e) => {
+    const row = e.target && e.target.closest ? e.target.closest('.swipe-row') : null;
+    if (swipeOpenRow && (!row || row !== swipeOpenRow)) closeSwipeRow(swipeOpenRow);
+    if (row && e.target.closest('.swipe-content')) startSwipeDrag(e, row);
+  }, true);
+}
+
+// 删除按钮点击：第一次只进入「确认删除」态，第二次才真正执行
+async function handleSwipeDeleteClick(btn) {
+  if (!btn || btn.disabled) return;
+  if (btn.dataset.confirm !== '1') {
+    armSwipeConfirm(btn, btn.dataset.confirmLabel || '确认删除');
+    return;
+  }
+  const kind = btn.dataset.swipeDel;
+  const id = btn.dataset.id || btn.dataset.key || '';
+  if (swipeConfirmTimer) { clearTimeout(swipeConfirmTimer); swipeConfirmTimer = null; }
+  btn.disabled = true;
+  btn.textContent = '删除中…';
+  try {
+    if (kind === 'session') await deleteSessionBySwipe(id);
+    else if (kind === 'mcp') await deleteMcpBySwipe(id);
+    else resetSwipeConfirm();
+  } catch (e) {
+    toast((e && e.message) || String(e), true);
+    resetSwipeConfirm();
+  }
+}
+
+async function deleteSessionBySwipe(sessionId) {
+  const st = S.sessions;
+  if (!st.agentId || !sessionId) { resetSwipeConfirm(); return; }
+  const item = st.list.find((s) => s.id === sessionId) || {};
+  const r = await window.api.sessionsDelete(st.agentId, sessionId);
+  if (!r || !r.ok) { toast((r && r.error) || '删除会话失败', true); resetSwipeConfirm(); return; }
+  resetSwipeConfirm();
+  swipeOpenRow = null;
+  showSessionsNotice(item.title || sessionId, r);
+  await loadSessionList(st.agentId);
+  toast(`已移入${trashWord()}，可还原`);
+}
+
+// 会话详情页删除键：同样两次点击确认
+function resetSessionDetailDelete() {
+  if (detailDelConfirmTimer) { clearTimeout(detailDelConfirmTimer); detailDelConfirmTimer = null; }
+  const btn = $('#btnSessionDeleteDetail');
+  if (!btn) return;
+  btn.dataset.confirm = '0';
+  btn.classList.remove('primary');
+  btn.disabled = false;
+  btn.textContent = '删除此会话';
+}
+
+async function deleteSessionFromDetail(sessionId) {
   const st = S.sessions;
   if (!st.agentId || !sessionId) return;
   const item = st.list.find((s) => s.id === sessionId) || {};
-  const title = titleHint || item.title || sessionId;
-  const okGo = await confirmDialog({
-    title: '删除会话记录',
-    message: `确定删除会话「${title}」吗？\n文件会移入废纸篓，可还原。`,
-    confirmText: '移入废纸篓'
-  });
-  if (!okGo) return;
+  const btn = $('#btnSessionDeleteDetail');
+  btn.disabled = true;
+  btn.textContent = '正在删除…';
   try {
     const r = await window.api.sessionsDelete(st.agentId, sessionId);
-    if (!r || !r.ok) { toast((r && r.error) || '删除会话失败', true); return; }
-    showSessionsNotice(title, r);
+    if (!r || !r.ok) { toast((r && r.error) || '删除会话失败', true); resetSessionDetailDelete(); return; }
+    resetSessionDetailDelete();
+    showSessionsNotice(item.title || sessionId, r);
     showSessionsView(false);
     await loadSessionList(st.agentId);
-    toast('已移入废纸篓');
+    toast(`已移入${trashWord()}，可还原`);
   } catch (e) {
     toast((e && e.message) || String(e), true);
+    resetSessionDetailDelete();
   }
 }
 
@@ -1853,6 +2058,8 @@ async function refreshMcpTrashCount() {
 }
 
 function renderMcpList() {
+  resetSwipeConfirm();
+  swipeOpenRow = null;
   $('#mcpStatServers').textContent = String(S.mcp.total || 0);
   $('#mcpStatSources').textContent = String(S.mcp.sourceTotal || 0);
   $('#mcpStatEnabled').textContent = String(S.mcp.enabledCount || 0);
@@ -1882,15 +2089,47 @@ function renderMcpList() {
     if (s.builtin) badges.push('<span class="mcp-badge builtin">内置</span>');
     if (s.conflict) badges.push('<span class="mcp-badge warn">配置不一致</span>');
     if (s.enabledCount === 0) badges.push('<span class="mcp-badge off">已停用</span>');
-    return `<div class="skill-item mcp-item" data-mcp-key="${esc(s.key)}" role="button" tabindex="0">
-      <div class="skill-top">
-        <div class="skill-name">${esc(s.name)} <span class="mcp-badge t-${esc(s.transport)}">${esc(mcpTransportLabel(s.transport))}</span>${badges.join('')}</div>
-        <span class="small mono">${esc(s.installCount)} 个来源 · 已启用 ${esc(s.enabledCount)}</span>
+    return `<div class="swipe-row" data-swipe-row="mcp" data-id="${esc(s.key)}">
+      <div class="swipe-actions">
+        <button class="swipe-del" data-swipe-del="mcp" data-key="${esc(s.key)}" data-swipe-label="删除" data-confirm-label="确认删除" type="button" tabindex="-1" title="再次点击确认删除全部 ${esc(s.installCount || (s.installs || []).length)} 处，移入废纸篓（可还原）">删除</button>
       </div>
-      <div class="skill-desc mono mcp-summary">${esc(s.summary || '')}</div>
-      <div class="skill-agents"><span class="skill-agents-label">安装的 Agent：</span><span class="skill-agent-icons">${icons}</span></div>
+      <div class="swipe-content skill-item mcp-item" data-mcp-key="${esc(s.key)}" role="button" tabindex="0">
+        <div class="skill-top">
+          <div class="skill-name">${esc(s.name)} <span class="mcp-badge t-${esc(s.transport)}">${esc(mcpTransportLabel(s.transport))}</span>${badges.join('')}</div>
+          <span class="small mono">${esc(s.installCount)} 个来源 · 已启用 ${esc(s.enabledCount)}</span>
+        </div>
+        <div class="skill-desc mono mcp-summary">${esc(s.summary || '')}</div>
+        <div class="skill-agents"><span class="skill-agents-label">安装的 Agent：</span><span class="skill-agent-icons">${icons}</span></div>
+      </div>
     </div>`;
   }).join('');
+}
+
+// 左滑删除 MCP：删除该服务器的全部安装来源（回收文件移入系统废纸篓，可在「废纸篓回收」还原）
+async function deleteMcpBySwipe(key) {
+  const s = (S.mcp.list || []).find((x) => x.key === key);
+  if (!s) { resetSwipeConfirm(); return; }
+  const targets = (s.installs || []).map((i) => i.agentId);
+  if (!targets.length) { toast('没有可删除的安装位置', true); resetSwipeConfirm(); return; }
+  const r = await window.api.mcpDelete(key, targets);
+  if (!r || (!r.ok && !(r.deleted && r.deleted.length))) {
+    toast((r && r.error) || '删除 MCP 失败', true);
+    resetSwipeConfirm();
+    return;
+  }
+  resetSwipeConfirm();
+  swipeOpenRow = null;
+  if (S.mcp.currentKey === key) { S.mcp.detail = null; $('#modalMcp').classList.add('hidden'); }
+  const box = $('#mcpResult');
+  box.className = 'skill-result';
+  box.innerHTML = `已将「${esc(s.name)}」移入${trashWord()} <b>${esc((r.deleted || []).length)}</b> 处（可还原）：` +
+    (r.deleted || []).map((x) => `<div class="mono">${esc(x.agentName)} · ${esc(shortPath(x.trashedTo || r.trashDir || trashWord()))}</div>`).join('') +
+    ((r.failed && r.failed.length) ? `<ul>${r.failed.map((f) => `<li>${esc(f.agentName || f.agentId)}：${esc(f.error)}</li>`).join('')}</ul>` : '') +
+    `<div style="margin-top:6px"><button class="btn sm" data-open-trash type="button">打开${trashWord()}</button></div>`;
+  box.classList.remove('hidden');
+  await loadMcp();
+  refreshMcpTrashCount();
+  toast(`已移入${trashWord()} ${(r.deleted || []).length} 处，可在「废纸篓回收」还原`);
 }
 
 function currentMcpInstall() {
@@ -2365,10 +2604,6 @@ function showRedactReport(title, lead, redactions, preview) {
   $('#modalRedact').classList.remove('hidden');
 }
 
-async function refreshPlan() {
-  try { S.plan = await window.api.planGet(); } catch (e) { S.plan = { plan: 'free' }; }
-}
-
 function bindV2() {
   // 版本历史
   $('#btnHistory').addEventListener('click', openHistory);
@@ -2407,17 +2642,6 @@ function bindV2() {
     }
   });
 
-  // 方案选择弹窗（免费版 / Pro）
-  $('#btnPlansClose').addEventListener('click', () => $('#modalPlans').classList.add('hidden'));
-  $('#modalPlans').addEventListener('click', (e) => { if (e.target.id === 'modalPlans') $('#modalPlans').classList.add('hidden'); });
-  $('#btnPlanFree').addEventListener('click', () => $('#modalPlans').classList.add('hidden'));
-  $('#btnPlanActivate').addEventListener('click', async () => {
-    const key = $('#planLicenseKey').value.trim();
-    if (!key) { toast('请粘贴激活码', true); return; }
-    const r = await activateLicenseKey(key);
-    if (r && r.ok) $('#planLicenseKey').value = '';
-  });
-
   // 脱敏报告
   $('#btnRedactClose').addEventListener('click', () => $('#modalRedact').classList.add('hidden'));
   $('#modalRedact').addEventListener('click', (e) => { if (e.target.id === 'modalRedact') $('#modalRedact').classList.add('hidden'); });
@@ -2425,33 +2649,49 @@ function bindV2() {
   // 待整理横幅：立即整理
   $('#btnDirtyConsolidate').addEventListener('click', reconsolidate);
 
-  // Agent 会话记录弹窗（查看 + 删除到废纸篓）
+  // Agent 会话记录弹窗（查看 + 左滑两次点击确认删除到废纸篓，FR-65）
   $('#sessionsSearch').addEventListener('input', () => { S.sessions.filter = $('#sessionsSearch').value || ''; renderSessionList(); });
   $('#sessionsList').addEventListener('click', async (e) => {
-    const del = e.target.closest('[data-sess-del]');
-    if (del) { e.stopPropagation(); await deleteSessionFlow(del.dataset.sessDel); return; }
+    const del = e.target.closest('[data-swipe-del]');
+    if (del) { e.stopPropagation(); await handleSwipeDeleteClick(del); return; }
+    const row = e.target.closest('.swipe-row');
+    if (row && row._justDragged && Date.now() - row._justDragged < 350) return;
     const item = e.target.closest('[data-sess-id]');
-    if (item) await openSessionDetail(item.dataset.sessId);
+    if (!item) return;
+    if (row && row.classList.contains('open')) { closeSwipeRow(row); return; }
+    await openSessionDetail(item.dataset.sessId);
   });
   $('#sessionsList').addEventListener('keydown', async (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    if (e.target.closest('[data-sess-del]')) return;
+    if (e.target.closest('.swipe-actions')) return;
     const item = e.target.closest('[data-sess-id]');
-    if (item) { e.preventDefault(); await openSessionDetail(item.dataset.sessId); }
+    if (!item) return;
+    e.preventDefault();
+    const row = item.closest('.swipe-row');
+    if (row && row.classList.contains('open')) { closeSwipeRow(row); return; }
+    await openSessionDetail(item.dataset.sessId);
   });
   $('#btnSessionsBack').addEventListener('click', () => showSessionsView(true));
-  $('#btnSessionDeleteDetail').addEventListener('click', () => deleteSessionFlow(S.sessions.detailId));
+  $('#btnSessionDeleteDetail').addEventListener('click', async () => {
+    const btn = $('#btnSessionDeleteDetail');
+    if (btn.disabled) return;
+    if (btn.dataset.confirm !== '1') {
+      btn.dataset.confirm = '1';
+      btn.classList.add('primary');
+      btn.textContent = '确认删除（移入废纸篓）';
+      if (detailDelConfirmTimer) clearTimeout(detailDelConfirmTimer);
+      detailDelConfirmTimer = setTimeout(resetSessionDetailDelete, 3500);
+      return;
+    }
+    if (detailDelConfirmTimer) { clearTimeout(detailDelConfirmTimer); detailDelConfirmTimer = null; }
+    await deleteSessionFromDetail(S.sessions.detailId);
+  });
   $('#btnOpenTrash').addEventListener('click', async () => {
     const r = await window.api.openTrash();
     if (r && !r.ok) toast(r.error || '打开废纸篓失败', true);
   });
   $('#btnSessionsClose').addEventListener('click', () => $('#modalSessions').classList.add('hidden'));
   $('#modalSessions').addEventListener('click', (e) => { if (e.target.id === 'modalSessions') $('#modalSessions').classList.add('hidden'); });
-
-  // 通用确认弹窗
-  $('#btnConfirmCancel').addEventListener('click', () => closeConfirm(false));
-  $('#btnConfirmOk').addEventListener('click', () => closeConfirm(true));
-  $('#modalConfirm').addEventListener('click', (e) => { if (e.target.id === 'modalConfirm') closeConfirm(false); });
 
   // Skill 管理（已安装 / Skill 市场 分段页 + 详情预览 / 实时编辑 / 删除）
   $('#skillViewTabs').addEventListener('click', (e) => {
@@ -2512,13 +2752,24 @@ function bindV2() {
   $('#btnMcpAdd').addEventListener('click', openMcpAdd);
   $('#btnMcpTrash').addEventListener('click', openMcpTrash);
   $('#mcpList').addEventListener('click', async (e) => {
+    const del = e.target.closest('[data-swipe-del]');
+    if (del) { e.stopPropagation(); await handleSwipeDeleteClick(del); return; }
+    const row = e.target.closest('.swipe-row');
+    if (row && row._justDragged && Date.now() - row._justDragged < 350) return;
     const it = e.target.closest('[data-mcp-key]');
-    if (it) await openMcpDetail(it.dataset.mcpKey);
+    if (!it) return;
+    if (row && row.classList.contains('open')) { closeSwipeRow(row); return; }
+    await openMcpDetail(it.dataset.mcpKey);
   });
   $('#mcpList').addEventListener('keydown', async (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('.swipe-actions')) return;
     const it = e.target.closest('[data-mcp-key]');
-    if (it) { e.preventDefault(); await openMcpDetail(it.dataset.mcpKey); }
+    if (!it) return;
+    e.preventDefault();
+    const row = it.closest('.swipe-row');
+    if (row && row.classList.contains('open')) { closeSwipeRow(row); return; }
+    await openMcpDetail(it.dataset.mcpKey);
   });
   $('#mcpResult').addEventListener('click', async (e) => {
     if (e.target.closest('[data-open-trash]')) { const r = await window.api.openTrash(); if (r && !r.ok) toast(r.error || '打开废纸篓失败', true); }
@@ -2569,7 +2820,7 @@ function bindV2() {
   $('#btnMcpTrashClose').addEventListener('click', () => $('#modalMcpTrash').classList.add('hidden'));
   $('#modalMcpTrash').addEventListener('click', (e) => { if (e.target.id === 'modalMcpTrash') $('#modalMcpTrash').classList.add('hidden'); });
 
-  // 设置：定时整理 / 自动整理 / 激活 Pro
+  // 设置：定时整理 / 自动整理（全部功能免费，FR-63）
   $('#setSchedTime').addEventListener('change', updateSchedUi);
   $('#setSchedTime').addEventListener('input', updateSchedUi);
   $('#setSchedFreqSeg').addEventListener('click', (e) => {
@@ -2579,24 +2830,6 @@ function bindV2() {
     updateSchedUi();
   });
   $('#setSchedEnabled').addEventListener('change', updateSchedUi);
-  $('#setAutoEnabled').addEventListener('change', () => {
-    if (!(S.plan && S.plan.plan === 'pro')) {
-      $('#setAutoEnabled').checked = false;
-      toast('自动整理为 Pro 功能，请先激活 Pro', true);
-    }
-  });
-  $('#btnActivateLicense').addEventListener('click', async () => {
-    const key = $('#setLicenseKey').value.trim();
-    if (!key) { toast('请粘贴激活码', true); return; }
-    const r = await window.api.licenseActivate(key);
-    if (!r.ok) { toast('激活失败：' + (r.reason || '无效激活码'), true); return; }
-    toast('Pro 已激活' + (r.expiresAt ? '，到期 ' + r.expiresAt.slice(0, 10) : ''));
-    $('#setLicenseKey').value = '';
-    try { S.schedule = await window.api.scheduleGet(); } catch (e) { /* ignore */ }
-    await refreshPlan();
-    updatePlanUi();
-    renderDash();
-  });
 }
 
 /* ===================== 全界面弹窗：滚动锁定 + 可拖拽调整大小（FR-53） ===================== */
@@ -2828,6 +3061,7 @@ function initModalBehavior() {
 /* ===================== 启动 ===================== */
 window.addEventListener('DOMContentLoaded', async () => {
   initModalBehavior();
+  bindSwipeGestures();
   bindWizard();
   bindDash();
   bindV2();

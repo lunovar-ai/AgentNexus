@@ -13,7 +13,6 @@ const nativeMem = require('./lib/native');
 const redactor = require('./lib/redactor');
 const secretsLib = require('./lib/secrets');
 const scheduler = require('./lib/scheduler');
-const licenseLib = require('./lib/license');
 const consolidateLib = require('./lib/consolidate');
 const exitGuard = require('./lib/exit-guard');
 const diffLib = require('./lib/diff');
@@ -22,6 +21,7 @@ const skillsLib = require('./lib/skills');
 const marketLib = require('./lib/skill-market');
 const trashLib = require('./lib/trash');
 const mcpLib = require('./lib/mcp');
+const masterEdit = require('./lib/master-edit');
 
 // Skill 市场详情缓存（最近 20 条）：安装时复用已拉取的下载包，避免重复下载
 const marketCache = new Map();
@@ -72,6 +72,7 @@ const DEFAULT_MEM_DIR = cfgLib.defaultMemoryDir({
 let secrets = null;
 let sessionApiKey = ''; // 系统安全存储不可用时的会话内存 Key（不写 config.json）
 let keyMigrationError = null;
+let keyDecryptError = null; // 钥匙串被锁定 / 拒绝访问 / 条目丢失时的解密失败原因
 
 function initSecrets() {
   let adapter = { isAvailable: () => false, backend: 'unavailable' };
@@ -90,11 +91,26 @@ function initSecrets() {
 
 // 从配置解析出明文 Key（仅主进程内存使用，绝不返回给渲染进程）
 function getApiKey(cfg) {
+  keyDecryptError = null;
   if (cfg && cfg.apiKeyEnc && secrets && secrets.available) {
-    try { return secrets.unseal(cfg.apiKeyEnc); } catch (e) { return sessionApiKey || ''; }
+    try { return secrets.unseal(cfg.apiKeyEnc); }
+    catch (e) {
+      keyDecryptError = (e && e.message) || String(e);
+      return sessionApiKey || '';
+    }
   }
   if (cfg && typeof cfg.apiKey === 'string' && cfg.apiKey) return cfg.apiKey; // 迁移失败时保留的明文（仅内存）
   return sessionApiKey || '';
+}
+
+function keyDecryptHint() {
+  return '无法从系统钥匙串读取已保存的 API Key（可能钥匙串被锁定、访问被拒绝或钥匙串条目丢失）。'
+    + '请在「设置」中重新输入 API Key 并保存；若弹出钥匙串授权窗口，请输入 Mac 登录密码并点「始终允许」。';
+}
+
+function withKeyHint(r) {
+  if (r && !r.ok && r.aiFailed && keyDecryptError && /未配置 API Key/.test(r.error || '')) r.error = keyDecryptHint();
+  return r;
 }
 
 // 把明文 Key 安全写入配置对象：优先密文；安全存储不可用时只留在会话内存，不写明文（EX-8）
@@ -170,6 +186,7 @@ function registerIpc() {
       cfg: secretsLib.publicConfig(cfg, getApiKey(cfg)),
       masterPath: mp.master, masterExists: exists, masterSize,
       keyMigrationError: keyMigrationError || null,
+      keyDecryptError: keyDecryptError || null,
       secretsBackend: secrets ? secrets.backend : 'unavailable'
     };
   });
@@ -253,7 +270,7 @@ function registerIpc() {
     const model = o.model !== undefined ? o.model : cfg.model;
     // FR-33 / EX-16：只允许 API Key 驱动的 AI 整理，AI 失败直接返回错误、不写盘
     if (!apiKey) {
-      return { ok: false, aiFailed: true, error: '未配置 API Key：请先在设置中填写 API Key 再整理', scan: summarizeScan(scan0) };
+      return { ok: false, aiFailed: true, error: keyDecryptError ? keyDecryptHint() : '未配置 API Key：请先在设置中填写 API Key 再整理', scan: summarizeScan(scan0) };
     }
     let body, modelUsed = null, usage = null;
     try {
@@ -306,6 +323,7 @@ function registerIpc() {
       cfgLib.writeMaster(dir, safeContent, scan, meta); // 更新 sources.json 与 README.txt
       cfg.memoryDir = dir;
       cfg.lastConsolidatedAt = new Date().toISOString();
+      cfg.lastEditAt = null;
       cfg.lastAgentCount = meta.agentCount;
       cfg.lastFileCount = meta.fileCount;
       cfg.lastUsedAI = meta.usedAI;
@@ -327,6 +345,8 @@ function registerIpc() {
       cfg,
       trigger: o.trigger || 'manual'
     });
+    // 钥匙串读不到 Key 时给出明确原因（而不是笼统的「未配置 API Key」）
+    withKeyHint(r);
     if (r.ok) cfgLib.saveConfig(app.getPath('userData'), cfg);
     return r;
   });
@@ -334,16 +354,32 @@ function registerIpc() {
   ipcMain.handle('memory:read', () => {
     const cfg = getConfig();
     const mp = cfgLib.memoryPaths(cfg.memoryDir);
-    try { return { ok: true, path: mp.master, content: fs.readFileSync(mp.master, 'utf8') }; }
-    catch (e) { return { ok: false, error: '主文件不存在：' + mp.master }; }
+    try { return { ok: true, exists: true, path: mp.master, content: fs.readFileSync(mp.master, 'utf8') }; }
+    catch (e) { return { ok: true, exists: false, path: mp.master, content: '' }; }
   });
 
-  ipcMain.handle('memory:openFile', async () => {
+  // 应用内编辑通用全局记忆（FR-64）：dryRun 只做脱敏检查；正式保存先写 .history/ 版本快照再原子写主文件
+  ipcMain.handle('memory:save', (_e, opts) => {
+    const o = opts || {};
     const cfg = getConfig();
     const mp = cfgLib.memoryPaths(cfg.memoryDir);
-    if (!fs.existsSync(mp.master)) return { ok: false, error: '主文件不存在' };
-    const err = await shell.openPath(mp.master);
-    return err ? { ok: false, error: err } : { ok: true };
+    const scan = o.dryRun ? null : scanMemories({ home: HOME, masterPath: mp.master });
+    const r = masterEdit.saveMasterContent({
+      content: o.content, dryRun: !!o.dryRun,
+      memoryDir: cfg.memoryDir, masterPath: mp.master, scan,
+      keep: cfg.historyKeep, redact: redactOpts(cfg)
+    });
+    if (!r.ok || r.dryRun) return r;
+    const nowIso = new Date().toISOString();
+    cfg.lastEditAt = nowIso;
+    if (!cfg.lastConsolidatedAt) {
+      cfg.lastConsolidatedAt = nowIso;
+      cfg.lastAgentCount = scan.agents.length;
+      cfg.lastFileCount = scan.totalFiles;
+      cfg.lastUsedAI = false;
+    }
+    cfgLib.saveConfig(app.getPath('userData'), cfg);
+    return Object.assign({}, r, { savedAt: nowIso });
   });
 
   ipcMain.handle('memory:openDir', async () => {
@@ -450,6 +486,7 @@ function registerIpc() {
     const r = history.rollbackTo({ memoryDir: cfg.memoryDir, id, masterPath: ctx.masterPath, ctx });
     if (!r.ok) return r;
     cfg.lastConsolidatedAt = new Date().toISOString();
+    cfg.lastEditAt = null;
     cfgLib.clearDirtyAgents(cfg);
     cfgLib.saveConfig(app.getPath('userData'), cfg);
     return { ok: true, version: r.version, repointed: r.repointed, masterPath: ctx.masterPath, agents: switcher.listStatus(ctx) };
@@ -530,26 +567,7 @@ function registerIpc() {
     return Object.assign({ ok: true }, scheduleStateOf(cfg));
   });
 
-  // ---------- 离线许可（FR-21 ~ FR-23） ----------
-  ipcMain.handle('license:activate', (_e, key) => {
-    const cfg = getConfig();
-    const raw = String(key == null ? '' : key).trim();
-    const a = licenseLib.activate(raw);
-    if (!a.ok) {
-      return { ok: false, reason: a.reason, plan: licenseLib.resolvePlan(cfg, { now: Date.now() }).plan };
-    }
-    cfg.plan = 'pro';
-    cfg.license = { key: raw, activatedAt: new Date().toISOString(), expiresAt: a.expiresAt };
-    cfgLib.saveConfig(app.getPath('userData'), cfg);
-    applySchedulerConfig(cfg);
-    return { ok: true, plan: 'pro', expiresAt: a.expiresAt, email: a.email || '' };
-  });
-
-  ipcMain.handle('plan:get', () => {
-    const cfg = getConfig();
-    const info = licenseLib.resolvePlan(cfg, { now: Date.now() });
-    return { plan: info.plan, expiresAt: info.expiresAt || null, reason: info.reason || null, email: info.email || '' };
-  });
+  // 全部功能免费（FR-63）：已移除离线许可与激活入口
 
   // ---------- 退出确认（FR-32） ----------
   ipcMain.handle('app:requestExit', async () => {
@@ -766,14 +784,7 @@ function notifyUser(title, body) {
 
 async function runAutoConsolidate(trigger) {
   const cfg = getConfig();
-  if (trigger === 'watch') {
-    const plan = licenseLib.resolvePlan(cfg, { now: Date.now() });
-    if (plan.plan !== 'pro') {
-      getScheduler().setWatch(false); // 许可过期/无效：自动整理停用（FR-22）
-      return { ok: false, error: '自动整理为 Pro 功能' };
-    }
-  }
-  const r = await getConsolidator().run({ cfg, trigger });
+  const r = withKeyHint(await getConsolidator().run({ cfg, trigger }));
   if (r.ok) {
     if (trigger === 'schedule') cfg.lastScheduleRunAt = new Date().toISOString();
     cfgLib.saveConfig(app.getPath('userData'), cfg);
@@ -793,20 +804,16 @@ async function runAutoConsolidate(trigger) {
 function applySchedulerConfig(cfg) {
   try {
     const s = getScheduler();
-    const plan = licenseLib.resolvePlan(cfg, { now: Date.now() });
-    const watch = plan.plan === 'pro' && !!(cfg.autoConsolidate && cfg.autoConsolidate.enabled);
+    const watch = !!(cfg.autoConsolidate && cfg.autoConsolidate.enabled); // 全部功能免费（FR-63）
     s.start({ schedule: cfg.schedule, watch });
   } catch (e) { /* 调度启动失败不影响主流程 */ }
 }
 
 function scheduleStateOf(cfg) {
-  const info = licenseLib.resolvePlan(cfg, { now: Date.now() });
   const st = sched ? sched.state() : { nextRunAt: null };
   return {
     schedule: cfg.schedule,
     autoConsolidate: cfg.autoConsolidate,
-    plan: info.plan,
-    planInfo: { plan: info.plan, expiresAt: info.expiresAt || null, reason: info.reason || null, email: info.email || '' },
     nextRunAt: st.nextRunAt || null,
     lastScheduleRunAt: cfg.lastScheduleRunAt || null,
     locked: getConsolidator().isBusy(),
@@ -954,7 +961,6 @@ async function smoke() {
     switch: switcher.listStatus(ctx).map((s) => ({ id: s.id, mode: s.mode })),
     schedule: cfg.schedule,
     autoConsolidate: cfg.autoConsolidate,
-    plan: licenseLib.resolvePlan(cfg, { now: Date.now() }).plan,
     secretsBackend: secrets ? secrets.backend : 'unavailable'
   }, null, 2));
   app.quit();

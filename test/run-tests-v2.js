@@ -354,6 +354,16 @@ console.log('== AC-11 Key 不外泄 ==');
   ok('AC-11 落盘 config 不含明文 Key', !raw.includes(KEY) && raw.includes('enc:v1:'));
   ok('AC-11 解出后返回给渲染层仍为打码', secretsLib.publicConfig(cfg3, sec.unseal(cfg3.apiKeyEnc)).apiKeyMasked === '****wxyz');
   fs.rmSync(dir, { recursive: true, force: true });
+  const root = path.join(__dirname, '..');
+  const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+  ok('AC-11 钥匙串解密失败时不再静默当作未配置：记录 keyDecryptError 并返回明确提示',
+    /let keyDecryptError = null/.test(mainSrc) && /keyDecryptError = \(e && e\.message\)/.test(mainSrc)
+    && /keyDecryptError: keyDecryptError \|\| null/.test(mainSrc) && /function keyDecryptHint\(/.test(mainSrc)
+    && /withKeyHint\(r\)/.test(mainSrc) && /keyDecryptError \? keyDecryptHint\(\)/.test(mainSrc)
+    && /id="setKeyHint"/.test(htmlSrc) && /S\.keyDecryptError = c\.keyDecryptError \|\| null/.test(appSrc)
+    && /无法从系统钥匙串读取已保存的 API Key/.test(appSrc));
 }
 
 // ---------- AC-17 国产模型预设 ----------
@@ -494,33 +504,16 @@ console.log('== AC-13 定时到点自动整理 ==');
   fs.rmSync(home, { recursive: true, force: true });
 }
 
-// ---------- AC-14 自动整理仅 Pro + 去抖触发 ----------
-console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
+// ---------- AC-14 自动整理免费可用 + 去抖触发（FR-63 / AC-14 改写） ----------
+console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
 {
   const scheduler = require('../lib/scheduler');
-  const license = require('../lib/license');
-  const crypto = require('crypto');
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
-  const pubPem = publicKey.export({ type: 'spki', format: 'pem' });
-  const signWith = (priv, payload) => {
-    const p = Buffer.from(JSON.stringify(payload)).toString('base64url');
-    const sig = crypto.sign(null, Buffer.from(p), priv).toString('base64url');
-    return p + '.' + sig;
-  };
   const nowMs = new Date(2026, 11, 17, 12, 0, 0).getTime();
-  const goodKey = signWith(privateKey, { plan: 'pro', email: 'buyer@example.com', expiresAt: new Date(nowMs + 86400000 * 30).toISOString() });
-  const cfgFree = Object.assign({}, cfgLib.DEFAULTS, { plan: 'free', license: { key: '', activatedAt: null, expiresAt: null } });
-  let r = scheduler.applySchedulePatch(cfgFree, { autoConsolidate: { enabled: true } }, { now: nowMs, publicKey: pubPem });
-  ok('AC-14 free 用户不可启用自动整理并提示升级 Pro', r.ok === false && r.code === 'PRO_REQUIRED' && /Pro/.test(r.error) && cfgFree.autoConsolidate.enabled === false, JSON.stringify(r));
-  const act = license.activate(goodKey, { publicKey: pubPem, now: nowMs });
-  ok('AC-14 有效激活码激活 Pro', act.ok === true && act.plan === 'pro', JSON.stringify(act));
-  const cfgPro = Object.assign({}, cfgLib.DEFAULTS, { plan: 'pro', license: { key: goodKey, activatedAt: new Date(nowMs).toISOString(), expiresAt: act.expiresAt } });
-  r = scheduler.applySchedulePatch(cfgPro, { autoConsolidate: { enabled: true } }, { now: nowMs, publicKey: pubPem });
-  ok('AC-14 激活 Pro 后可启用自动整理', r.ok === true && cfgPro.autoConsolidate.enabled === true, JSON.stringify(r));
-  const later = nowMs + 86400000 * 31;
-  ok('AC-14 许可过期后回落 free', license.resolvePlan(cfgPro, { now: later, publicKey: pubPem }).plan === 'free');
-  r = scheduler.applySchedulePatch(cfgPro, { autoConsolidate: { enabled: true } }, { now: later, publicKey: pubPem });
-  ok('AC-14 许可过期后不可启用自动整理', r.ok === false && r.code === 'PRO_REQUIRED');
+  const cfgFree = Object.assign({}, cfgLib.DEFAULTS, { autoConsolidate: { enabled: false } });
+  let r = scheduler.applySchedulePatch(cfgFree, { autoConsolidate: { enabled: true } }, { now: nowMs });
+  ok('AC-14 无需激活即可启用自动整理（完全免费）', r.ok === true && cfgFree.autoConsolidate.enabled === true, JSON.stringify(r));
+  r = scheduler.applySchedulePatch(cfgFree, { autoConsolidate: { enabled: false } }, { now: nowMs });
+  ok('AC-14 可随时关闭自动整理', r.ok === true && cfgFree.autoConsolidate.enabled === false, JSON.stringify(r));
 
   const clock = makeClock(nowMs);
   const s = scheduler.createScheduler({ now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, pollMs: 60000, debounceMs: 60000 });
@@ -602,41 +595,26 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     fs.rmSync(home, { recursive: true, force: true });
   }
 
-  console.log('== AC-16 激活码校验 ==');
+  console.log('== AC-55 完全免费：移除付费与许可门控（FR-63） ==');
   {
-    const license = require('../lib/license');
-    const crypto = require('crypto');
-    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
-    const pubPem = publicKey.export({ type: 'spki', format: 'pem' });
-    const nowMs = new Date(2026, 11, 17, 12, 0, 0).getTime();
-    const signWith = (priv, payload) => {
-      const p = Buffer.from(JSON.stringify(payload)).toString('base64url');
-      const sig = crypto.sign(null, Buffer.from(p), priv).toString('base64url');
-      return p + '.' + sig;
-    };
-    const valid = signWith(privateKey, { plan: 'pro', email: 'buyer@example.com', expiresAt: new Date(nowMs + 86400000 * 30).toISOString() });
-    const expired = signWith(privateKey, { plan: 'pro', email: 'buyer@example.com', expiresAt: new Date(nowMs - 86400000).toISOString() });
-    const forged = signWith(crypto.generateKeyPairSync('ed25519').privateKey, { plan: 'pro', email: 'x@example.com', expiresAt: new Date(nowMs + 86400000 * 30).toISOString() });
-    const tampered = (() => {
-      const [p, sig] = valid.split('.');
-      const obj = JSON.parse(Buffer.from(p, 'base64url').toString());
-      obj.expiresAt = new Date(nowMs + 86400000 * 999).toISOString();
-      return Buffer.from(JSON.stringify(obj)).toString('base64url') + '.' + sig;
-    })();
-    const a = license.activate(valid, { publicKey: pubPem, now: nowMs });
-    ok('AC-16 有效激活码返回 Pro 与到期时间', a.ok === true && a.plan === 'pro' && a.expiresAt === new Date(nowMs + 86400000 * 30).toISOString(), JSON.stringify(a));
-    const e = license.activate(expired, { publicKey: pubPem, now: nowMs });
-    ok('AC-16 过期激活码被拒绝', e.ok === false && /过期/.test(e.reason), JSON.stringify(e));
-    const f = license.activate(forged, { publicKey: pubPem, now: nowMs });
-    ok('AC-16 伪造激活码被拒绝', f.ok === false && /签名|无效/.test(f.reason), JSON.stringify(f));
-    const t = license.activate(tampered, { publicKey: pubPem, now: nowMs });
-    ok('AC-16 篡改载荷被拒绝', t.ok === false, JSON.stringify(t));
-    const g = license.activate('not-a-license', { publicKey: pubPem, now: nowMs });
-    ok('AC-16 乱码被拒绝', g.ok === false);
-    ok('AC-16 内置公钥存在且未激活/有效许可的 resolvePlan 正确',
-      typeof license.BUILTIN_PUBLIC_KEY === 'string' && license.BUILTIN_PUBLIC_KEY.includes('BEGIN PUBLIC KEY')
-      && license.resolvePlan({ license: { key: '' } }, { now: nowMs, publicKey: pubPem }).plan === 'free'
-      && license.resolvePlan({ license: { key: valid } }, { now: nowMs, publicKey: pubPem }).plan === 'pro');
+    const root = path.join(__dirname, '..');
+    const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+    const mainSrc = read('main.js'), preloadSrc = read('preload.js'), appSrc = read('renderer/app.js');
+    const htmlSrc = read('renderer/index.html');
+    const schedSrc = read('lib/scheduler.js'), readmeSrc = read('README.md');
+    ok('AC-55 许可库与签发脚本已删除', !fs.existsSync(path.join(root, 'lib', 'license.js')) && !fs.existsSync(path.join(root, 'scripts', 'issue-license.js')));
+    ok('AC-55 DEFAULTS 不含 plan / license', !('plan' in cfgLib.DEFAULTS) && !('license' in cfgLib.DEFAULTS));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-free-'));
+    fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ provider: 'deepseek', plan: 'pro', license: { key: 'x', expiresAt: '2099-01-01' }, schedule: { enabled: false, time: null, freq: 'daily' } }), 'utf8');
+    const loaded = cfgLib.loadConfig(tmp);
+    ok('AC-55 loadConfig 清除旧配置里的 plan / license 字段', !('plan' in loaded) && !('license' in loaded));
+    fs.rmSync(tmp, { recursive: true, force: true });
+    ok('AC-55 scheduler 不再引用 license 且无 PRO_REQUIRED', !/require\('\.\/license'\)/.test(schedSrc) && !/PRO_REQUIRED/.test(schedSrc) && !/resolvePlan/.test(schedSrc));
+    ok('AC-55 main/preload 不再有 license:activate / plan:get / licenseActivate / planGet', !/license:activate|plan:get|licenseActivate|planGet|resolvePlan/.test(mainSrc) && !/licenseActivate|planGet/.test(preloadSrc));
+    ok('AC-55 main 不再按 plan 门控自动整理', !/plan === 'pro'|plan !== 'pro'|planInfo/.test(mainSrc) && /const watch = !!\(cfg\.autoConsolidate && cfg\.autoConsolidate\.enabled\)/.test(mainSrc));
+    ok('AC-55 界面无付费 / 激活 / 方案弹窗元素与逻辑', !/planBadge|modalPlans|planLicenseKey|setLicenseKey|btnActivateLicense|licenseStatus|btnPlanActivate|plan-card/.test(htmlSrc) && !/planBadge|modalPlans|planLicenseKey|setLicenseKey|btnActivateLicense|updatePlanUi|refreshPlan|licenseActivate|planGet|openPlans|renderPlans|activateLicenseKey|PRO_REQUIRED|为 Pro 功能|Pro 已激活|当前版本：Free/.test(appSrc));
+    ok('AC-55 设置弹窗保留定时整理 / 自动整理且自动整理复选框可用', /<label>定时整理<\/label>/.test(htmlSrc) && /<label>自动整理<\/label>/.test(htmlSrc) && /<input type="checkbox" id="setAutoEnabled">/.test(htmlSrc) && !/<input[^>]*id="setAutoEnabled"[^>]*disabled/.test(htmlSrc));
+    ok('AC-55 README 标明完全免费且无 Pro 对比表 / 激活码说明', /完全免费/.test(readmeSrc) && !/免费版与 Pro 版/.test(readmeSrc) && !/激活码/.test(readmeSrc) && !/Pro 版/.test(readmeSrc));
   }
 
   console.log('== AC-22 退出提醒 ==');
@@ -875,28 +853,53 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
       /\.sched-freq\b/.test(cssSrc) && /\.seg button\.active/.test(cssSrc));
   }
 
-  console.log('== AC-29 主界面 Free/Pro 徽标点击弹出方案选择（FR-38） ==');
+  console.log('== AC-56 通用全局记忆应用内预览 + 编辑 + 保存（FR-64） ==');
   {
     const root = path.join(__dirname, '..');
     const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
     const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
-    ok('AC-29 顶部许可徽标为可点击按钮',
-      /<button[^>]*id="planBadge"[^>]*>/.test(htmlSrc));
-    ok('AC-29 存在方案选择弹窗与免费/Pro 两张方案卡',
-      /id="modalPlans"/.test(htmlSrc) && (htmlSrc.match(/class="plan-card/g) || []).length >= 2
-      && /id="planCardFree"/.test(htmlSrc) && /id="planCardPro"/.test(htmlSrc));
-    ok('AC-29 Pro 卡内含激活码输入框与激活按钮',
-      /id="planLicenseKey"/.test(htmlSrc) && /id="btnPlanActivate"/.test(htmlSrc));
-    ok('AC-29 点击徽标打开方案弹窗，激活调用 licenseActivate 并刷新界面',
-      /#planBadge'\)\.addEventListener\('click',\s*openPlans\)/.test(appSrc)
-      && /function openPlans\(/.test(appSrc) && /function renderPlans\(/.test(appSrc)
-      && /#btnPlanActivate'\)\.addEventListener/.test(appSrc)
-      && /window\.api\.licenseActivate\(/.test(appSrc)
-      && /renderPlans\(\)/.test(appSrc));
-    ok('AC-29 方案弹窗具备两列方案卡样式',
-      /\.plan-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*1fr\)/.test(cssSrc)
-      && /\.plan-card\s*\{/.test(cssSrc) && /\.plan-btn\s*\{/.test(cssSrc));
+    const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    ok('AC-56 记忆管理主卡片只保留一个打开入口（无「查看内容」按钮）',
+      /id="btnOpenFile"/.test(htmlSrc) && !/id="btnViewContent"/.test(htmlSrc) && !/>查看内容</.test(htmlSrc));
+    ok('AC-56 #modalPreview 含预览 / 编辑分段、文本域与「保存并立即生效」，无跳转外部应用按钮',
+      /id="masterTabs"/.test(htmlSrc) && /data-master-tab="preview"/.test(htmlSrc) && /data-master-tab="edit"/.test(htmlSrc)
+      && /id="previewBody"/.test(htmlSrc) && /id="masterEditBody"/.test(htmlSrc) && /id="btnMasterSave"/.test(htmlSrc)
+      && /保存并立即生效/.test(htmlSrc) && !/btnPreviewOpenFile/.test(htmlSrc));
+    ok('AC-56 main 注册 memory:save、preload 暴露 saveMaster，memory:read 缺失时返回 exists:false',
+      /ipcMain\.handle\('memory:save'/.test(mainSrc) && /saveMaster:/.test(preloadSrc)
+      && /exists: false, path: mp\.master, content: ''/.test(mainSrc) && /masterEdit\.saveMasterContent/.test(mainSrc));
+    ok('AC-56 渲染层 openPreview / setMasterTab / saveMasterEdit 绑定，btnOpenFile 调用 openPreview',
+      ['openPreview', 'setMasterTab', 'saveMasterEdit', 'updateMasterMissing', 'resetMasterConfirm'].every((fn) => new RegExp('(?:async )?function ' + fn + '\\(').test(appSrc))
+      && /#btnOpenFile'\)\.addEventListener\('click', openPreview\)/.test(appSrc)
+      && /#masterTabs'\)\.addEventListener/.test(appSrc) && /#btnMasterSave'\)\.addEventListener\('click', saveMasterEdit\)/.test(appSrc)
+      && !/window\.api\.openFile\(/.test(appSrc));
+
+    // 行为：lib/master-edit.js
+    const masterEdit = require('../lib/master-edit');
+    const home = mkHome();
+    const { memoryDir, masterPath } = mkMaster(home, doc('旧内容'));
+    history.writeWithHistory({ memoryDir, masterPath, content: doc('旧内容'), scan: { agents: [] }, meta: baseMeta({ trigger: 'first' }) });
+    const before = history.listVersions(memoryDir).length;
+    const dry = masterEdit.saveMasterContent({ content: '## 新内容\n- 联系 13812345678 / a@b.com', dryRun: true, redact: {} });
+    ok('AC-56 dryRun 只返回脱敏报告与脱敏后文本，不写文件',
+      dry.ok === true && dry.dryRun === true && dry.redactions.total >= 2 && !dry.content.includes('13812345678')
+      && fs.readFileSync(masterPath, 'utf8') === doc('旧内容') && history.listVersions(memoryDir).length === before, JSON.stringify(dry.redactions));
+    const empty = masterEdit.saveMasterContent({ content: '   ', memoryDir, masterPath });
+    ok('AC-56 空内容拒绝保存且主文件不变',
+      empty.ok === false && /不能为空/.test(empty.error || '') && fs.readFileSync(masterPath, 'utf8') === doc('旧内容'));
+    const saved = masterEdit.saveMasterContent({
+      content: '## 新内容\n- 联系 <PHONE_1> / <EMAIL_1>', memoryDir, masterPath,
+      scan: { agents: [{ id: 'claude' }], totalFiles: 2 }, redact: {}
+    });
+    ok('AC-56 保存写入 AGENTS.md、生成 trigger=manual 新版本并同步 sources.json',
+      saved.ok === true && fs.readFileSync(masterPath, 'utf8') === '## 新内容\n- 联系 <PHONE_1> / <EMAIL_1>'
+      && saved.version.trigger === 'manual' && saved.version.note === '应用内手动编辑' && saved.version.usedAI === false
+      && history.listVersions(memoryDir).length === before + 1 && fs.existsSync(path.join(memoryDir, 'sources.json')), JSON.stringify(saved.version));
+    const saved2 = masterEdit.saveMasterContent({ content: '## 再改一次\n- 含手机号 13900001111', memoryDir, masterPath, scan: { agents: [], totalFiles: 0 }, redact: {} });
+    ok('AC-56 含敏感内容保存时自动脱敏为占位符，原文不写入主文件',
+      saved2.ok === true && saved2.content.includes('<PHONE_1>') && !fs.readFileSync(masterPath, 'utf8').includes('13900001111') && saved2.redactions.total >= 1);
+    fs.rmSync(home, { recursive: true, force: true });
   }
 
   console.log('== AC-30 Agent 卡片会话记录（FR-39） ==');
@@ -1763,10 +1766,10 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
     ok('AC-43 主进程注册 sessions:delete / trash:open 且 preload 暴露 sessionsDelete / openTrash',
       /ipcMain\.handle\('sessions:delete'/.test(mainSrc) && /ipcMain\.handle\('trash:open'/.test(mainSrc)
       && /sessionsDelete:/.test(preloadSrc) && /openTrash:/.test(preloadSrc));
-    ok('AC-43 会话弹窗含删除按钮、确认弹窗、废纸篓去向提示条与「打开废纸篓」按钮',
-      /data-sess-del=/.test(appSrc) && /id="btnSessionDeleteDetail"/.test(htmlSrc) && /id="modalConfirm"/.test(htmlSrc)
+    ok('AC-43 会话弹窗含左滑删除（data-swipe-del）、详情删除键、废纸篓去向提示条与「打开废纸篓」按钮，不再使用常驻删除键与确认弹窗',
+      /data-swipe-del="session"/.test(appSrc) && !/data-sess-del=/.test(appSrc) && /id="btnSessionDeleteDetail"/.test(htmlSrc) && !/id="modalConfirm"/.test(htmlSrc)
       && /id="sessionsNotice"/.test(htmlSrc) && /id="btnOpenTrash"/.test(htmlSrc)
-      && /sessionsDelete\(/.test(appSrc) && /openTrash\(/.test(appSrc) && /移入废纸篓/.test(appSrc) && /移入系统废纸篓|移入废纸篓/.test(htmlSrc));
+      && /sessionsDelete\(/.test(appSrc) && /openTrash\(/.test(appSrc) && /移入废纸篓/.test(appSrc) && /移入废纸篓/.test(htmlSrc));
     fs.rmSync(home, { recursive: true, force: true });
   }
 
@@ -2350,6 +2353,59 @@ console.log('== AC-14 自动整理仅 Pro + 去抖触发 ==');
       && /switchView\('mcp'\)/.test(appSrc) && /loadMcp\(\)/.test(appSrc) && /mcpList\(/.test(appSrc) && /mcpWrite\(/.test(appSrc) && /mcpDelete\(/.test(appSrc) && /mcpRestore\(/.test(appSrc));
   }
 
+
+  console.log('== AC-57 左滑露出删除 + 两次点击确认（FR-65） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(root, 'renderer', 'styles.css'), 'utf8');
+    ok('AC-57 会话列表与 MCP 列表渲染 .swipe-row / .swipe-actions / .swipe-content / .swipe-del 结构',
+      /data-swipe-del="session"/.test(appSrc) && /data-swipe-del="mcp"/.test(appSrc)
+      && /class="swipe-row"/.test(appSrc) && /class="swipe-actions"/.test(appSrc) && /class="swipe-content/.test(appSrc)
+      && /data-confirm-label="确认删除"/.test(appSrc));
+    ok('AC-57 会话列表不再渲染常驻 data-sess-del 删除按钮', !/data-sess-del=/.test(appSrc));
+    ok('AC-57 渲染层定义滑动与两次确认函数，wheel 非 passive 且按 deltaX 横向滑动，pointerdown 支持鼠标拖动',
+      ['bindSwipeGestures', 'openSwipeRow', 'closeSwipeRow', 'armSwipeConfirm', 'resetSwipeConfirm', 'handleSwipeDeleteClick', 'startSwipeDrag', 'deleteSessionBySwipe', 'deleteMcpBySwipe'].every((fn) => new RegExp('(?:async )?function ' + fn + '\\(').test(appSrc))
+      && /addEventListener\('wheel'[\s\S]*?passive:\s*false/.test(appSrc) && /Math\.abs\(e\.deltaX\)/.test(appSrc)
+      && /addEventListener\('pointerdown'/.test(appSrc) && /startSwipeDrag\(e, row\)/.test(appSrc));
+    ok('AC-57 删除按钮第一次点击只进入确认态，第二次才调用 sessionsDelete / mcpDelete',
+      /btn\.dataset\.confirm !== '1'/.test(appSrc) && /armSwipeConfirm\(btn, btn\.dataset\.confirmLabel \|\| '确认删除'\)/.test(appSrc)
+      && /deleteSessionBySwipe\(id\)/.test(appSrc) && /deleteMcpBySwipe\(id\)/.test(appSrc)
+      && /window\.api\.sessionsDelete\(st\.agentId, sessionId\)/.test(appSrc) && /window\.api\.mcpDelete\(key, targets\)/.test(appSrc));
+    ok('AC-57 MCP 左滑删除覆盖全部安装来源并提示废纸篓去向 / 打开废纸篓',
+      /const targets = \(s\.installs \|\| \[\]\)\.map\(\(i\) => i\.agentId\)/.test(appSrc)
+      && /data-open-trash/.test(appSrc) && /trashWord\(\)/.test(appSrc) && /废纸篓回收/.test(appSrc));
+    ok('AC-57 CSS 定义滑动行 / 删除按钮 / 确认态 / 展开态样式，列表禁止横向滚动',
+      /\.swipe-row\s*\{[^}]*position:\s*relative/.test(cssSrc) && /\.swipe-actions\s*\{[^}]*position:\s*absolute/.test(cssSrc)
+      && /\.swipe-content\s*\{[^}]*transition:\s*width/.test(cssSrc) && /\.swipe-del\s*\{/.test(cssSrc)
+      && /\.swipe-del\.confirm\s*\{/.test(cssSrc) && /\.swipe-row\.open\s+\.swipe-content\s*\{[^}]*width:\s*calc\(100% - 108px\)/.test(cssSrc)
+      && /\.sess-list,\s*\.skill-list\s*\{[^}]*overflow-x:\s*hidden/.test(cssSrc));
+    ok('AC-57 会话详情删除键同样两次点击确认后调用 sessionsDelete 并返回列表，确认弹窗已移除',
+      /确认删除（移入废纸篓）/.test(appSrc) && /function deleteSessionFromDetail\(/.test(appSrc)
+      && /#btnSessionDeleteDetail'\)\.addEventListener/.test(appSrc) && /setTimeout\(resetSessionDetailDelete, 3500\)/.test(appSrc)
+      && !/id="modalConfirm"/.test(htmlSrc) && !/function confirmDialog\(/.test(appSrc));
+  }
+
+  console.log('== AC-58 左滑删除交互接线与提示（FR-65） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+    ok('AC-58 deleteSessionBySwipe 成功后调用 showSessionsNotice 并刷新会话列表',
+      /async function deleteSessionBySwipe\([\s\S]*?showSessionsNotice\(item\.title \|\| sessionId, r\)[\s\S]*?loadSessionList\(st\.agentId\)/.test(appSrc));
+    ok('AC-58 deleteMcpBySwipe 成功后写入 #mcpResult 并 loadMcp() / 刷新废纸篓回收计数',
+      /async function deleteMcpBySwipe\([\s\S]*?#mcpResult[\s\S]*?await loadMcp\(\)[\s\S]*?refreshMcpTrashCount\(\)/.test(appSrc));
+    ok('AC-58 armSwipeConfirm 3.5 秒自动恢复，resetSwipeConfirm 恢复按钮文字与 data-confirm=0',
+      /function armSwipeConfirm\([\s\S]*?3500/.test(appSrc) && /function resetSwipeConfirm\([\s\S]*?dataset\.confirm = '0'[\s\S]*?swipeLabel \|\| '删除'/.test(appSrc));
+    ok('AC-58 会话 / MCP 列表点击先判断 data-swipe-del，展开时点内容只收起不进入详情',
+      /#sessionsList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-swipe-del\]'\)[\s\S]*?classList\.contains\('open'\)[\s\S]*?closeSwipeRow\(row\)/.test(appSrc)
+      && /#mcpList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-swipe-del\]'\)[\s\S]*?classList\.contains\('open'\)[\s\S]*?closeSwipeRow\(row\)/.test(appSrc));
+    ok('AC-58 界面提示包含「向左轻扫」与「废纸篓」，preload 仍暴露 sessionsDelete / mcpDelete / openTrash',
+      /向左轻扫/.test(htmlSrc) && /废纸篓/.test(htmlSrc) && /sessionsDelete:/.test(preloadSrc) && /mcpDelete:/.test(preloadSrc) && /openTrash:/.test(preloadSrc));
+    ok('AC-58 Agent 卡片列表不做左滑删除（无 data-agent-del / 卡片删除按钮）', !/data-agent-del/.test(appSrc) && !/data-agent-del/.test(htmlSrc));
+  }
 
   console.log(`\n全部通过：${passed} 项`);
 })();

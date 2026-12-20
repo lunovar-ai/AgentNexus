@@ -184,7 +184,7 @@
       </button>
     </nav>
     <div class="side-foot">
-      <div class="side-tip">本地优先 · 数据不出本机</div>
+      <div class="side-tip">完全免费 · 本地优先 · MIT 开源</div>
       <div class="side-ver">v2.0.0</div>
     </div>
   </aside>
@@ -197,7 +197,6 @@
           <p id="pageSub">全局记忆扫描、整理与一键切换</p>
         </div>
         <div class="top-actions">
-          <button class="badge gray plan-btn" id="planBadge" type="button" title="点击查看免费版 / Pro 版方案">Free</button>
           <button class="btn sm" id="btnHistory" type="button">版本历史</button>
           <button class="btn sm" id="btnOpenSettings" type="button">设置</button>
         </div>
@@ -218,11 +217,10 @@
           <span class="badge green" id="dashStateBadge">已就绪</span>
         </div>
         <div class="btns">
-          <button class="btn primary" id="btnOpenFile" type="button">打开记忆文件</button>
+          <button class="btn primary" id="btnOpenFile" type="button" title="在软件内预览并直接编辑通用全局记忆，无需离开软件">打开记忆文件</button>
           <button class="btn" id="btnOpenDir" type="button">打开文件夹</button>
           <button class="btn" id="btnChangeDir" type="button">更换位置</button>
           <button class="btn" id="btnReconsolidate" type="button">重新整理记忆</button>
-          <button class="btn ghost" id="btnViewContent" type="button">查看内容</button>
         </div>
       </div>
 
@@ -305,7 +303,7 @@
           <button class="btn sm" id="btnMcpTrash" type="button" title="查看废纸篓里的 MCP 回收文件并还原">废纸篓回收</button>
           <button class="btn sm primary" id="btnMcpAdd" type="button">新增 MCP 服务器</button>
         </div>
-        <div class="hint skill-hint">同名服务器合并为一条，点开可预览 + 实时编辑 + 保存即生效；支持启停、同步与删除。</div>
+        <div class="hint skill-hint">同名服务器合并为一条，点开可预览 + 实时编辑 + 保存即生效；双指向左轻扫可删除（移入废纸篓，可还原）。</div>
         <div class="skill-result hidden" id="mcpResult"></div>
         <div class="skill-list" id="mcpList"></div>
       </div>
@@ -333,6 +331,7 @@
     <div class="field">
       <label>API Key</label>
       <input class="input mono" id="setApiKey" type="password" autocomplete="off" spellcheck="false">
+      <div class="hint err-hint hidden" id="setKeyHint"></div>
     </div>
     <div class="row">
       <div class="field">
@@ -355,7 +354,7 @@
 
     <div class="divider"></div>
     <div class="field">
-      <label>定时整理（免费）</label>
+      <label>定时整理</label>
       <div class="inline-row">
         <label class="check"><input type="checkbox" id="setSchedEnabled"> 启用定时整理</label>
         <input class="input mono" id="setSchedTime" type="time" value="05:00" step="60">
@@ -368,20 +367,11 @@
     </div>
 
     <div class="field">
-      <label>自动整理（Pro）</label>
+      <label>自动整理</label>
       <div class="inline-row">
-        <label class="check"><input type="checkbox" id="setAutoEnabled" disabled> 记忆文件变化时自动整理</label>
+        <label class="check"><input type="checkbox" id="setAutoEnabled"> 记忆文件变化时自动整理</label>
       </div>
-      <div class="hint" id="autoHint">自动整理为 Pro 功能，激活 Pro 后可用。</div>
-    </div>
-
-    <div class="field">
-      <label>激活 Pro</label>
-      <div class="inline-row">
-        <input class="input mono" id="setLicenseKey" placeholder="粘贴激活码" spellcheck="false" autocomplete="off">
-        <button class="btn sm primary" id="btnActivateLicense" type="button">激活</button>
-      </div>
-      <div class="hint" id="licenseStatus">当前版本：Free</div>
+      <div class="hint" id="autoHint">每 60 秒检查各 Agent 记忆文件变化，去抖 60 秒后自动整理（应用需保持后台常驻）。</div>
     </div>
 
     <div class="close-row">
@@ -460,51 +450,6 @@
   </div>
 </div>
 
-<!-- 方案选择弹窗（Free / Pro） -->
-<div class="overlay hidden" id="modalPlans">
-  <div class="modal modal-wide">
-    <h2>选择方案</h2>
-    <p class="lead">免费版已覆盖记忆整理的核心能力；Pro 版解锁文件变化自动整理。激活码离线校验，不联网。</p>
-    <div class="plan-grid">
-      <div class="plan-card" id="planCardFree">
-        <div class="plan-head">
-          <h3>免费版</h3>
-          <span class="badge gray" id="planFreeBadge">当前方案</span>
-        </div>
-        <ul class="plan-list">
-          <li>多 Agent 全局记忆扫描 / 整理 / 一键切换</li>
-          <li>版本历史、左右两屏 diff、回滚</li>
-          <li>敏感信息脱敏与脱敏报告</li>
-          <li>单 Agent 自带记忆编辑 + 待整理提醒</li>
-          <li>定时整理（每天 / 每周，默认 05:00）</li>
-          <li>各 Agent 本地会话记录查看</li>
-        </ul>
-        <button class="btn" id="btnPlanFree" type="button">当前方案</button>
-      </div>
-      <div class="plan-card pro" id="planCardPro">
-        <div class="plan-head">
-          <h3>Pro 版</h3>
-          <span class="badge amber" id="planProBadge">升级</span>
-        </div>
-        <ul class="plan-list">
-          <li>包含免费版全部能力</li>
-          <li><b>文件变化自动整理</b>（每 60 秒轮询 + 60 秒去抖）</li>
-          <li>离线 Ed25519 激活码，不联网校验</li>
-          <li>许可到期后自动回落免费版，历史数据仍可查看与回滚</li>
-        </ul>
-        <div class="inline-row plan-activate">
-          <input class="input mono" id="planLicenseKey" placeholder="粘贴 Pro 激活码" spellcheck="false" autocomplete="off">
-          <button class="btn sm primary" id="btnPlanActivate" type="button">激活 Pro</button>
-        </div>
-        <div class="hint" id="planHint">粘贴激活码后点击「激活 Pro」。</div>
-      </div>
-    </div>
-    <div class="close-row">
-      <button class="btn" id="btnPlansClose" type="button">关闭</button>
-    </div>
-  </div>
-</div>
-
 <!-- Agent 本地会话记录弹窗 -->
 <div class="overlay hidden" id="modalSessions">
   <div class="modal modal-xwide">
@@ -527,7 +472,7 @@
         <input class="input" id="sessionsSearch" placeholder="搜索会话标题或项目目录…" spellcheck="false">
         <span class="small" id="sessionsCount"></span>
       </div>
-      <div class="hint sess-hint">删除会话会移入废纸篓，可还原。</div>
+      <div class="hint sess-hint">在会话上双指向左轻扫（或按住向左拖动）可露出删除按钮，需点击两次确认；删除会移入废纸篓，可还原。</div>
       <div class="sess-list" id="sessionsList"></div>
     </div>
     <div id="sessionsDetailView" class="hidden">
@@ -764,18 +709,6 @@
   </div>
 </div>
 
-<!-- 通用确认弹窗（删除会话等二次确认） -->
-<div class="overlay hidden" id="modalConfirm">
-  <div class="modal" style="max-width:460px">
-    <h2 id="confirmTitle">确认操作</h2>
-    <p class="lead" id="confirmMessage"></p>
-    <div class="close-row">
-      <button class="btn" id="btnConfirmCancel" type="button">取消</button>
-      <button class="btn danger" id="btnConfirmOk" type="button">确认</button>
-    </div>
-  </div>
-</div>
-
 <!-- 来源文件内容弹窗 -->
 <div class="overlay hidden" id="modalSource">
   <div class="modal modal-wide">
@@ -789,15 +722,27 @@
   </div>
 </div>
 
-<!-- 内容预览弹窗 -->
+<!-- 通用全局记忆：应用内预览 / 实时编辑 / 保存即生效（FR-64） -->
 <div class="overlay hidden" id="modalPreview">
   <div class="modal modal-wide">
-    <h2>通用全局记忆内容</h2>
+    <h2>通用全局记忆</h2>
     <p class="lead mono" id="previewPath"></p>
+    <div class="native-head">
+      <div class="seg native-tabs" id="masterTabs">
+        <button type="button" data-master-tab="preview" class="active">预览</button>
+        <button type="button" data-master-tab="edit">编辑</button>
+      </div>
+      <span class="small" id="masterModeHint">Markdown 排版预览 · 点「编辑」直接修改，无需离开软件</span>
+    </div>
+    <div class="native-missing hidden" id="masterMissing"></div>
     <div id="previewBody" class="md-body"></div>
+    <div class="field modal-edit-wrap hidden" id="masterEditWrap">
+      <textarea class="input mono native-area" id="masterEditBody" spellcheck="false" rows="14"></textarea>
+    </div>
+    <div class="redact-box hidden" id="masterRedact"></div>
     <div class="close-row">
-      <button class="btn" id="btnPreviewOpenFile" type="button">打开文件编辑</button>
-      <button class="btn primary" id="btnPreviewClose" type="button">关闭</button>
+      <button class="btn" id="btnPreviewClose" type="button">关闭</button>
+      <button class="btn primary hidden" id="btnMasterSave" type="button">保存并立即生效</button>
     </div>
   </div>
 </div>

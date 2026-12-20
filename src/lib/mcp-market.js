@@ -34,7 +34,7 @@ async function requestJson(url, opts) {
   if (timer && typeof timer.unref === 'function') timer.unref();
   try {
     const res = await fetchFn(url, {
-      headers: { accept: 'application/json', 'user-agent': 'AgentMemoryHub/2.0' },
+      headers: { accept: 'application/json', 'user-agent': 'AgentNexus/2.0' },
       signal: ctrl ? ctrl.signal : undefined
     });
     if (!res || !res.ok) return { ok: false, error: 'MCP 市场请求失败（HTTP ' + (res ? res.status : '?') + '）' };
@@ -210,10 +210,12 @@ async function mapPool(items, limit, fn) {
 async function searchMcpMarket(query, opts) {
   const o = opts || {};
   const q = String(query == null ? '' : query).trim();
+  // 与 Skill 市场保持一致：必须输入至少 2 字符关键词，不提供空搜索 / 热门浏览
+  if (q.length < 2) return { ok: false, error: '请输入至少 2 个字符的关键词', servers: [] };
   const limit = Math.min(Math.max(Number(o.limit) || 30, 1), 100);
-  const fetchLimit = Math.min(100, Math.max(limit * 3, 60));
-  let url = `${registryBaseOf(o)}/v0/servers?limit=${fetchLimit}`;
-  if (q) url += `&search=${encodeURIComponent(q)}`;
+  const fetchLimit = 100; // 一次多取一些，过滤旧版本并按下载量排序后再分页
+  let url = `${registryBaseOf(o)}/v0/servers?limit=${fetchLimit}&search=${encodeURIComponent(q)}`;
+  if (o.cursor) url += `&cursor=${encodeURIComponent(o.cursor)}`;
   const r = await requestJson(url, o);
   if (!r.ok) return { ok: false, error: r.error, servers: [] };
   const raw = r.data && Array.isArray(r.data.servers) ? r.data.servers : null;
@@ -236,7 +238,8 @@ async function searchMcpMarket(query, opts) {
   // 默认按下载量降序：下载量最高的 MCP 排在最前面
   servers.sort((a, b) => (b.downloads || 0) - (a.downloads || 0) || String(a.id).localeCompare(String(b.id)));
   const out = servers.slice(0, limit);
-  return { ok: true, query: q, total: servers.length, servers: out, source: 'registry.modelcontextprotocol.io' };
+  const meta = (r.data && r.data.metadata) || {};
+  return { ok: true, query: q, total: servers.length, servers: out, nextCursor: String(meta.nextCursor || ''), source: 'registry.modelcontextprotocol.io' };
 }
 
 // 安装市场条目：写入 MCP 总库并分发到所选 Agent

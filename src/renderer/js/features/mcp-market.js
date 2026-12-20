@@ -18,25 +18,36 @@ function mcpMarketSourceLabel(s) {
   return s.packageType || 'stdio';
 }
 
+function mcpMarketPageSizeOf() {
+  const el = $('#mcpMarketPageSize');
+  return Math.max(1, Number(el && el.value) || 10);
+}
+
 async function mcpMarketSearch() {
   const q = ($('#mcpMarketSearch').value || '').trim();
   const box = $('#mcpMarketResult');
   const listEl = $('#mcpMarketList');
   const m = S.mcp.market;
+  if (q.length < 2) { toast('请输入至少 2 个字符的关键词', true); return; }
   if (m.loading) return;
   m.query = q;
   m.loading = true;
+  m.page = 0;
+  m.cursor = '';
+  m.hasMore = false;
   box.classList.add('hidden');
   listEl.innerHTML = '<div class="skill-empty">正在搜索 MCP 市场…</div>';
   $('#btnMcpMarketSearch').disabled = true;
   try {
-    const r = await window.api.mcpMarketSearch(q, { limit: 30 });
+    const r = await window.api.mcpMarketSearch(q, { limit: 100 });
     if (!r || !r.ok) {
       m.results = [];
       listEl.innerHTML = `<div class="skill-empty">${esc((r && r.error) || '搜索失败')}</div>`;
       return;
     }
     m.results = r.servers || [];
+    m.cursor = r.nextCursor || '';
+    m.hasMore = !!m.cursor;
     renderMcpMarketList();
   } catch (e) {
     listEl.innerHTML = `<div class="skill-empty">${esc((e && e.message) || String(e))}</div>`;
@@ -46,12 +57,43 @@ async function mcpMarketSearch() {
   }
 }
 
+async function mcpMarketLoadMore() {
+  const m = S.mcp.market;
+  if (m.loadingMore || !m.hasMore || !m.cursor) return;
+  m.loadingMore = true;
+  const btn = $('#btnMcpMarketLoadMore');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await window.api.mcpMarketSearch(m.query, { limit: 100, cursor: m.cursor });
+    if (r && r.ok) {
+      const seen = new Set((m.results || []).map((s) => s.id));
+      for (const s of (r.servers || [])) {
+        if (!seen.has(s.id)) { m.results.push(s); seen.add(s.id); }
+      }
+      m.cursor = r.nextCursor || '';
+      m.hasMore = !!m.cursor;
+      m.page += 1;
+      renderMcpMarketList();
+    }
+  } catch (e) { toast((e && e.message) || String(e), true); }
+  finally {
+    m.loadingMore = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
 function renderMcpMarketList() {
   const box = $('#mcpMarketList');
-  const list = S.mcp.market.results || [];
-  const q = S.mcp.market.query || '';
-  if (!list.length) {
-    box.innerHTML = `<div class="skill-empty">${q ? '没有找到「' + esc(q) + '」，换个关键词试试。' : '官方 MCP Registry 暂无可用条目，换个关键词试试。'}</div>`;
+  const m = S.mcp.market;
+  const size = mcpMarketPageSizeOf();
+  if (m.pageSize !== size) { m.pageSize = size; m.page = 0; }
+  const total = (m.results || []).length;
+  const list = m.results.slice(0, (m.page + 1) * size);
+  if ($('#mcpMarketCount')) $('#mcpMarketCount').textContent = total ? `已显示 ${list.length} / 共 ${total}` : '';
+  const more = $('#mcpMarketLoadMore');
+  if (more) more.classList.toggle('hidden', !total || list.length >= total);
+  if (!total) {
+    box.innerHTML = `<div class="skill-empty">${m.query ? '没有找到「' + esc(m.query) + '」，换个关键词试试。' : '输入关键词（至少 2 字符），搜索全世界的 MCP 服务器'}</div>`;
     return;
   }
   box.innerHTML = list.map((s) => `<div class="skill-item market-item" data-mcp-market-id="${esc(s.id)}" role="button" tabindex="0">

@@ -137,9 +137,22 @@ function bindSwipeGestures() {
   }, true);
 }
 
+// 提示框关闭：左滑露出「关闭」按钮后点击，或点右上角 ×，都走这里（不套用两次确认）
+function closeResultNotice(target) {
+  const box = target ? document.getElementById(target) : null;
+  if (!box) return;
+  box.classList.add('hidden');
+  if (target === 'skillsResult') S.skills.lastDel = null;
+  else if (target === 'mcpResult') S.mcp.lastDel = null;
+  else if (target === 'sessionsNotice') S.sessions.lastDel = null;
+  const row = box.closest('.swipe-row');
+  if (row) closeSwipeRow(row);
+}
+
 // 删除按钮点击：第一次只进入「确认删除」态，第二次才真正执行
 async function handleSwipeDeleteClick(btn) {
   if (!btn || btn.disabled) return;
+  if (btn.dataset.swipeDel === 'notice') { closeResultNotice(btn.dataset.target); return; }
   if (btn.dataset.confirm !== '1') {
     armSwipeConfirm(btn, btn.dataset.confirmLabel || '确认删除');
     return;

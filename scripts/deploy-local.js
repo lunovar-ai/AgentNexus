@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 'use strict';
-// 一键部署到本机安装版（macOS）：退出旧版 → 构建 → 替换 /Applications/AgentMemoryHub.app → 重新启动
+// 一键部署到本机安装版（macOS）：退出旧版 → 构建 → 替换 /Applications/AgentNexus.app → 重新启动
 // 用法：
 //   npm run deploy                 完整流程（退出旧版 → 打包 → 替换安装版 → 启动）
 //   npm run deploy -- --no-open    不自动启动
 //   npm run deploy -- --skip-build 跳过打包，直接用已有 dist 产物替换
 //   npm run deploy -- --dry-run    只打印将执行的步骤，不做任何改动
-//   npm run deploy -- --app=/path/to/AgentMemoryHub.app  自定义安装位置
+//   npm run deploy -- --app=/path/to/AgentNexus.app  自定义安装位置
 // 开发时若只想快速预览源码改动，直接 `npm start` 即可（无需打包）。
 const { spawnSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const APP_NAME = 'AgentMemoryHub';
+const APP_NAME = 'AgentNexus';
 const BUNDLE = APP_NAME + '.app';
 const BUILT = path.join(ROOT, 'dist', APP_NAME + '-darwin-arm64', BUNDLE);
 const DEFAULT_TARGET = path.join('/Applications', BUNDLE);
@@ -39,7 +39,7 @@ function usage() {
     '  --no-open       替换后不自动启动',
     '  --skip-build    跳过 npm run build，直接用 dist 里已有的产物',
     '  --dry-run       只打印步骤，不执行',
-    '  --app=<路径>    自定义安装位置（默认 /Applications/AgentMemoryHub.app）',
+    '  --app=<路径>    自定义安装位置（默认 /Applications/AgentNexus.app）',
     '  --help          显示本帮助',
     '开发预览：直接 npm start（源码运行，无需打包）'
   ].join('\n');

@@ -26,11 +26,15 @@ function switchView(view) {
   $('#dash').classList.toggle('hidden', v !== 'memory');
   $('#viewSkills').classList.toggle('hidden', v !== 'skills');
   $('#viewMcp').classList.toggle('hidden', v !== 'mcp');
+  $('#viewHistory').classList.toggle('hidden', v !== 'history');
+  $('#viewSettings').classList.toggle('hidden', v !== 'settings');
   const meta = VIEW_META[v];
   if ($('#pageTitle')) $('#pageTitle').textContent = meta.title;
   if ($('#pageSub')) $('#pageSub').textContent = meta.sub;
   if (v === 'skills') loadSkills();
   if (v === 'mcp') loadMcp();
+  if (v === 'history') loadHistory();
+  if (v === 'settings') openSettings();
 }
 
 function renderDash() {

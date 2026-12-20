@@ -1105,7 +1105,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     ok('AC-31 点击导航调用 switchView 切换激活态/标题/显隐',
       /function switchView\(/.test(appSrc)
       && /\.sidebar/.test(appSrc) && /data-view/.test(appSrc)
-      && /switchView\('memory'\)/.test(appSrc) && /switchView\('skills'\)/.test(appSrc) && /switchView\('mcp'\)/.test(appSrc));
+      && /switchView\(b\.dataset\.view\)/.test(appSrc) && /data-view="history"/.test(htmlSrc) && /data-view="settings"/.test(htmlSrc));
     ok('AC-31 showDash 显示 appShell 且 startWizard 隐藏 appShell',
       /#appShell'\)\.classList\.remove\('hidden'\)/.test(appSrc)
       && /#appShell'\)\.classList\.add\('hidden'\)/.test(appSrc));
@@ -1913,7 +1913,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && deploy.parseArgs(['--dry-run']).dryRun === true && deploy.parseArgs(['--no-open']).open === false
       && deploy.parseArgs(['--skip-build']).skipBuild === true
       && deploy.parseArgs(['--app=/tmp/MyApp.app']).target === '/tmp/MyApp.app'
-      && deploy.parseArgs([]).target === '/Applications/AgentMemoryHub.app'
+      && deploy.parseArgs([]).target === '/Applications/AgentNexus.app'
       && /--help/.test(deploy.usage()));
     ok('AC-46 脚本包含退出旧版（pgrep/kill）→ 构建（npm run build）→ 替换（cpSync）→ 启动（open）完整流程',
       /pgrep/.test(deploySrc) && /SIGTERM/.test(deploySrc) && /SIGKILL/.test(deploySrc)
@@ -2410,7 +2410,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       /id="modalMcpAdd"/.test(htmlSrc) && /id="modalMcpSync"/.test(htmlSrc) && /id="modalMcpDelete"/.test(htmlSrc) && /id="modalMcpTrash"/.test(htmlSrc)
       && /id="mcpTrashList"/.test(htmlSrc) && /id="mcpAddTargets"/.test(htmlSrc) && /id="mcpSyncTargets"/.test(htmlSrc) && /id="mcpDeleteList"/.test(htmlSrc)
       && ['loadMcp', 'renderMcpList', 'openMcpDetail', 'setMcpTab', 'saveMcpEdit', 'toggleMcpSource', 'openMcpAdd', 'submitMcpAdd', 'openMcpSync', 'confirmMcpSync', 'openMcpDelete', 'confirmMcpDelete', 'openMcpTrash', 'restoreMcpFromTrash'].every((fn) => new RegExp('(?:async )?function ' + fn + '\\(').test(appSrc))
-      && /switchView\('mcp'\)/.test(appSrc) && /loadMcp\(\)/.test(appSrc) && /mcpList\(/.test(appSrc) && /mcpWrite\(/.test(appSrc) && /mcpDelete\(/.test(appSrc) && /mcpRestore\(/.test(appSrc));
+      && /switchView\(b\.dataset\.view\)/.test(appSrc) && /loadMcp\(\)/.test(appSrc) && /mcpList\(/.test(appSrc) && /mcpWrite\(/.test(appSrc) && /mcpDelete\(/.test(appSrc) && /mcpRestore\(/.test(appSrc));
   }
 
 
@@ -3023,14 +3023,90 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && /id="modalBusy" data-no-esc="1"/.test(htmlSrc));
     ok('AC-67 Skill / MCP 删除结果框有关闭按钮，点击后隐藏结果框并清空 lastDel',
       /data-close-result="skill"/.test(skillsSrc) && /data-close-result="mcp"/.test(mcpSrc)
-      && /\[data-close-result\]'\)\) \{ \$\('#skillsResult'\)\.classList\.add\('hidden'\); S\.skills\.lastDel = null;/.test(bindingsSrc)
-      && /\[data-close-result\]'\)\) \{ \$\('#mcpResult'\)\.classList\.add\('hidden'\); S\.mcp\.lastDel = null;/.test(bindingsSrc)
+      && /closeResultNotice\('skillsResult'\)/.test(bindingsSrc) && /closeResultNotice\('mcpResult'\)/.test(bindingsSrc)
       && /\.result-close\s*\{[^}]*position:\s*absolute/.test(cssSrc));
     ok('AC-67 MCP 详情头部精简：命令只显示文件名、环境变量 / 请求头只显示项数，完整信息放 title',
       /function mcpLeadBrief\(/.test(mcpSrc) && /function mcpLeadFull\(/.test(mcpSrc)
       && /'环境变量 ' \+ s\.envKeys\.length \+ ' 项'/.test(mcpSrc) && /'请求头 ' \+ s\.headerKeys\.length \+ ' 项'/.test(mcpSrc)
       && /\$\('#mcpDetailLead'\)\.title = mcpLeadFull\(s\)/.test(mcpSrc)
       && !/env: ' \+ s\.envKeys\.join/.test(mcpSrc));
+  }
+
+
+  console.log('== AC-68 提示框左滑关闭 / 叉号居中 / 顶部快捷按钮移除 / 按钮改名 ==');
+  {
+    const root = path.join(__dirname, '..');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const swipeSrc = readSrc(root, 'src/renderer/js/ui/swipe.js');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
+    ok('AC-68 三处结果提示框统一为左滑关闭结构（露出关闭按钮再点，不套两次确认）',
+      (htmlSrc.match(/data-swipe-del="notice"/g) || []).length === 3
+      && /id="skillsResultRow"[\s\S]*?data-target="skillsResult"/.test(htmlSrc)
+      && /id="mcpResultRow"[\s\S]*?data-target="mcpResult"/.test(htmlSrc)
+      && /id="sessionsNoticeRow"[\s\S]*?data-target="sessionsNotice"/.test(htmlSrc)
+      && /function closeResultNotice\(/.test(swipeSrc) && /btn\.dataset\.swipeDel === 'notice'/.test(swipeSrc));
+    ok('AC-68 叉号垂直居中；「打开记忆文件」改名为「查看全局通用记忆」；顶部两个快捷按钮已删除',
+      /\.result-close\s*\{[^}]*top:\s*50%[^}]*translateY\(-50%\)/.test(cssSrc)
+      && /\.notice-swipe \.swipe-del/.test(cssSrc)
+      && /查看全局通用记忆/.test(htmlSrc) && !/打开记忆文件/.test(htmlSrc)
+      && !/id="btnOpenSettings"/.test(htmlSrc) && !/id="btnHistory"/.test(htmlSrc));
+  }
+
+  console.log('== AC-69 市场分页（默认 10 条）/ 懒加载 / MCP 去掉空搜索 ==');
+  {
+    const root = path.join(__dirname, '..');
+    const mcpMarket = require('../src/lib/mcp-market');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const skillsSrc = readSrc(root, 'src/renderer/js/features/skills.js');
+    const marketSrc = readSrc(root, 'src/renderer/js/features/mcp-market.js');
+    const bindingsSrc = readSrc(root, 'src/renderer/js/bindings/module-bindings.js');
+    const stateSrc = readSrc(root, 'src/renderer/js/core/state.js');
+    const empty = await mcpMarket.searchMcpMarket('', { fetch: async () => ({ ok: true, status: 200, json: async () => ({ servers: [] }) }) });
+    ok('AC-69 MCP 市场空关键词返回明确错误（与 Skill 市场一致）',
+      empty.ok === false && /至少 2 个字符/.test(empty.error || '') && empty.servers.length === 0, JSON.stringify(empty));
+    ok('AC-69 两市场分页 UI：每页默认 10、可选 10/20/30/50、加载更多按钮 + 滚动哨兵',
+      /id="marketPageSize"[\s\S]*?<option value="10" selected>/.test(htmlSrc)
+      && /id="mcpMarketPageSize"[\s\S]*?<option value="10" selected>/.test(htmlSrc)
+      && /id="btnMarketLoadMore"/.test(htmlSrc) && /id="mcpMarketLoadMore"/.test(htmlSrc)
+      && /id="marketSentinel"/.test(htmlSrc) && /id="mcpMarketSentinel"/.test(htmlSrc)
+      && (stateSrc.match(/pageSize: 10/g) || []).length >= 2);
+    ok('AC-69 前端分页与懒加载逻辑：按页切片、加载更多、IntersectionObserver 自动加载',
+      /function marketPageSizeOf\(/.test(skillsSrc) && /function marketLoadMore\(/.test(skillsSrc)
+      && /\(m\.page \+ 1\) \* size/.test(skillsSrc) && /q\.length < 2/.test(skillsSrc)
+      && /function mcpMarketPageSizeOf\(/.test(marketSrc) && /function mcpMarketLoadMore\(/.test(marketSrc)
+      && /m\.cursor/.test(marketSrc) && /q\.length < 2/.test(marketSrc)
+      && /function bindLazyMore\(/.test(bindingsSrc)
+      && /bindLazyMore\('#marketSentinel', marketLoadMore\)/.test(bindingsSrc)
+      && /bindLazyMore\('#mcpMarketSentinel', mcpMarketLoadMore\)/.test(bindingsSrc));
+  }
+
+  console.log('== AC-70 设置 / 版本历史独立视图 + AgentNexus 改名 ==');
+  {
+    const root = path.join(__dirname, '..');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const stateSrc = readSrc(root, 'src/renderer/js/core/state.js');
+    const viewSrc = readSrc(root, 'src/renderer/js/features/memory-view.js');
+    const bindingsSrc = readSrc(root, 'src/renderer/js/bindings/module-bindings.js');
+    const dashBindingsSrc = readSrc(root, 'src/renderer/js/bindings/dashboard-bindings.js');
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const mainSrc = readSrc(root, 'main.js');
+    const deploySrc = fs.readFileSync(path.join(root, 'scripts', 'deploy-local.js'), 'utf8');
+    ok('AC-70 设置 / 版本历史改为左侧导航独立视图，顶部快捷按钮已移除',
+      /id="viewHistory"/.test(htmlSrc) && /id="viewSettings"/.test(htmlSrc)
+      && /data-view="history"/.test(htmlSrc) && /data-view="settings"/.test(htmlSrc)
+      && !/id="modalHistory"/.test(htmlSrc) && !/id="modalSettings"/.test(htmlSrc)
+      && /switchView\(b\.dataset\.view\)/.test(dashBindingsSrc)
+      && /history:\s*\{\s*title:/.test(stateSrc) && /settings:\s*\{\s*title:/.test(stateSrc)
+      && /#viewHistory'\)\.classList\.toggle/.test(viewSrc) && /#viewSettings'\)\.classList\.toggle/.test(viewSrc)
+      && /loadHistory\(\)/.test(viewSrc) && /openSettings\(\)/.test(viewSrc));
+    ok('AC-70 软件改名 AgentNexus（显示名 / 安装包 / bundle id / 标题 / User-Agent），数据目录保持兼容',
+      pkg.productName === 'AgentNexus' && /electron-packager \. AgentNexus/.test(pkg.scripts.build)
+      && /com\.agentnexus\.app/.test(pkg.scripts.build) && /const APP_NAME = 'AgentNexus'/.test(deploySrc)
+      && /app\.setName\('AgentNexus'\)/.test(mainSrc) && /<title>AgentNexus<\/title>/.test(htmlSrc)
+      && /side-name">AgentNexus/.test(htmlSrc)
+      && /AgentNexus\/2\.0/.test(readSrc(root, 'src/lib/skill-market.js')) && /AgentNexus\/2\.0/.test(readSrc(root, 'src/lib/mcp-market.js'))
+      && /path\.join\(docs, 'AgentMemoryHub'\)/.test(readSrc(root, 'src/lib/config.js'))
+      && /'AgentMemoryHub'\)/.test(mainSrc));
   }
 
   console.log(`\n全部通过：${passed} 项`);

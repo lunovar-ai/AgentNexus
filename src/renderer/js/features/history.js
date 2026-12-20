@@ -3,11 +3,6 @@
 /* ===================== v2：版本历史 / 两屏 diff / 回滚（FR-3 ~ FR-5） ===================== */
 const TRIGGER_LABEL = { first: '首次整理', manual: '手动整理', schedule: '定时整理', watch: '自动整理', rollback: '回滚', snapshot: '快照' };
 
-async function openHistory() {
-  $('#modalHistory').classList.remove('hidden');
-  await loadHistory();
-}
-
 async function loadHistory() {
   const r = await window.api.historyList();
   if (!r.ok) { toast(r.error || '读取历史失败', true); return; }

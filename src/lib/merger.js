@@ -269,7 +269,7 @@ function composeDocument(body, meta) {
     MARKER,
     '# 全局记忆（通用版）',
     '',
-    `> 由 AgentMemoryHub 于 ${stamp} ${m.usedAI ? 'AI 整理' : '本地拼接'} · 来源：${m.agentCount || 0} 个 Agent / ${m.fileCount || 0} 个记忆文件${m.model ? ' · 模型：' + m.model : ''}`,
+    `> 由 AgentNexus 于 ${stamp} ${m.usedAI ? 'AI 整理' : '本地拼接'} · 来源：${m.agentCount || 0} 个 Agent / ${m.fileCount || 0} 个记忆文件${m.model ? ' · 模型：' + m.model : ''}`,
     '> 适用于所有 AI Agent：当前对话的明确要求优先于本文件；项目目录内更具体的 `AGENTS.md` / `CLAUDE.md` 优先于本文件。',
     '> 只在与任务相关时引用，不要机械复述；"学习过/接触过"不代表熟练，不要无依据假设掌握程度。',
     ''

@@ -1,15 +1,15 @@
 {
   "name": "agent-memory-hub",
-  "productName": "AgentMemoryHub",
+  "productName": "AgentNexus",
   "version": "2.0.0",
   "description": "跨平台 Agent 全局记忆管家：扫描各 Agent 记忆 → AI 合并整理 → 一键切换通用全局记忆",
   "main": "src/main/main.js",
-  "author": "AgentMemoryHub",
+  "author": "AgentNexus",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
     "test": "node test/run-tests.js && node test/run-tests-v2.js",
-    "build": "electron-packager . AgentMemoryHub --platform=darwin --arch=arm64 --icon=assets/icon.icns --out=dist --overwrite --app-bundle-id=com.agentmemoryhub.app --ignore='^/(test|docs|scripts|dist|\\.git)'",
+    "build": "electron-packager . AgentNexus --platform=darwin --arch=arm64 --icon=assets/icon.icns --out=dist --overwrite --app-bundle-id=com.agentnexus.app --ignore='^/(test|docs|scripts|dist|\\.git)'",
     "deploy": "node scripts/deploy-local.js",
     "check:public": "node scripts/check-public.js"
   },

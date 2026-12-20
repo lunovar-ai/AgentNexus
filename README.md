@@ -1,4 +1,4 @@
-# AgentMemoryHub · 全局记忆管家
+# AgentNexus · 全局记忆与工具管家（原 AgentMemoryHub）
 
 跨平台（macOS / Windows）桌面应用：**扫描各 AI Agent 的全局记忆 → 用你的 API Key 让模型合并精简成一份「全局记忆（通用版）」→ 一键在所有 Agent 之间切换使用**。原各自全局记忆始终保留，可随时切回。
 
@@ -45,7 +45,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 
 ## 完全免费与开源
 
-**AgentMemoryHub 完全免费，全部功能开放，没有任何付费墙或 Pro 分层。** 项目基于 [MIT License](LICENSE) 开源，所有功能对所有用户默认可用：
+**AgentNexus 完全免费，全部功能开放，没有任何付费墙或 Pro 分层。** 项目基于 [MIT License](LICENSE) 开源，所有功能对所有用户默认可用：
 
 - 多 Agent 全局记忆扫描 / 整理 / 一键切换、应用内预览与直接编辑 `AGENTS.md`
 - 版本历史、左右两屏 diff、回滚
@@ -88,7 +88,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 
 文件夹内只保留一个 `AGENTS.md`（通用全局记忆主文件，可直接编辑），以及 `sources.json`（来源清单）、`README.txt` 与本地历史目录 `.history/`；不会生成多余的 `.bak` 备份文件。
 
-配置保存在系统用户数据目录：macOS `~/Library/Application Support/AgentMemoryHub/config.json`，Windows `%APPDATA%\AgentMemoryHub\config.json`（仅本机）。API Key 用 AES-256-GCM 加密后以 `apiKeyEnc`（`enc:v2:`）保存，密钥文件为同目录下的 `api-key.key`（权限 0600），不写明文、完全不访问系统钥匙串；旧版明文 `apiKey` 会自动迁移，旧版 `enc:v1:` 请在设置里重新输入一次。设置弹窗与向导每次打开都不会回显已保存的 Key（只显示末 4 位打码），留空保存则保持原 Key 不变。
+配置保存在系统用户数据目录（沿用旧名以兼容已有设置）：macOS `~/Library/Application Support/AgentMemoryHub/config.json`，Windows `%APPDATA%\AgentMemoryHub\config.json`（仅本机）。API Key 用 AES-256-GCM 加密后以 `apiKeyEnc`（`enc:v2:`）保存，密钥文件为同目录下的 `api-key.key`（权限 0600），不写明文、完全不访问系统钥匙串；旧版明文 `apiKey` 会自动迁移，旧版 `enc:v1:` 请在设置里重新输入一次。设置界面与向导每次打开都不会回显已保存的 Key（只显示末 4 位打码），留空保存则保持原 Key 不变。
 
 ## 支持的 Agent 与官方全局记忆路径
 
@@ -136,7 +136,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 npm install          # 安装 Electron（国内可设 ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/）
 npm start            # 开发预览（直接用源码运行，改动即时可见，无需打包）
 npm test             # 全部单元测试（v1 核心库 + v2 历史/脱敏/密钥/调度/退出/diff/记忆编辑/左滑删除）
-npm run deploy       # 一键部署到本机安装版：退出旧版 → 构建 → 替换 /Applications/AgentMemoryHub.app → 重新启动
+npm run deploy       # 一键部署到本机安装版：退出旧版 → 构建 → 替换 /Applications/AgentNexus.app → 重新启动
 npm run check:public # 公开仓库检查（SDD / 记忆 / 配置 / 明文 Key / 本机路径不得入库）
 ```
 
@@ -151,19 +151,19 @@ npm run check:public # 公开仓库检查（SDD / 记忆 / 配置 / 明文 Key /
 # macOS（在 Mac 上执行，等价于 npm run build）
 npm run build
 # 或手动执行
-npx @electron/packager . AgentMemoryHub --platform=darwin --arch=arm64 --icon=assets/icon.icns --out=dist --overwrite --app-bundle-id=com.agentmemoryhub.app --ignore='^/(test|docs|scripts|dist|\.git)'
+npx @electron/packager . AgentNexus --platform=darwin --arch=arm64 --icon=assets/icon.icns --out=dist --overwrite --app-bundle-id=com.agentnexus.app --ignore='^/(test|docs|scripts|dist|\.git)'
 # Windows（在 Windows 上执行）
-npx @electron/packager . AgentMemoryHub --platform=win32 --arch=x64 --icon=assets/icon.ico --out=dist --overwrite
+npx @electron/packager . AgentNexus --platform=win32 --arch=x64 --icon=assets/icon.ico --out=dist --overwrite
 ```
 
 ### 一键部署（macOS）
 
 ```bash
-npm run deploy                  # 退出旧版 → npm run build → 替换 /Applications/AgentMemoryHub.app → 重新启动
+npm run deploy                  # 退出旧版 → npm run build → 替换 /Applications/AgentNexus.app → 重新启动
 npm run deploy -- --no-open     # 替换后不自动启动
 npm run deploy -- --skip-build  # 跳过打包，直接用 dist 里已有产物替换
 npm run deploy -- --dry-run     # 只打印将执行的步骤，不做改动
-npm run deploy -- --app=/path/to/AgentMemoryHub.app  # 自定义安装位置
+npm run deploy -- --app=/path/to/AgentNexus.app  # 自定义安装位置
 ```
 
 > 约定：**每次更新软件代码并测试通过后执行 `npm run deploy`** 即可，不再需要手动删除旧程序、复制或重启。只改渲染层 / 想快速看效果时，直接 `npm start` 用源码运行即可（不用打包）。
@@ -171,7 +171,7 @@ npm run deploy -- --app=/path/to/AgentMemoryHub.app  # 自定义安装位置
 ## 目录结构
 
 ```
-AgentMemoryHub/
+AgentNexus/
 ├── main.js              Electron 主进程（窗口、托盘、IPC、退出流程）
 ├── preload.js           contextBridge 安全桥
 ├── renderer/            界面（向导 + 主面板 + 版本历史/diff/脱敏报告/原生编辑弹窗）

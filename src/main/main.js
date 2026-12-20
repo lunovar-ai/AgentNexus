@@ -37,7 +37,7 @@ function rememberMarketPkg(pkg) {
   }
 }
 
-app.setName('AgentMemoryHub');
+app.setName('AgentNexus');
 try {
   const ud = process.env.AMH_USER_DATA || path.join(app.getPath('appData'), 'AgentMemoryHub');
   app.setPath('userData', ud);
@@ -81,7 +81,7 @@ function initSecrets() {
 }
 
 // 从配置解析出明文 Key（仅主进程内存使用，绝不返回给渲染进程）
-// 注意：这里绝不调用系统钥匙串接口，避免 macOS 弹出「找不到储存 AgentMemoryHub Key 的钥匙串」等授权窗口
+// 注意：这里绝不调用系统钥匙串接口，避免 macOS 弹出「找不到储存 AgentNexus Key 的钥匙串」等授权窗口
 function getApiKey(cfg) {
   keyDecryptError = null;
   if (cfg && cfg.apiKeyEnc) {
@@ -736,7 +736,7 @@ function registerIpc() {
   // ---------- MCP 市场（FR-70：官方 MCP Registry 搜索 + 按下载量降序 + 一键安装到所选 Agent） ----------
   ipcMain.handle('mcp:marketSearch', async (_e, opts) => {
     const o = opts || {};
-    try { return await mcpMarketLib.searchMcpMarket(o.query, { limit: o.limit }); }
+    try { return await mcpMarketLib.searchMcpMarket(o.query, { limit: o.limit, cursor: o.cursor }); }
     catch (e) { return { ok: false, error: '搜索 MCP 市场失败：' + ((e && e.message) || e), servers: [] }; }
   });
 
@@ -885,7 +885,7 @@ function createTray() {
     if (img.isEmpty()) return null;
     img = img.resize({ width: 16, height: 16 });
     tray = new Tray(img);
-    tray.setToolTip('AgentMemoryHub · 全局记忆管家');
+    tray.setToolTip('AgentNexus · 全局记忆与工具管家');
     const menu = Menu.buildFromTemplate([
       { label: '打开主界面', click: () => showMainWindow() },
       { label: '立即整理', click: () => { showMainWindow(); runAutoConsolidate('manual'); } },
@@ -987,7 +987,7 @@ function createWindow() {
     height: 780,
     minWidth: 900,
     minHeight: 660,
-    title: 'AgentMemoryHub',
+    title: 'AgentNexus',
     backgroundColor: '#f3ecdd',
     // 使用系统标准标题栏：内容区从标题栏下方开始，macOS 红绿灯与内容互不重叠
     titleBarStyle: 'default',
@@ -1079,7 +1079,7 @@ app.on('before-quit', (e) => {
       try {
         showMessageSync({
           type: 'warning',
-          title: 'AgentMemoryHub',
+          title: 'AgentNexus',
           message: exitGuard.EXIT_CONSOLIDATE_FAIL_NOTE,
           detail: r.error || '',
           buttons: ['退出'],

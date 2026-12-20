@@ -32,7 +32,7 @@ function buildExitPrompt(cfg, agents) {
     : '退出后本次待整理标记会保留，下次打开应用可手动整理。';
   return {
     needed: true,
-    title: '确认退出 AgentMemoryHub？',
+    title: '确认退出 AgentNexus？',
     message: lines.join('\n') || '定时 / 自动整理正在运行。',
     detail,
     buttons: ['取消', '立即整理并退出', '直接退出'],

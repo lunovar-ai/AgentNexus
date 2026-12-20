@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AgentMemoryHub</title>
+<title>AgentNexus</title>
 <link rel="stylesheet" href="styles/base.css">
 <link rel="stylesheet" href="styles/wizard.css">
 <link rel="stylesheet" href="styles/components.css">
@@ -170,7 +170,7 @@
     <div class="side-brand">
       <img src="../../assets/icon.png" alt="icon">
       <div style="min-width:0">
-        <div class="side-name">AgentMemoryHub</div>
+        <div class="side-name">AgentNexus</div>
         <div class="side-sub">Agent 控制台</div>
       </div>
     </div>
@@ -187,6 +187,14 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2v4M10 2v4M4 6h8v3a4 4 0 0 1-8 0V6zM8 13v2"/></svg>
         <span class="side-label">MCP 管理</span>
       </button>
+      <button class="side-item" data-view="history" type="button">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 0 6 6M8 2v6l4 2M13 1v3h-3"/></svg>
+        <span class="side-label">版本历史</span>
+      </button>
+      <button class="side-item" data-view="settings" type="button">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.4"/><path d="M8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3.2 3.2l1.1 1.1M11.7 11.7l1.1 1.1M12.8 3.2l-1.1 1.1M4.3 11.7l-1.1 1.1"/></svg>
+        <span class="side-label">设置</span>
+      </button>
     </nav>
     <div class="side-foot">
       <div class="side-tip">完全免费 · 本地优先 · MIT 开源</div>
@@ -200,10 +208,6 @@
         <div class="page-title">
           <h1 id="pageTitle">记忆管理</h1>
           <p id="pageSub">全局记忆扫描、整理与一键切换</p>
-        </div>
-        <div class="top-actions">
-          <button class="btn sm" id="btnHistory" type="button">版本历史</button>
-          <button class="btn sm" id="btnOpenSettings" type="button">设置</button>
         </div>
       </div>
 
@@ -222,7 +226,7 @@
           <span class="badge green" id="dashStateBadge">已就绪</span>
         </div>
         <div class="btns">
-          <button class="btn primary" id="btnOpenFile" type="button" title="在软件内预览并直接编辑通用全局记忆，无需离开软件">打开记忆文件</button>
+          <button class="btn primary" id="btnOpenFile" type="button" title="在软件内预览并直接编辑通用全局记忆，无需离开软件">查看全局通用记忆</button>
           <button class="btn" id="btnOpenDir" type="button">打开文件夹</button>
           <button class="btn" id="btnChangeDir" type="button">更换位置</button>
           <button class="btn" id="btnReconsolidate" type="button">重新整理记忆</button>
@@ -267,7 +271,10 @@
             <button class="btn sm primary" id="btnSkillsRegister" type="button" title="把所有 Skill 的最新版本注册到全部 Agent 都能识别的共享 Skill 文件夹 ~/.agents/skills（同时在 AGENTS.md 同级 Skills 文件夹保留规范副本）">一键注册所有 Skill 到全局共享文件夹</button>
           </div>
           <div class="hint skill-hint">同名 Skill 合并取最新版本；点开可预览、编辑或删除；双指向左轻扫可删除（移入废纸篓，可还原）。</div>
-          <div class="skill-result hidden" id="skillsResult"></div>
+          <div class="swipe-row notice-swipe" id="skillsResultRow">
+            <div class="swipe-actions"><button class="swipe-del" data-swipe-del="notice" data-target="skillsResult" data-swipe-label="关闭" type="button" tabindex="-1">关闭</button></div>
+            <div class="swipe-content skill-result hidden" id="skillsResult"></div>
+          </div>
           <div class="skill-list" id="skillsList"></div>
         </div>
       </div>
@@ -277,9 +284,11 @@
             <input class="input" id="marketSearch" placeholder="搜索全世界的 Skill（名称或用途，如 react、pdf、翻译）…" spellcheck="false">
             <button class="btn primary" id="btnMarketSearch" type="button">搜索</button>
           </div>
-          <div class="hint skill-hint">搜索 skills.sh 开放目录，点开可预览并安装到共享目录或任意 Agent。</div>
+          <div class="hint skill-hint">搜索 skills.sh 开放目录，结果按安装量降序；点开可预览并安装到共享目录或任意 Agent。</div>
+          <div class="market-page-row"><label class="small">每页</label><select class="input" id="marketPageSize"><option value="10" selected>10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select><span class="small" id="marketCount"></span></div>
           <div class="skill-result hidden" id="marketResult"></div>
-          <div class="skill-list" id="marketList"><div class="skill-empty">输入关键词，搜索全世界的 Skill</div></div>
+          <div class="skill-list" id="marketList"><div class="skill-empty">输入关键词（至少 2 字符），搜索全世界的 Skill</div></div>
+          <div class="market-load-more" id="marketLoadMore"><button class="btn sm" id="btnMarketLoadMore" type="button">加载更多</button><div id="marketSentinel"></div></div>
         </div>
       </div>
     </section>
@@ -314,7 +323,10 @@
           <button class="btn sm primary" id="btnMcpAdd" type="button">新增 MCP 服务器</button>
         </div>
         <div class="hint skill-hint">同名服务器合并为一条，点开可预览 + 实时编辑 + 保存即生效；双指向左轻扫可删除（移入废纸篓，可还原）。</div>
-        <div class="skill-result hidden" id="mcpResult"></div>
+        <div class="swipe-row notice-swipe" id="mcpResultRow">
+          <div class="swipe-actions"><button class="swipe-del" data-swipe-del="notice" data-target="mcpResult" data-swipe-label="关闭" type="button" tabindex="-1">关闭</button></div>
+          <div class="swipe-content skill-result hidden" id="mcpResult"></div>
+        </div>
         <div class="skill-list" id="mcpList"></div>
       </div>
       <div class="card mcp-agents-card">
@@ -328,19 +340,20 @@
             <input class="input" id="mcpMarketSearch" placeholder="搜索全世界的 MCP 服务器（如 filesystem、github、playwright）…" spellcheck="false">
             <button class="btn primary" id="btnMcpMarketSearch" type="button">搜索</button>
           </div>
-          <div class="hint skill-hint">数据源：官方 MCP Registry · 默认按下载量（npm / PyPI 月下载）从高到低排序，点开可预览并一键安装到所选 Agent。</div>
+          <div class="hint skill-hint">数据源：官方 MCP Registry · 结果按下载量（npm / PyPI 月下载）从高到低排序，点开可预览并一键安装到所选 Agent。</div>
+          <div class="market-page-row"><label class="small">每页</label><select class="input" id="mcpMarketPageSize"><option value="10" selected>10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select><span class="small" id="mcpMarketCount"></span></div>
           <div class="skill-result hidden" id="mcpMarketResult"></div>
-          <div class="skill-list" id="mcpMarketList"><div class="skill-empty">输入关键词搜索 MCP 服务器，或直接点「搜索」查看热门 MCP</div></div>
+          <div class="skill-list" id="mcpMarketList"><div class="skill-empty">输入关键词（至少 2 字符），搜索全世界的 MCP 服务器</div></div>
+          <div class="market-load-more" id="mcpMarketLoadMore"><button class="btn sm" id="btnMcpMarketLoadMore" type="button">加载更多</button><div id="mcpMarketSentinel"></div></div>
         </div>
       </div>
     </section>
   </main>
 </div>
 
-<!-- 设置弹窗 -->
-<div class="overlay hidden" id="modalSettings">
-  <div class="modal">
-    <h2>设置</h2>
+<!-- 设置：左侧导航独立界面 -->
+<section id="viewSettings" class="wrap hidden">
+  <h2>设置</h2>
     <p class="lead">API Key 经本机加密保存在本机（密钥文件仅当前用户可读，不依赖系统钥匙串），用于调用模型整理记忆。为安全起见每次打开都不会回显已保存的 Key，留空保存则保持不变。</p>
     <div class="field">
       <label>服务商</label>
@@ -400,13 +413,11 @@
       <button class="btn" id="btnSettingsCancel" type="button">取消</button>
       <button class="btn primary" id="btnSettingsSave" type="button">保存</button>
     </div>
-  </div>
-</div>
+</section>
 
-<!-- 版本历史 / 左右两屏 diff 弹窗 -->
-<div class="overlay hidden" id="modalHistory">
-  <div class="modal modal-xwide">
-    <h2>版本历史</h2>
+<!-- 版本历史 / 左右两屏 diff：左侧导航独立界面 -->
+<section id="viewHistory" class="wrap hidden">
+  <h2>版本历史</h2>
     <p class="lead">每次整理 / 回滚都会生成一个新版本，全部保存在本机 <span class="mono">.history/</span>，不会上传云端。选择任意两个版本可左右对比（新增绿 / 删除红 / 修改黄）。</p>
     <div class="history-layout">
       <div class="history-side">
@@ -426,12 +437,11 @@
         </div>
         <div class="diff-wrap" id="diffPane"><div class="diff-empty">选择两个版本后显示差异</div></div>
         <div class="close-row">
-          <button class="btn" id="btnHistoryClose" type="button">关闭</button>
+          <button class="btn" id="btnHistoryClose" type="button">返回记忆管理</button>
         </div>
       </div>
     </div>
-  </div>
-</div>
+</section>
 
 <!-- 单 Agent 自带记忆编辑弹窗 -->
 <div class="overlay hidden" id="modalNative">
@@ -485,11 +495,14 @@
         <button class="btn sm hidden" id="btnSessionsBack" type="button">← 返回列表</button>
       </div>
     </div>
-    <div class="sess-notice hidden" id="sessionsNotice">
-      <div class="sess-notice-text" id="sessionsNoticeText"></div>
-      <div class="notice-actions">
-        <button class="btn sm primary hidden" id="btnSessionRestore" type="button">恢复</button>
-        <button class="btn sm" id="btnOpenTrash" type="button">打开废纸篓</button>
+    <div class="swipe-row notice-swipe" id="sessionsNoticeRow">
+      <div class="swipe-actions"><button class="swipe-del" data-swipe-del="notice" data-target="sessionsNotice" data-swipe-label="关闭" type="button" tabindex="-1">关闭</button></div>
+      <div class="swipe-content sess-notice hidden" id="sessionsNotice">
+        <div class="sess-notice-text" id="sessionsNoticeText"></div>
+        <div class="notice-actions">
+          <button class="btn sm primary hidden" id="btnSessionRestore" type="button">恢复</button>
+          <button class="btn sm" id="btnOpenTrash" type="button">打开废纸篓</button>
+        </div>
       </div>
     </div>
     <div id="sessionsListView">

@@ -114,7 +114,7 @@ function renderSkillDeleteResult() {
   }
   if (d.failed && d.failed.length) html += `<ul>${d.failed.map((f) => `<li>${esc(f.agentName || f.agentId)} · ${esc(f.path || '')}：${esc(f.error)}</li>`).join('')}</ul>`;
   if (pending.length) html += `<div class="result-actions"><button class="btn sm primary" data-restore-skill type="button">恢复</button><button class="btn sm" data-open-trash type="button">打开${trashWord()}</button></div>`;
-  box.className = 'skill-result';
+  box.className = 'swipe-content skill-result';
   box.innerHTML = `<button class="result-close" data-close-result="skill" type="button" title="关闭提示" aria-label="关闭提示">×</button>` + html;
   box.classList.remove('hidden');
 }
@@ -389,26 +389,33 @@ function fmtInstalls(n) {
   return String(v);
 }
 
+function marketPageSizeOf() {
+  const el = $('#marketPageSize');
+  return Math.max(1, Number(el && el.value) || 10);
+}
+
 async function marketSearch() {
   const q = ($('#marketSearch').value || '').trim();
   const box = $('#marketResult');
   const listEl = $('#marketList');
-  if (!q) { toast('请输入要搜索的 Skill 关键词', true); return; }
+  if (q.length < 2) { toast('请输入至少 2 个字符的关键词', true); return; }
   const m = S.skills.market;
   if (m.loading) return;
   m.query = q;
   m.loading = true;
+  m.page = 0;
   box.classList.add('hidden');
   listEl.innerHTML = '<div class="skill-empty">正在搜索…</div>';
   $('#btnMarketSearch').disabled = true;
   try {
-    const r = await window.api.marketSearch(q, { limit: 30 });
+    const r = await window.api.marketSearch(q, { limit: 100 });
     if (!r || !r.ok) {
-      m.results = [];
+      m.results = []; m.pool = [];
       listEl.innerHTML = `<div class="skill-empty">${esc((r && r.error) || '搜索失败')}</div>`;
       return;
     }
-    m.results = r.skills || [];
+    m.pool = r.skills || [];
+    m.results = m.pool.slice();
     renderMarketList();
   } catch (e) {
     listEl.innerHTML = `<div class="skill-empty">${esc((e && e.message) || String(e))}</div>`;
@@ -418,12 +425,27 @@ async function marketSearch() {
   }
 }
 
+function marketLoadMore() {
+  const m = S.skills.market;
+  const size = marketPageSizeOf();
+  const shown = Math.min((m.results || []).length, (m.page + 1) * size);
+  if (shown >= (m.results || []).length) return;
+  m.page += 1;
+  renderMarketList();
+}
+
 function renderMarketList() {
   const box = $('#marketList');
-  const list = S.skills.market.results || [];
-  const q = S.skills.market.query || '';
-  if (!list.length) {
-    box.innerHTML = `<div class="skill-empty">没有找到「${esc(q)}」，换个关键词试试。</div>`;
+  const m = S.skills.market;
+  const size = marketPageSizeOf();
+  if (m.pageSize !== size) { m.pageSize = size; m.page = 0; }
+  const total = (m.results || []).length;
+  const list = m.results.slice(0, (m.page + 1) * size);
+  if ($('#marketCount')) $('#marketCount').textContent = total ? `已显示 ${list.length} / 共 ${total}` : '';
+  const more = $('#marketLoadMore');
+  if (more) more.classList.toggle('hidden', !total || list.length >= total);
+  if (!total) {
+    box.innerHTML = `<div class="skill-empty">${m.query ? '没有找到「' + esc(m.query) + '」，换个关键词试试。' : '输入关键词（至少 2 字符），搜索全世界的 Skill'}</div>`;
     return;
   }
   box.innerHTML = list.map((s) => `<div class="skill-item market-item" data-market-id="${esc(s.id)}" role="button" tabindex="0">

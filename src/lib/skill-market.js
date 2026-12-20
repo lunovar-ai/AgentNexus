@@ -49,7 +49,7 @@ async function requestJson(url, opts) {
   if (timer && typeof timer.unref === 'function') timer.unref();
   try {
     const res = await fetchFn(url, {
-      headers: { accept: 'application/json', 'user-agent': 'AgentMemoryHub/2.0' },
+      headers: { accept: 'application/json', 'user-agent': 'AgentNexus/2.0' },
       signal: ctrl ? ctrl.signal : undefined
     });
     if (!res || !res.ok) return { ok: false, error: 'Skill 市场请求失败（HTTP ' + (res ? res.status : '?') + '）' };

@@ -2,11 +2,7 @@
 // 职责：主面板 / 设置 / 通用记忆弹窗事件绑定
 function bindDash() {
   // 左侧导航：记忆管理 / Skill 管理 / MCP 管理（Skill 与 MCP 当前为占位界面）
-  $$('.sidebar [data-view]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.view === 'skills') switchView('skills');
-    else if (b.dataset.view === 'mcp') switchView('mcp');
-    else switchView('memory');
-  }));
+  $$('.sidebar [data-view]').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
   $('#agentGrid').addEventListener('click', async (e) => {
     const nb = e.target.closest('button[data-native]');
     if (nb) { await openNativeEditor(nb.dataset.native); return; }
@@ -44,10 +40,8 @@ function bindDash() {
   $('#btnReconsolidate').addEventListener('click', reconsolidate);
   $('#btnChangeDir').addEventListener('click', () => changeDirFlow());
 
-  // 设置弹窗
-  $('#btnOpenSettings').addEventListener('click', openSettings);
-  $('#btnSettingsCancel').addEventListener('click', () => $('#modalSettings').classList.add('hidden'));
-  $('#modalSettings').addEventListener('click', (e) => { if (e.target.id === 'modalSettings') $('#modalSettings').classList.add('hidden'); });
+  // 设置独立界面（左侧导航进入）
+  $('#btnSettingsCancel').addEventListener('click', () => switchView('memory'));
   $$('#setProviderSeg button').forEach((b) => b.addEventListener('click', () => {
     $$('#setProviderSeg button').forEach((x) => x.classList.toggle('active', x === b));
     const prov = providerOf(b.dataset.provider);
@@ -80,7 +74,7 @@ function bindDash() {
       return;
     }
     await refreshConfig();
-    $('#modalSettings').classList.add('hidden');
+    switchView('memory');
     renderDash();
     if (sr && sr.keyNote) toast(sr.keyNote, true);
     else toast('设置已保存');

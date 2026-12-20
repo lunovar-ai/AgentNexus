@@ -31,7 +31,6 @@ async function openSettings() {
   $('#setSchedEnabled').checked = !!sch.enabled;
   $('#setAutoEnabled').checked = !!(sg.autoConsolidate && sg.autoConsolidate.enabled);
   updateSchedUi();
-  $('#modalSettings').classList.remove('hidden');
 }
 
 function schedFreqOf() {

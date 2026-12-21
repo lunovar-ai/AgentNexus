@@ -40,7 +40,11 @@ function rememberMarketPkg(pkg) {
 
 app.setName('AgentNexus');
 try {
-  const ud = process.env.AMH_USER_DATA || path.join(app.getPath('appData'), 'AgentMemoryHub');
+  // FR-80：用户数据目录随软件名改为 AgentNexus；旧目录 AgentMemoryHub（config.json / api-key.key 等）在新目录不存在时整体改名迁移
+  const OLD_UD = path.join(app.getPath('appData'), 'AgentMemoryHub');
+  const NEW_UD = path.join(app.getPath('appData'), 'AgentNexus');
+  try { if (!fs.existsSync(NEW_UD) && fs.existsSync(OLD_UD)) fs.renameSync(OLD_UD, NEW_UD); } catch (e) { /* ignore */ }
+  const ud = process.env.AMH_USER_DATA || NEW_UD;
   app.setPath('userData', ud);
 } catch (e) { /* ignore */ }
 
@@ -137,7 +141,7 @@ function storeApiKey(cfg, plain) {
   return { stored: true, encrypted: false, error: '本地密钥文件不可用，API Key 仅保留在本次会话内存中（不会写入明文配置）' };
 }
 
-// FR-79：记忆目录布局迁移（.history/ → history/、根旧备份 → bak/、MCP/Skills .backups → bak/mcp|skills），每个目录只跑一次，幂等
+// FR-79 / FR-80：记忆目录布局迁移（旧 history/ 与旧备份文件导入 bak/ 版本、MCP/Skills 备份回原位），每个目录只跑一次，幂等
 // 迁移失败不阻塞启动，且不记入已完成集合（下次 getConfig 会继续重试，迁移本身幂等）
 const layoutMigrated = new Set();
 function ensureLayout(memoryDir) {
@@ -153,7 +157,18 @@ function ensureLayout(memoryDir) {
 function getConfig() {
   const cfg = cfgLib.loadConfig(app.getPath('userData'));
   if (!cfg.memoryDir) cfg.memoryDir = DEFAULT_MEM_DIR;
+  // FR-80：旧默认目录名 AgentMemoryHub → AgentNexus（改名 / 合并后更新配置，并 repoint 已生效的通用记忆入口）
+  let dirRenamed = false;
+  try {
+    const rn = layoutLib.migrateMemoryDirName(cfg.memoryDir);
+    if (rn && rn.ok && rn.dir && rn.dir !== cfg.memoryDir) {
+      cfg.memoryDir = rn.dir;
+      dirRenamed = true;
+      try { cfgLib.saveConfig(app.getPath('userData'), cfg); } catch (e) { /* 下次再保存 */ }
+    }
+  } catch (e) { /* ignore */ }
   ensureLayout(cfg.memoryDir);
+  if (dirRenamed) { try { switcher.repoint(ctxOf(cfg)); } catch (e) { /* ignore */ } }
   if (!secrets) initSecrets();
   // 启动时迁移旧明文 apiKey（FR-14）：成功才落盘删除明文；失败保留原字段并提示，不丢 Key
   if (typeof cfg.apiKey === 'string' && cfg.apiKey.trim()) {

@@ -364,7 +364,7 @@ function buildJsonText(agent, filePath, mutate) {
 
 function backupConfig(memoryDir, agentId, filePath) {
   if (!memoryDir || !fs.existsSync(filePath)) return null;
-  const dir = path.join(memoryDir, 'bak', 'mcp', agentId); // FR-79：备份统一放 <memoryDir>/bak/mcp/<agentId>/
+  const dir = path.join(memoryDir, 'MCP', '.backups', agentId); // FR-80：MCP 备份留在 MCP/.backups/<agentId>/（bak/ 只放 AGENTS.md 版本）
   fs.mkdirSync(dir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   let dest = path.join(dir, stamp + '-' + path.basename(filePath));

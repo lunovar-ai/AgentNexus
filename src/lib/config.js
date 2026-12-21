@@ -10,7 +10,7 @@ const DEFAULTS = {
   baseUrl: 'https://api.deepseek.com/v1',
   model: 'deepseek-flash',
   memoryDir: '',
-  historyKeep: 30,
+  historyKeep: 0,
   dirtyAgents: [],
   redact: { customNames: [], customRegex: [] },
   schedule: { enabled: false, time: null, freq: 'daily' },
@@ -71,13 +71,13 @@ function isWritable(dir) {
 }
 
 // 默认存储位置推荐（跨平台统一，放在用户可见、好编辑、进备份的「文档」目录）：
-//  macOS  : ~/Documents/AgentMemoryHub/           （Finder「文档」里直接可见）
-//  Windows: %USERPROFILE%\Documents\AgentMemoryHub\（资源管理器「文档」里直接可见；若文档被 OneDrive 重定向，用系统实际 Documents 路径）
+//  macOS  : ~/Documents/AgentNexus/              （Finder「文档」里直接可见；FR-80：旧名 AgentMemoryHub 启动时自动改名迁移）
+//  Windows: %USERPROFILE%\Documents\AgentNexus\ （资源管理器「文档」里直接可见；若文档被 OneDrive 重定向，用系统实际 Documents 路径）
 // 开发模式（未打包）: <项目目录>/memory
 function defaultMemoryDir({ platform, home, documentsDir, isPackaged, projectDir }) {
   if (!isPackaged) return path.join(projectDir, 'memory');
   const docs = documentsDir || path.join(home, 'Documents');
-  return path.join(docs, 'AgentMemoryHub');
+  return path.join(docs, 'AgentNexus');
 }
 
 function memoryPaths(memoryDir) {
@@ -86,8 +86,7 @@ function memoryPaths(memoryDir) {
     master: path.join(memoryDir, 'AGENTS.md'),
     sources: path.join(memoryDir, 'sources.json'),
     readme: path.join(memoryDir, 'README.txt'),
-    history: path.join(memoryDir, 'history'), // FR-79：版本快照目录
-    bak: path.join(memoryDir, 'bak')          // FR-79：备份文件目录
+    bak: path.join(memoryDir, 'bak') // FR-79 / FR-80：历次 AGENTS.md 版本（bak/AGENTS-<id>.md + bak/meta/<id>.json + bak/index.json）
   };
 }
 
@@ -100,12 +99,12 @@ function timestamp() {
 // 记忆文件夹说明（writeMaster 写入与 layout.js 迁移时复用）
 function memoryReadmeText() {
   return [
-    'AgentMemoryHub · 通用全局记忆文件夹',
+    'AgentNexus · 通用全局记忆文件夹',
     '',
     'AGENTS.md    通用全局记忆主文件（所有 Agent 共用，可直接编辑；本文件夹只保留这一份）',
-    'history/     本地版本快照（每次整理 / 回滚生成的新版本，含上一版 AGENTS.md；可在「版本历史」中对比或回滚）',
-    'bak/         备份文件（旧备份文件、MCP 与 Skill 写入前的备份）',
-    'sources.json 最近一次整理扫描到的来源清单',
+    'bak/         本地版本备份（每次写入前自动保存上一版 AGENTS.md，历次版本一直累积；可在「版本历史」中对比或回滚）',
+    'sources.json 最近一次整理扫描到的来源清单（可删除，不影响功能）',
+    'README.txt   本文件夹说明（可删除）',
     '',
     '说明：本文件夹位置可在应用「设置」中更改；更改后应用会自动把各 Agent 的入口重新指向新位置。'
   ].join('\n');
@@ -114,7 +113,7 @@ function memoryReadmeText() {
 function writeMaster(memoryDir, content, scan, meta) {
   fs.mkdirSync(memoryDir, { recursive: true });
   const paths = memoryPaths(memoryDir);
-  // 根目录只保留一个 AGENTS.md；版本快照存于 history/（见 lib/history.js），备份文件存于 bak/（见 lib/layout.js）
+  // 根目录只保留一个 AGENTS.md；历次版本（上一版 AGENTS.md）一直累积保存在 bak/（见 lib/history.js）
   fs.writeFileSync(paths.master, content, 'utf8');
   const manifest = {
     generatedAt: new Date().toISOString(),

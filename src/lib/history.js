@@ -1,15 +1,20 @@
 'use strict';
-// 版本历史：每次写入通用记忆时在 <memoryDir>/history/ 下保存快照（FR-79：原 .history/ 改名），支持列表 / 读取 / 回滚 / 清理
+// 版本历史（FR-79 / FR-80）：每次写入通用记忆时把上一版 / 新一版 AGENTS.md 存到 <memoryDir>/bak/
+// 目录布局：bak/AGENTS-<id>.md（该版 AGENTS.md 内容）+ bak/meta/<id>.json（元数据）+ bak/index.json（索引）
+// 历次版本一直累积、不自动清理（historyKeep <= 0 表示永不清理），可随时在版本历史中对比 / 回滚到任意版本
 // 全部本地文件，不引入数据库，不上传任何服务器
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-function historyDir(memoryDir) { return path.join(memoryDir, 'history'); }
+function historyDir(memoryDir) { return path.join(memoryDir, 'bak'); }
+function metaDir(memoryDir) { return path.join(historyDir(memoryDir), 'meta'); }
 function indexPath(memoryDir) { return path.join(historyDir(memoryDir), 'index.json'); }
+function versionPath(memoryDir, id) { return path.join(historyDir(memoryDir), `AGENTS-${id}.md`); }
+function metaPath(memoryDir, id) { return path.join(metaDir(memoryDir), `${id}.json`); }
 function isValidId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]+$/.test(id); }
 
-function initHistory(memoryDir) { fs.mkdirSync(historyDir(memoryDir), { recursive: true }); }
+function initHistory(memoryDir) { fs.mkdirSync(metaDir(memoryDir), { recursive: true }); }
 
 function makeVersionId(memoryDir, now) {
   const d = now instanceof Date && !isNaN(d_getTime(now)) ? now : new Date();
@@ -17,7 +22,7 @@ function makeVersionId(memoryDir, now) {
   const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
   for (let i = 0; i < 20; i++) {
     const id = `${stamp}-${crypto.randomBytes(2).toString('hex')}`;
-    if (!fs.existsSync(path.join(historyDir(memoryDir), id))) return id;
+    if (!fs.existsSync(versionPath(memoryDir, id))) return id;
   }
   return `${stamp}-${crypto.randomBytes(4).toString('hex')}`;
 }
@@ -59,18 +64,20 @@ function writeIndex(memoryDir, list) {
   fs.writeFileSync(indexPath(memoryDir), JSON.stringify(sortDesc(list), null, 2), 'utf8');
 }
 
-// index.json 损坏或缺失时，从各版本子目录的 meta.json 重建
+// index.json 损坏或缺失时，从 bak/meta/*.json 重建
 function rebuildIndex(memoryDir) {
-  const dir = historyDir(memoryDir);
+  const dir = metaDir(memoryDir);
   let entries = [];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return []; }
   const list = [];
   for (const e of entries) {
-    if (!e.isDirectory() || !isValidId(e.name)) continue;
+    if (!e.isFile() || !/\.json$/i.test(e.name)) continue;
+    const id = e.name.replace(/\.json$/i, '');
+    if (!isValidId(id)) continue;
     try {
-      const meta = JSON.parse(fs.readFileSync(path.join(dir, e.name, 'meta.json'), 'utf8'));
-      list.push(normalizeMeta(meta, e.name));
-    } catch (e2) { /* 跳过损坏目录 */ }
+      const meta = JSON.parse(fs.readFileSync(path.join(dir, e.name), 'utf8'));
+      list.push(normalizeMeta(meta, id));
+    } catch (e2) { /* 跳过损坏 meta */ }
   }
   const sorted = sortDesc(list);
   try { writeIndex(memoryDir, sorted); } catch (e3) { /* ignore */ }
@@ -90,17 +97,15 @@ function listVersions(memoryDir) {
   }
 }
 
-// 创建一个版本快照：写 <id>/AGENTS.md + meta.json，并更新 index.json
+// 创建一个版本快照：写 bak/AGENTS-<id>.md + bak/meta/<id>.json，并更新 bak/index.json
 function createSnapshot(memoryDir, content, meta) {
   if (typeof content !== 'string') throw new Error('createSnapshot 缺少内容');
   initHistory(memoryDir);
   const m = normalizeMeta(meta);
   const id = makeVersionId(memoryDir, m.createdAt ? new Date(m.createdAt) : new Date());
-  const dir = path.join(historyDir(memoryDir), id);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'AGENTS.md'), content, 'utf8');
+  fs.writeFileSync(versionPath(memoryDir, id), content, 'utf8');
   m.id = id;
-  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(m, null, 2), 'utf8');
+  fs.writeFileSync(metaPath(memoryDir, id), JSON.stringify(m, null, 2), 'utf8');
   const list = listVersions(memoryDir);
   list.unshift(m);
   writeIndex(memoryDir, list);
@@ -109,20 +114,21 @@ function createSnapshot(memoryDir, content, meta) {
 
 function readVersion(memoryDir, id) {
   if (!isValidId(id)) return null;
-  const dir = path.join(historyDir(memoryDir), id);
   try {
-    const content = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    const content = fs.readFileSync(versionPath(memoryDir, id), 'utf8');
     let meta;
-    try { meta = normalizeMeta(JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')), id); }
+    try { meta = normalizeMeta(JSON.parse(fs.readFileSync(metaPath(memoryDir, id), 'utf8')), id); }
     catch (e) { meta = normalizeMeta({ id }); }
     meta.id = id;
     return { meta, content };
   } catch (e) { return null; }
 }
 
-// 清理：保留最新 keep 个未置顶版本 + 全部置顶版本；永不删除当前（最新）版本
+// 清理：keep <= 0 表示永不清理（FR-80：历次版本一直累积）；keep > 0 时保留最新 keep 个未置顶版本 + 全部置顶版本，永不删除当前（最新）版本
 function pruneVersions(memoryDir, keep) {
-  const limit = Number.isFinite(Number(keep)) && Number(keep) > 0 ? Math.floor(Number(keep)) : 30;
+  const k = Number(keep);
+  if (!Number.isFinite(k) || k <= 0) return { removed: [] };
+  const limit = Math.floor(k);
   const list = listVersions(memoryDir);
   if (list.length <= limit) return { removed: [] };
   const keepIds = new Set([list[0].id]);
@@ -135,14 +141,15 @@ function pruneVersions(memoryDir, keep) {
   const remaining = [];
   for (const v of list) {
     if (keepIds.has(v.id)) { remaining.push(v); continue; }
-    try { fs.rmSync(path.join(historyDir(memoryDir), v.id), { recursive: true, force: true }); } catch (e) { /* ignore */ }
+    try { fs.rmSync(versionPath(memoryDir, v.id), { force: true }); } catch (e) { /* ignore */ }
+    try { fs.rmSync(metaPath(memoryDir, v.id), { force: true }); } catch (e) { /* ignore */ }
     removed.push(v.id);
   }
   if (removed.length) writeIndex(memoryDir, remaining);
   return { removed };
 }
 
-// 写入通用记忆：先确保当前主文件（若被手动改过）有快照 -> 写新版本 -> 原子写主文件 -> 清理旧版本
+// 写入通用记忆：先把上一版 / 当前主文件存成 bak 版本 -> 写新版本 -> 原子写主文件
 // 任一步失败都不会覆盖主文件；返回新版本 { id, meta }
 function writeWithHistory(opts) {
   const { memoryDir, masterPath, content, meta, keep } = opts || {};
@@ -157,10 +164,10 @@ function writeWithHistory(opts) {
     let latestContent = null;
     if (latest) { const v = readVersion(memoryDir, latest.id); latestContent = v ? v.content : null; }
     if (latestContent !== current) {
-      // EX-6：主文件与最新版本不一致（用户手动改过 / 旧版本升级），先保存当前内容
+      // EX-6：主文件与最新版本不一致（用户手动改过 / 旧版本升级），先把当前（上一版）内容存进 bak
       createSnapshot(memoryDir, current, {
         trigger: 'snapshot', usedAI: false, model: null,
-        note: '整理前自动快照（主文件与最新版本不一致）',
+        note: '整理前自动保存上一版（主文件与最新版本不一致）',
         createdAt: new Date(Date.now() - 1000).toISOString(),
         agentCount: meta && meta.agentCount, fileCount: meta && meta.fileCount
       });
@@ -175,11 +182,12 @@ function writeWithHistory(opts) {
     fs.renameSync(tmp, masterPath);
   } catch (e) {
     // 主文件写入失败：撤销刚创建的新版本，保持历史与主文件一致
-    try { fs.rmSync(path.join(historyDir(memoryDir), snap.id), { recursive: true, force: true }); } catch (e2) { /* ignore */ }
+    try { fs.rmSync(versionPath(memoryDir, snap.id), { force: true }); } catch (e2) { /* ignore */ }
+    try { fs.rmSync(metaPath(memoryDir, snap.id), { force: true }); } catch (e2) { /* ignore */ }
     try { writeIndex(memoryDir, listVersions(memoryDir).filter((v) => v.id !== snap.id)); } catch (e3) { /* ignore */ }
     throw e;
   }
-  try { pruneVersions(memoryDir, keep || (meta && meta.keep) || 30); } catch (e) { /* 清理失败不影响写入 */ }
+  try { pruneVersions(memoryDir, keep === undefined ? (meta && meta.keep) : keep); } catch (e) { /* 清理失败不影响写入 */ }
   return snap;
 }
 
@@ -209,7 +217,7 @@ function rollbackTo(opts) {
   return { ok: true, version: snap, repointed };
 }
 
-// 更换存放目录时迁移版本历史（FR-35）：复制旧 history/ 中目标不存在的版本子目录，
+// 更换存放目录时迁移版本历史（FR-35）：复制旧目录 bak/ 中目标不存在的版本文件（AGENTS-*.md 与 meta/*.json），
 // 不覆盖目标已有版本，合并后重建 index.json；旧目录历史保留不删
 function migrateHistory(oldMemoryDir, newMemoryDir) {
   if (!oldMemoryDir || !newMemoryDir) return { ok: false, error: '缺少目录' };
@@ -222,14 +230,19 @@ function migrateHistory(oldMemoryDir, newMemoryDir) {
     return { ok: true, copied: 0, total: listVersions(newMemoryDir).length, skipped: true };
   }
   try {
-    fs.mkdirSync(dst, { recursive: true });
+    fs.mkdirSync(metaDir(newMemoryDir), { recursive: true });
     let copied = 0;
     const entries = fs.readdirSync(src, { withFileTypes: true });
     for (const e of entries) {
-      if (!e.isDirectory() || !isValidId(e.name)) continue;
+      if (!e.isFile()) continue;
+      const m = e.name.match(/^AGENTS-(.+)\.md$/);
+      if (!m || !isValidId(m[1])) continue;
       const to = path.join(dst, e.name);
       if (fs.existsSync(to)) continue; // 目标已有同版本，不覆盖
-      fs.cpSync(path.join(src, e.name), to, { recursive: true });
+      fs.copyFileSync(path.join(src, e.name), to);
+      const metaFrom = path.join(src, 'meta', `${m[1]}.json`);
+      const metaTo = metaPath(newMemoryDir, m[1]);
+      if (fs.existsSync(metaFrom) && !fs.existsSync(metaTo)) fs.copyFileSync(metaFrom, metaTo);
       copied++;
     }
     const merged = rebuildIndex(newMemoryDir);
@@ -240,6 +253,6 @@ function migrateHistory(oldMemoryDir, newMemoryDir) {
 }
 
 module.exports = {
-  historyDir, initHistory, createSnapshot, listVersions, readVersion, rebuildIndex,
+  historyDir, metaDir, indexPath, versionPath, metaPath, initHistory, createSnapshot, listVersions, readVersion, rebuildIndex,
   pruneVersions, writeWithHistory, rollbackTo, migrateHistory
 };

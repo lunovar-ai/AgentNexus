@@ -126,8 +126,8 @@ function startWizard() {
   $('#inApiKey').type = 'password';
   $('#inModelCustom').value = '';
   $('#defaultDirHint').textContent =
-    '默认存放在系统「文档」目录下的 AgentMemoryHub 文件夹（' +
-    (S.info.platform === 'win32' ? '%USERPROFILE%\\Documents\\AgentMemoryHub' : '~/Documents/AgentMemoryHub') +
+    '默认存放在系统「文档」目录下的 AgentNexus 文件夹（' +
+    (S.info.platform === 'win32' ? '%USERPROFILE%\\Documents\\AgentNexus' : '~/Documents/AgentNexus') +
     '）：在访达 / 资源管理器里直接可见，方便随时打开和编辑，也会被系统备份。也可以点「更改位置…」改成任意文件夹。';
   $('#dirPath').textContent = S.wiz.memoryDir;
   $('#step4Path').textContent = S.wiz.memoryDir;

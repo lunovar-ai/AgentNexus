@@ -523,6 +523,22 @@ function registerIpc() {
     return { ok: true, version: r.version, repointed: r.repointed, masterPath: ctx.masterPath, agents: switcher.listStatus(ctx) };
   });
 
+  // FR-83：删除单个版本（先移入系统废纸篓，可恢复）与从废纸篓恢复
+  ipcMain.handle('history:delete', async (_e, id) => {
+    const cfg = getConfig();
+    try {
+      return await history.deleteVersion({ memoryDir: cfg.memoryDir, id, trashOpts: { trashItem: (p) => shell.trashItem(p) } });
+    } catch (e) { return { ok: false, error: '删除版本失败：' + ((e && e.message) || e) }; }
+  });
+
+  ipcMain.handle('history:restore', async (_e, opts) => {
+    const cfg = getConfig();
+    const o = opts || {};
+    try {
+      return await history.restoreVersion({ memoryDir: cfg.memoryDir, id: o.id, trashPath: o.trashPath, meta: o.meta, trashOpts: { trashItem: (p) => shell.trashItem(p) } });
+    } catch (e) { return { ok: false, error: '恢复版本失败：' + ((e && e.message) || e) }; }
+  });
+
   // 两版本行级 diff（FR-4）：fromId 为旧版本，toId 为新版本
   ipcMain.handle('history:diff', (_e, opts) => {
     const o = opts || {};

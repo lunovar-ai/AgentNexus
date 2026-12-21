@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('api', {
   historyRead: (id) => ipcRenderer.invoke('history:read', id),
   historyDiff: (fromId, toId) => ipcRenderer.invoke('history:diff', { fromId, toId }),
   historyRollback: (id) => ipcRenderer.invoke('history:rollback', id),
+  historyDelete: (id) => ipcRenderer.invoke('history:delete', id),
+  historyRestore: (payload) => ipcRenderer.invoke('history:restore', payload || {}),
   nativeRead: (id, filePath) => ipcRenderer.invoke('native:read', { id, filePath }),
   nativeSave: (id, content, opts) => ipcRenderer.invoke('native:save', Object.assign({ id, content }, opts || {})),
   scheduleGet: () => ipcRenderer.invoke('schedule:get'),

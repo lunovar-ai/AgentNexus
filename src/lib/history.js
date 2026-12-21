@@ -281,7 +281,38 @@ function migrateHistory(oldMemoryDir, newMemoryDir) {
   }
 }
 
+// 删除单个版本（FR-83）：把 bak/AGENTS-<id>.md 移入系统废纸篓（可还原），并从 .history-index.json 移除记录；绝不永久删除
+async function deleteVersion(opts) {
+  const { memoryDir, id, trashOpts } = opts || {};
+  if (!memoryDir || !isValidId(id)) return { ok: false, error: '版本不存在：' + id };
+  const file = versionPath(memoryDir, id);
+  if (!fs.existsSync(file)) return { ok: false, error: '版本不存在：' + id };
+  const trash = require('./trash');
+  const r = await trash.moveToTrash(file, trashOpts || {});
+  if (!r.ok) return { ok: false, error: r.error || '移入废纸篓失败' };
+  try {
+    const cur = loadIndexRaw(memoryDir) || [];
+    writeIndex(memoryDir, cur.filter((m) => m && m.id !== id));
+  } catch (e) { /* ignore */ }
+  return { ok: true, id, fileName: path.basename(file), trash: { from: r.from, to: r.to, trashDir: r.trashDir, platform: r.platform } };
+}
+
+// 从废纸篓恢复被删除的版本（FR-83）：还原 bak/AGENTS-<id>.md 并恢复元数据
+async function restoreVersion(opts) {
+  const { memoryDir, id, trashPath, meta, trashOpts } = opts || {};
+  if (!memoryDir || !isValidId(id)) return { ok: false, error: '版本不存在：' + id };
+  if (!trashPath) return { ok: false, error: '缺少废纸篓路径，无法恢复' };
+  const trash = require('./trash');
+  const to = versionPath(memoryDir, id);
+  const r = trash.restoreFromTrash(String(trashPath), to, trashOpts || {});
+  if (!r.ok) return { ok: false, error: r.error || '恢复失败' };
+  const m = Object.assign({}, meta || {}, { id });
+  if (!m.createdAt) { const d = parseVersionId(id); m.createdAt = d ? d.toISOString() : new Date().toISOString(); }
+  try { mergeIndex(memoryDir, [m]); } catch (e) { /* ignore */ }
+  return { ok: true, id, restored: { from: r.from, to: r.to } };
+}
+
 module.exports = {
   historyDir, indexPath, versionPath, formatVersionId, parseVersionId, initHistory, createSnapshot, listVersions, readVersion,
-  mergeIndex, rebuildIndex: listVersions, pruneVersions, writeWithHistory, rollbackTo, migrateHistory
+  mergeIndex, rebuildIndex: listVersions, pruneVersions, writeWithHistory, rollbackTo, migrateHistory, deleteVersion, restoreVersion
 };

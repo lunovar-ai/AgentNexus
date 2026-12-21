@@ -184,11 +184,14 @@ function migrateMemoryLayout(memoryDir) {
     out.skillBackups++;
   }
 
-  // 4) README.txt 若还是旧版说明（不含 bak/），刷新为新布局说明
+  // 4) README.txt 若还是旧版说明（旧标题 AgentMemoryHub / 仍提到 history/ / 没写「本地版本备份」），刷新为新布局说明
   const readmePath = path.join(memoryDir, 'README.txt');
   try {
-    if (fs.existsSync(readmePath) && !fs.readFileSync(readmePath, 'utf8').includes('bak/')) {
-      fs.writeFileSync(readmePath, cfgLib.memoryReadmeText(), 'utf8');
+    if (fs.existsSync(readmePath)) {
+      const cur = fs.readFileSync(readmePath, 'utf8');
+      if (cur.includes('AgentMemoryHub') || cur.includes('history/') || !cur.includes('本地版本备份')) {
+        fs.writeFileSync(readmePath, cfgLib.memoryReadmeText(), 'utf8');
+      }
     }
   } catch (e) { /* ignore */ }
   return out;

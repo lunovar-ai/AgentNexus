@@ -3406,7 +3406,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     wf('AGENTS-20261217-manual.snapshot.md', '# 手动快照');
     wf('bak/mcp/claude/a.json', '{}');
     wf('bak/skills/demo-1/SKILL.md', '---\nname: demo\n---\n');
-    wf('README.txt', 'AgentMemoryHub · 通用全局记忆文件夹\n\nAGENTS.md    通用全局记忆主文件\n');
+    wf('README.txt', 'AgentMemoryHub · 通用全局记忆文件夹\n\nAGENTS.md    通用全局记忆主文件\nhistory/     本地版本快照\nbak/         备份文件\n');
     const m1 = layout.migrateMemoryLayout(mh);
     const lv = history.listVersions(mh);
     const bakTop = fs.readdirSync(path.join(mh, 'bak')).sort();
@@ -3421,7 +3421,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && lv.find((v) => v.id === '20261218-1955').trigger === 'legacy'
       && history.readVersion(mh, '20261218-1955').content === '# 旧备份 1'
       && bakTop.every((n) => n === 'index.json' || n === 'meta' || /^AGENTS-.+\.md$/.test(n))
-      && /bak\//.test(fs.readFileSync(path.join(mh, 'README.txt'), 'utf8')) && !/history\//.test(fs.readFileSync(path.join(mh, 'README.txt'), 'utf8')),
+      && /AgentNexus · 通用全局记忆文件夹/.test(fs.readFileSync(path.join(mh, 'README.txt'), 'utf8')) && /本地版本备份/.test(fs.readFileSync(path.join(mh, 'README.txt'), 'utf8')) && !/history\//.test(fs.readFileSync(path.join(mh, 'README.txt'), 'utf8')),
       JSON.stringify({ m1, bakTop, ids: lv.map((v) => v.id) }));
     const m2 = layout.migrateMemoryLayout(mh);
     ok('AC-75 再次迁移幂等', m2.ok === true && m2.versions === 0 && m2.mcpBackups === 0 && m2.skillBackups === 0 && m2.legacy === 0, JSON.stringify(m2));

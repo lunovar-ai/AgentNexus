@@ -17,7 +17,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 
 ### v2.0 新增
 
-- **版本历史（本地）**：每次整理 / 回滚 / 手动保存前，都会把上一版 `AGENTS.md` 原样存进 `<memoryDir>/bak/`（`bak/AGENTS-<版本ID>.md` + `bak/meta/<版本ID>.json` + `bak/index.json`），不上传云端；根目录只保留当前 `AGENTS.md` 一个主文件。历次版本一直累积、不自动删除，可随时在版本历史中对比或回滚到任意版本。
+- **版本历史（本地）**：每次整理 / 回滚 / 手动保存前，都会把上一版 `AGENTS.md` 原样存进 `<memoryDir>/bak/AGENTS-<修改时间>.md`（如 `AGENTS-2026-12-18_203747.md`，文件名即保存时间），不上传云端；根目录只保留当前 `AGENTS.md` 一个主文件。历次版本一直累积、不自动删除，可随时在版本历史中对比或回滚到任意版本；版本元数据（触发方式 / 模型 / 脱敏统计 / 置顶 / 备注）存于隐藏文件 `.history-index.json`，丢失时按 `bak/` 文件名自动重建。
 - **左右两屏 diff**：任选两个版本对比，行级高亮（新增绿 / 删除红 / 修改黄），两屏行号对齐；可随时「回滚到此版本」（回滚会生成新版本，不删除任何历史）。
 - **敏感信息脱敏**：发往模型前与写入通用版前都会脱敏 —— 手机号（含 +86 与国际号码）、座机、邮箱、身份证（18 位校验位 / 15 位）、银行卡（Luhn 校验）、API Key / Token（`sk-`、`ghp_`、`AKIA`、`Bearer`、私钥块、`password=` 等赋值）、姓名、学校、公司；占位符 `<TYPE_n>`（同一原文复用同一占位符）。**本机路径不脱敏**（供 Agent 执行任务使用）。整理前展示「将脱敏 N 处」清单（类型 / 行号 / 打码预览），完成后展示脱敏报告；`meta.json` 只存类型统计与打码预览，不存原文。支持在设置里自定义敏感姓名 / 正则（`config.redact.customNames` / `customRegex`），命中即自动替换。
 - **API Key 本机加密存储**：API Key 用 AES-256-GCM 加密为 `apiKeyEnc`（`enc:v2:`），加密密钥保存在应用数据目录的 `api-key.key`（权限 0600，仅当前用户可读），不再明文写入 `config.json`；**完全不再访问 macOS 钥匙串 / `safeStorage`**，重建或更新 App 后仍可直接解密，不会再弹出钥匙串授权或「找不到钥匙串」提示。旧版明文 `apiKey` 自动迁移；旧版钥匙串密文 `enc:v1:` 不再读取，升级后在设置里重新输入一次 API Key 即可（之后一直使用本机加密）。界面只显示末 4 位打码。
@@ -88,9 +88,9 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 
 文件夹内只保留一个 `AGENTS.md`（通用全局记忆主文件，可直接编辑），以及 `sources.json`（来源清单）、`README.txt`；同级两个固定子目录：
 
-- `bak/`：**只放 AGENTS.md 的历次版本** —— `bak/AGENTS-<版本ID>.md`（上一版原文，一直累积不自动删除）+ `bak/meta/<版本ID>.json`（触发方式 / 模型 / 脱敏统计等元数据）+ `bak/index.json`；在「版本历史」中可对比任意两个版本并回滚到任意版本。
+- `bak/`：**只放 AGENTS.md 的历次版本** —— `AGENTS-<YYYY-MM-DD_HHmmss>.md`（文件名即修改时间，如 `AGENTS-2026-12-18_203747.md`，一直累积不自动删除；同一秒重名加 `-2`）；在「版本历史」中可对比任意两个版本并回滚到任意版本。版本元数据集中放在隐藏文件 `.history-index.json`（可删，删了会按 `bak/` 文件名重建版本列表）。
 
-旧布局（`.history/`、`history/`、根目录 `*.bak-*` / `*.snapshot.md`、`bak/mcp/`、`bak/skills/`）会在启动或更换目录时自动迁移：旧版本与旧备份文件统一转成 `bak/AGENTS-<id>.md` 版本，MCP / Skills 备份移回 `MCP/.backups/`、`Skills/.backups/`，不丢数据。
+旧布局（`.history/`、`history/`、根目录 `*.bak-*` / `*.snapshot.md`、`bak/meta/`、`bak/index.json`、`bak/mcp/`、`bak/skills/`）会在启动或更换目录时自动迁移：旧版本与旧备份文件统一转成 `bak/AGENTS-<修改时间>.md` 版本，MCP / Skills 备份移回 `MCP/.backups/`、`Skills/.backups/`，不丢数据。
 
 > 旧目录名 `~/Documents/AgentMemoryHub` 会在启动时自动改名为 `~/Documents/AgentNexus` 并重新指向各 Agent 入口（`MARKER` 标记保持 `managed-by: AgentMemoryHub` 不变，兼容已生效的软链 / 副本）。
 
@@ -190,8 +190,8 @@ AgentNexus/
 │   ├── merger.js        AI 合并（OpenAI 兼容接口）+ 国产模型预设（localMerge 仅保留导出兼容，不参与整理）
 │   ├── redactor.js      脱敏规则引擎（占位符复用、打码预览）
 │   ├── secrets.js       API Key 加解密封装（本机密钥文件 AES-256-GCM，兼容迁移旧 safeStorage 密文）
-│   ├── history.js       本地版本历史（bak/AGENTS-<id>.md 版本、列表、回滚、对比，一直累积不自动清理）
-│   ├── layout.js        记忆目录布局与自动迁移（AgentMemoryHub → AgentNexus 改名、旧版本 / 旧备份导入 bak/，FR-79 / FR-80）
+│   ├── history.js       本地版本历史（bak/AGENTS-<修改时间>.md 版本、列表、回滚、对比，一直累积不自动清理）
+│   ├── layout.js        记忆目录布局与自动迁移（AgentMemoryHub → AgentNexus 改名、旧版本 / 旧备份导入 bak/ 带时间文件名，FR-79 ~ FR-81）
 │   ├── diff.js          行级 diff（两屏对齐）
 │   ├── native.js        单 Agent 自带记忆读写（不碰通用版）
 │   ├── consolidate.js   整理编排（脱敏 → AI/本地 → 写版本 → 清待整理标记 + 互斥锁）

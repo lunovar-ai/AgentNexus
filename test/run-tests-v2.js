@@ -70,7 +70,7 @@ console.log('== AC-1 版本快照 ==');
   ok('AC-1 两次写入产生 2 个版本目录', history.listVersions(memoryDir).length === 2, JSON.stringify(history.listVersions(memoryDir).map((v) => v.id)));
   const newest = history.readVersion(memoryDir, v2.id);
   ok('AC-1 最新版本 AGENTS.md 与主文件逐字节一致', !!newest && newest.content === fs.readFileSync(masterPath, 'utf8'));
-  const rootEntries = fs.readdirSync(memoryDir).filter((n) => n !== 'bak');
+  const rootEntries = fs.readdirSync(memoryDir).filter((n) => n !== 'bak' && n !== '.history-index.json');
   ok('AC-1 根目录只保留 AGENTS.md（无 .bak 文件）', rootEntries.length === 1 && rootEntries[0] === 'AGENTS.md', JSON.stringify(rootEntries));
   ok('AC-1 v1 内容未被覆盖', history.readVersion(memoryDir, v1.id).content === doc('第一版'));
   fs.rmSync(home, { recursive: true, force: true });
@@ -93,7 +93,7 @@ console.log('== AC-2 版本列表 ==');
   ok('AC-2 返回 3 条', list.length === 3);
   ok('AC-2 按 createdAt 倒序', list[0].id === ids[2] && list[1].id === ids[1] && list[2].id === ids[0], JSON.stringify(list.map((v) => v.id)));
   ok('AC-2 每条含 trigger/usedAI/model/redactions', list.every((v) => typeof v.trigger === 'string' && typeof v.usedAI === 'boolean' && typeof v.model === 'string' && v.redactions && typeof v.redactions.total === 'number'));
-  fs.writeFileSync(path.join(memoryDir, 'bak', 'index.json'), '{broken', 'utf8');
+  fs.writeFileSync(path.join(memoryDir, '.history-index.json'), '{broken', 'utf8');
   const rebuilt = history.listVersions(memoryDir);
   ok('AC-2 index 损坏时从 meta.json 重建', rebuilt.length === 3 && rebuilt[0].id === ids[2], JSON.stringify(rebuilt.map((v) => v.id)));
   fs.rmSync(home, { recursive: true, force: true });
@@ -302,8 +302,8 @@ console.log('== AC-9 脱敏报告 ==');
     memoryDir, masterPath, content: doc(r.text), scan: { agents: [] },
     meta: baseMeta({ redactions: summary.redactions, redactionPreview: summary.redactionPreview })
   });
-  const metaRaw = fs.readFileSync(path.join(memoryDir, 'bak', 'meta', w.id + '.json'), 'utf8');
-  ok('AC-9 meta.json 含类型统计与打码预览且不含任何原始敏感值',
+  const metaRaw = fs.readFileSync(path.join(memoryDir, '.history-index.json'), 'utf8');
+  ok('AC-9 版本元数据索引含类型统计与打码预览且不含任何原始敏感值',
     summary.redactions.total === r.total && rawValues.every((v) => !metaRaw.includes(v)) && metaRaw.includes('138****5678'),
     metaRaw.slice(0, 300));
   fs.rmSync(home, { recursive: true, force: true });
@@ -3372,7 +3372,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       JSON.stringify([clSt && clSt.surface, coSt && coSt.surface]));
   }
 
-  console.log('== AC-75 记忆目录布局统一：bak/ 统一保存历次 AGENTS.md 版本 + 自动迁移 ==');
+  console.log('== AC-75 记忆目录布局统一：bak/ 只放带修改时间的 AGENTS 历次版本 + 自动迁移 ==');
   {
     const root = path.join(__dirname, '..');
     const layout = require('../src/lib/layout');
@@ -3382,19 +3382,25 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     const v1 = history.writeWithHistory({ memoryDir, masterPath, content: doc('第一版'), scan: { agents: [] }, meta: baseMeta({ trigger: 'first', createdAt: '2026-12-17T01:00:00.000Z' }) });
     const v2 = history.writeWithHistory({ memoryDir, masterPath, content: doc('第二版'), scan: { agents: [] }, meta: baseMeta({ createdAt: '2026-12-17T02:00:00.000Z' }) });
     const bakEntries = fs.readdirSync(path.join(memoryDir, 'bak')).sort();
-    ok('AC-75 版本快照写入 <memoryDir>/bak/AGENTS-<id>.md + bak/meta/<id>.json + bak/index.json，不生成 history/ 或 .history/',
+    ok('AC-75 版本快照写入 <memoryDir>/bak/AGENTS-<YYYY-MM-DD_HHmmss>.md，bak/ 里只有 AGENTS 文件，元数据在隐藏索引 .history-index.json',
       history.historyDir(memoryDir) === path.join(memoryDir, 'bak')
+      && /^\d{4}-\d{2}-\d{2}_\d{6}$/.test(v1.id) && /^\d{4}-\d{2}-\d{2}_\d{6}$/.test(v2.id)
       && fs.existsSync(path.join(memoryDir, 'bak', `AGENTS-${v1.id}.md`))
-      && fs.existsSync(path.join(memoryDir, 'bak', 'meta', `${v1.id}.json`))
-      && fs.existsSync(path.join(memoryDir, 'bak', 'index.json'))
       && fs.readFileSync(path.join(memoryDir, 'bak', `AGENTS-${v1.id}.md`), 'utf8') === doc('第一版')
       && history.readVersion(memoryDir, v2.id).content === doc('第二版')
+      && fs.existsSync(path.join(memoryDir, '.history-index.json'))
+      && !fs.existsSync(path.join(memoryDir, 'bak', 'meta')) && !fs.existsSync(path.join(memoryDir, 'bak', 'index.json'))
       && !fs.existsSync(path.join(memoryDir, 'history')) && !fs.existsSync(path.join(memoryDir, '.history'))
-      && bakEntries.every((n) => n === 'index.json' || n === 'meta' || /^AGENTS-.+\.md$/.test(n)),
+      && bakEntries.length === 2 && bakEntries.every((n) => /^AGENTS-\d{4}-\d{2}-\d{2}_\d{6}(-\d+)?\.md$/.test(n)),
       JSON.stringify(bakEntries));
     ok('AC-75 历次版本一直累积不自动清理（historyKeep 默认 0，pruneVersions 不删除）',
       cfgDefaults.historyKeep === 0 && history.pruneVersions(memoryDir, 0).removed.length === 0 && history.listVersions(memoryDir).length === 2,
       JSON.stringify({ keep: cfgDefaults.historyKeep, versions: history.listVersions(memoryDir).map((v) => v.id) }));
+    fs.rmSync(path.join(memoryDir, '.history-index.json'));
+    const rebuilt = history.listVersions(memoryDir);
+    ok('AC-75 隐藏索引丢失时按 bak/ 文件名重建版本列表（时间取自文件名）',
+      rebuilt.length === 2 && rebuilt[0].id === v2.id && rebuilt[1].id === v1.id && fs.existsSync(path.join(memoryDir, '.history-index.json')),
+      JSON.stringify(rebuilt.map((v) => v.id)));
 
     const mh = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-layout-'));
     const wf = (rel, content) => { const p = path.join(mh, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); return p; };
@@ -3402,6 +3408,9 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     wf('history/old-v1/AGENTS.md', '# 旧版 v1');
     wf('history/old-v1/meta.json', JSON.stringify({ id: 'old-v1', createdAt: '2026-12-17T01:00:00.000Z', trigger: 'first', usedAI: true, model: 'm', agentCount: 1, fileCount: 1 }));
     wf('history/index.json', JSON.stringify([{ id: 'old-v1', createdAt: '2026-12-17T01:00:00.000Z', trigger: 'first', usedAI: true, model: 'm', agentCount: 1, fileCount: 1 }]));
+    wf('bak/AGENTS-20261218-203747-7873.md', '# 旧 v122 版本');
+    wf('bak/meta/20261218-203747-7873.json', JSON.stringify({ id: '20261218-203747-7873', createdAt: '2026-12-18T12:37:47.095Z', trigger: 'manual', usedAI: true, model: 'm', agentCount: 2, fileCount: 3 }));
+    wf('bak/index.json', JSON.stringify([{ id: '20261218-203747-7873', createdAt: '2026-12-18T12:37:47.095Z', trigger: 'manual', usedAI: true, model: 'm', agentCount: 2, fileCount: 3 }]));
     wf('bak/AGENTS.md.bak-20261218-1955', '# 旧备份 1');
     wf('AGENTS-20261217-manual.snapshot.md', '# 手动快照');
     wf('bak/mcp/claude/a.json', '{}');
@@ -3410,19 +3419,24 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     const m1 = layout.migrateMemoryLayout(mh);
     const lv = history.listVersions(mh);
     const bakTop = fs.readdirSync(path.join(mh, 'bak')).sort();
-    ok('AC-75 迁移：旧 history/ 版本与旧备份导入 bak/AGENTS-<id>.md、bak/mcp|skills 移回 MCP/.backups 与 Skills/.backups、README 刷新',
-      m1.ok === true && m1.versions === 1 && m1.legacy === 2
-      && fs.existsSync(path.join(mh, 'bak', 'AGENTS-old-v1.md')) && fs.existsSync(path.join(mh, 'bak', 'meta', 'old-v1.json'))
-      && fs.existsSync(path.join(mh, 'bak', 'AGENTS-20261218-1955.md')) && fs.existsSync(path.join(mh, 'bak', 'AGENTS-20261217-manual.md'))
+    ok('AC-75 迁移：旧 history / 旧命名版本 / 旧备份统一转成 bak/AGENTS-<修改时间>.md，bak/mcp|skills 移回原位，README 刷新',
+      m1.ok === true && m1.versions === 2 && m1.legacy === 2
+      && fs.existsSync(path.join(mh, 'bak', 'AGENTS-2026-12-17_090000.md'))
+      && fs.existsSync(path.join(mh, 'bak', 'AGENTS-2026-12-18_203747.md'))
+      && fs.existsSync(path.join(mh, 'bak', 'AGENTS-2026-12-18_195500.md'))
+      && fs.existsSync(path.join(mh, 'bak', 'AGENTS-2026-12-17_000000.md'))
       && !fs.existsSync(path.join(mh, 'history')) && !fs.existsSync(path.join(mh, 'bak', 'mcp')) && !fs.existsSync(path.join(mh, 'bak', 'skills'))
+      && !fs.existsSync(path.join(mh, 'bak', 'meta')) && !fs.existsSync(path.join(mh, 'bak', 'index.json'))
+      && fs.existsSync(path.join(mh, '.history-index.json'))
       && fs.existsSync(path.join(mh, 'MCP', '.backups', 'claude', 'a.json')) && fs.existsSync(path.join(mh, 'Skills', '.backups', 'demo-1', 'SKILL.md'))
       && fs.readFileSync(path.join(mh, 'AGENTS.md'), 'utf8') === '# 当前全局记忆\n- 不要动'
-      && lv.length === 3 && lv.some((v) => v.id === 'old-v1') && lv.some((v) => v.id === '20261218-1955') && lv.some((v) => v.id === '20261217-manual')
-      && lv.find((v) => v.id === '20261218-1955').trigger === 'legacy'
-      && history.readVersion(mh, '20261218-1955').content === '# 旧备份 1'
-      && bakTop.every((n) => n === 'index.json' || n === 'meta' || /^AGENTS-.+\.md$/.test(n))
+      && lv.length === 4 && lv.some((v) => v.id === '2026-12-17_090000' && v.trigger === 'first' && v.model === 'm')
+      && lv.some((v) => v.id === '2026-12-18_203747' && v.agentCount === 2)
+      && lv.some((v) => v.id === '2026-12-18_195500' && v.trigger === 'legacy')
+      && history.readVersion(mh, '2026-12-18_195500').content === '# 旧备份 1'
+      && bakTop.length === 4 && bakTop.every((n) => /^AGENTS-\d{4}-\d{2}-\d{2}_\d{6}(-\d+)?\.md$/.test(n))
       && /AgentNexus · 通用全局记忆文件夹/.test(fs.readFileSync(path.join(mh, 'README.txt'), 'utf8')) && /本地版本备份/.test(fs.readFileSync(path.join(mh, 'README.txt'), 'utf8')) && !/history\//.test(fs.readFileSync(path.join(mh, 'README.txt'), 'utf8')),
-      JSON.stringify({ m1, bakTop, ids: lv.map((v) => v.id) }));
+      JSON.stringify({ m1, bakTop, ids: lv.map((v) => v.id + '|' + v.trigger) }));
     const m2 = layout.migrateMemoryLayout(mh);
     ok('AC-75 再次迁移幂等', m2.ok === true && m2.versions === 0 && m2.mcpBackups === 0 && m2.skillBackups === 0 && m2.legacy === 0, JSON.stringify(m2));
 

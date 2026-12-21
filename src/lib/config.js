@@ -70,14 +70,14 @@ function isWritable(dir) {
   } catch (e) { return false; }
 }
 
-// 默认存储位置推荐（跨平台统一，放在用户可见、好编辑、进备份的「文档」目录）：
-//  macOS  : ~/Documents/AgentNexus/              （Finder「文档」里直接可见；FR-80：旧名 AgentMemoryHub 启动时自动改名迁移）
-//  Windows: %USERPROFILE%\Documents\AgentNexus\ （资源管理器「文档」里直接可见；若文档被 OneDrive 重定向，用系统实际 Documents 路径）
+// 默认存储位置（FR-82：直接放在用户主目录下的 AgentNexus 文件夹）：
+//  macOS  : ~/AgentNexus/
+//  Windows: %USERPROFILE%\AgentNexus\
 // 开发模式（未打包）: <项目目录>/memory
+// 旧默认位置 ~/Documents/AgentNexus、~/Documents/AgentMemoryHub 会在启动时由 lib/layout.js migrateMemoryDirLocation 自动迁移过来
 function defaultMemoryDir({ platform, home, documentsDir, isPackaged, projectDir }) {
   if (!isPackaged) return path.join(projectDir, 'memory');
-  const docs = documentsDir || path.join(home, 'Documents');
-  return path.join(docs, 'AgentNexus');
+  return path.join(home, 'AgentNexus');
 }
 
 function memoryPaths(memoryDir) {

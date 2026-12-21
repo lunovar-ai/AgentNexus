@@ -157,10 +157,10 @@ function ensureLayout(memoryDir) {
 function getConfig() {
   const cfg = cfgLib.loadConfig(app.getPath('userData'));
   if (!cfg.memoryDir) cfg.memoryDir = DEFAULT_MEM_DIR;
-  // FR-80：旧默认目录名 AgentMemoryHub → AgentNexus（改名 / 合并后更新配置，并 repoint 已生效的通用记忆入口）
+  // FR-80 / FR-82：旧默认目录位置（~/Documents/AgentMemoryHub、~/Documents/AgentNexus）→ ~/AgentNexus（迁移后更新配置，并 repoint 已生效的通用记忆入口）
   let dirRenamed = false;
   try {
-    const rn = layoutLib.migrateMemoryDirName(cfg.memoryDir);
+    const rn = layoutLib.migrateMemoryDirLocation(cfg.memoryDir, HOME);
     if (rn && rn.ok && rn.dir && rn.dir !== cfg.memoryDir) {
       cfg.memoryDir = rn.dir;
       dirRenamed = true;

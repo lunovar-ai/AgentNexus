@@ -6,7 +6,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 
 ## 功能
 
-- **首次使用向导**：4 步完成 —— ① 配置 API Key（DeepSeek / 通义千问 / Kimi / 智谱 GLM / 豆包 / MiniMax / 硅基流动 / OpenAI / 任意 OpenAI 兼容接口；模型为**下拉框**，只列官方当前支持并标注推荐的模型）② 选择存放位置（默认系统「文档」下的 AgentNexus 文件夹）③ 扫描并整理（展示检测到的 Agent 与记忆文件清单；**点击任意文件可弹窗查看内容**，也可用系统默认应用打开；只生成预览，**点「下一步」才写入 AGENTS.md**）④ 询问是否切换为全局通用记忆
+- **首次使用向导**：4 步完成 —— ① 配置 API Key（DeepSeek / 通义千问 / Kimi / 智谱 GLM / 豆包 / MiniMax / 硅基流动 / OpenAI / 任意 OpenAI 兼容接口；模型为**下拉框**，只列官方当前支持并标注推荐的模型）② 选择存放位置（默认用户主目录下的 `~/AgentNexus` 文件夹）③ 扫描并整理（展示检测到的 Agent 与记忆文件清单；**点击任意文件可弹窗查看内容**，也可用系统默认应用打开；只生成预览，**点「下一步」才写入 AGENTS.md**）④ 询问是否切换为全局通用记忆
 - **步骤条可点击任意跳转**：4 个步骤随时可点；但第 4 步「切换启用」必须前 3 步全部完成，否则会弹出提示说明还缺哪一步
 - **界面**：复古像素印刷风（奶油纸底 + 墨紫描边 + 硬投影 + 点阵背景），与像素复古图标统一；全应用悬浮反馈统一为上浮 1px + 硬投影加深；主界面采用左侧导航栏（记忆管理 / Skill 管理 / MCP 管理）；各 Agent 使用官方图标（`assets/agents/`，离线本地资源）：记忆管理卡片、Skill 安装 Agent 行（仅图标，共享目录保留文字，两者之间用细竖线分隔）、Skill 详情来源表与 MCP 图标墙统一使用（共享目录不渲染图标）
 - **自动扫描**：覆盖 27 个全球主流 Agent 的全局记忆路径（见下表），**默认只展示已检测到安装（或已有记忆）的 Agent，用户安装对应 Agent 后自动出现**；跳过空文件与通用记忆本身，自动去重。Codex 的 CLI 与桌面版官方已合并为一个应用、共用 `~/.codex`，这里只保留一个 **Codex** 条目，并在卡片名称旁标注本机安装形态（`CLI + 桌面版` / `仅 CLI` / `仅桌面版`）；Claude Code、GitHub Copilot 同样标注安装形态（各自 CLI 与桌面版共用 `~/.claude` / `~/.copilot`）。已跟随 2026 官方改名：Grok Build 桌面版（原 Cursor）、Grok Build TUI（原 Grok CLI）、Devin Desktop（原 Windsurf）、WorkBuddy Code（原 CodeBuddy）、Antigravity（原 Gemini CLI）、TRAE、Qoder IDE，条目 id 全部不变
@@ -76,12 +76,12 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 
 > 已停用的旧模型名（如 `deepseek-chat` / `deepseek-reasoner` / `gpt-4o-mini` / `qwen-turbo` / `qwen3.5-plus` / `moonshot-v1-*` / `kimi-k2*` / `glm-4*` / `doubao-1-5-*` / `abab*` 等）在读取旧配置时会自动迁移到当前可用模型（见 `lib/merger.js` 的 `migrateModel`）。模型列表集中在 `lib/merger.js` 的 `PROVIDERS`，官方更新后改这里即可。
 
-## 默认存放位置（系统「文档」目录）
+## 默认存放位置（用户主目录 `~/AgentNexus`）
 
 | 系统 | 默认存放位置 | 说明 |
 |---|---|---|
-| macOS | `~/Documents/AgentNexus/` | 访达「文档」里直接可见，方便查看和编辑，会被 Time Machine 备份 |
-| Windows | `%USERPROFILE%\Documents\AgentNexus\` | 资源管理器「文档」里直接可见（使用系统实际 Documents 路径，兼容 OneDrive 重定向） |
+| macOS | `~/AgentNexus/` | 用户主目录下，访达里直接可见，方便查看和编辑，会被 Time Machine 备份 |
+| Windows | `%USERPROFILE%\AgentNexus\` | 用户主目录下，资源管理器里直接可见 |
 | 开发模式 | `<项目目录>/memory/` | 未打包运行时 |
 
 可在首次向导或「设置 → 更改位置…」改为任意文件夹；更改后自动把各 Agent 入口重新指向新位置。
@@ -92,7 +92,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 
 旧布局（`.history/`、`history/`、根目录 `*.bak-*` / `*.snapshot.md`、`bak/meta/`、`bak/index.json`、`bak/mcp/`、`bak/skills/`）会在启动或更换目录时自动迁移：旧版本与旧备份文件统一转成 `bak/AGENTS-<修改时间>.md` 版本，MCP / Skills 备份移回 `MCP/.backups/`、`Skills/.backups/`，不丢数据。
 
-> 旧目录名 `~/Documents/AgentMemoryHub` 会在启动时自动改名为 `~/Documents/AgentNexus` 并重新指向各 Agent 入口（`MARKER` 标记保持 `managed-by: AgentMemoryHub` 不变，兼容已生效的软链 / 副本）。
+> 旧默认位置 `~/Documents/AgentMemoryHub`、`~/Documents/AgentNexus` 会在启动时自动迁移到 `~/AgentNexus`（目标已存在则合并、不覆盖）并重新指向各 Agent 入口；`MARKER` 标记保持 `managed-by: AgentMemoryHub` 不变，兼容已生效的软链 / 副本。
 
 配置保存在系统用户数据目录：macOS `~/Library/Application Support/AgentNexus/config.json`，Windows `%APPDATA%\AgentNexus\config.json`（仅本机；旧 `AgentMemoryHub` 用户数据目录在启动时自动改名迁移，`api-key.key` 一并迁移）。API Key 用 AES-256-GCM 加密后以 `apiKeyEnc`（`enc:v2:`）保存，密钥文件为同目录下的 `api-key.key`（权限 0600），不写明文、完全不访问系统钥匙串；旧版明文 `apiKey` 会自动迁移，旧版 `enc:v1:` 请在设置里重新输入一次。设置界面与向导每次打开都不会回显已保存的 Key（只显示末 4 位打码），留空保存则保持原 Key 不变。
 

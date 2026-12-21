@@ -3115,7 +3115,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && /app\.setName\('AgentNexus'\)/.test(mainSrc) && /<title>AgentNexus<\/title>/.test(htmlSrc)
       && /side-name">AgentNexus/.test(htmlSrc)
       && /AgentNexus\/2\.0/.test(readSrc(root, 'src/lib/skill-market.js')) && /AgentNexus\/2\.0/.test(readSrc(root, 'src/lib/mcp-market.js'))
-      && /path\.join\(docs, 'AgentNexus'\)/.test(readSrc(root, 'src/lib/config.js'))
+      && /path\.join\(home, 'AgentNexus'\)/.test(readSrc(root, 'src/lib/config.js'))
       && /'AgentNexus'\)/.test(mainSrc));
   }
 
@@ -3453,62 +3453,75 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && /bak\//.test(htmlSrc) && !/\.history\//.test(htmlSrc));
   }
 
-  console.log('== AC-76 目录改名 AgentNexus + 旧目录自动迁移 ==');
+  console.log('== AC-76 用户数据目录改名 AgentNexus ==');
+  {
+    const root = path.join(__dirname, '..');
+    const mainSrc = readSrc(root, 'main.js');
+    ok('AC-76 main.js userData 目录为 AgentNexus，并在 setPath 前把旧 AgentMemoryHub 用户数据目录改名过来',
+      /path\.join\(app\.getPath\('appData'\), 'AgentNexus'\)/.test(mainSrc)
+      && /renameSync\(OLD_UD, NEW_UD\)/.test(mainSrc) && mainSrc.indexOf('renameSync(OLD_UD, NEW_UD)') < mainSrc.indexOf("app.setPath('userData'"));
+  }
+
+  console.log('== AC-78 默认记忆目录 ~/AgentNexus + 旧默认位置自动迁移 ==');
   {
     const root = path.join(__dirname, '..');
     const layout = require('../src/lib/layout');
     const cfgLib = require('../src/lib/config');
     const mainSrc = readSrc(root, 'main.js');
     const wizardSrc = readSrc(root, 'src/renderer/js/features/wizard.js');
-    const docs = '/tmp/docs-x';
-    ok('AC-76 defaultMemoryDir 默认目录为 Documents/AgentNexus',
-      cfgLib.defaultMemoryDir({ platform: 'darwin', home: '/tmp/h', documentsDir: docs, isPackaged: true, projectDir: '/tmp/p' }) === path.join(docs, 'AgentNexus'),
-      cfgLib.defaultMemoryDir({ platform: 'darwin', home: '/tmp/h', documentsDir: docs, isPackaged: true, projectDir: '/tmp/p' }));
-    ok('AC-76 main.js userData 目录为 AgentNexus，并在 setPath 前把旧 AgentMemoryHub 用户数据目录改名过来',
-      /path\.join\(app\.getPath\('appData'\), 'AgentNexus'\)/.test(mainSrc)
-      && /renameSync\(OLD_UD, NEW_UD\)/.test(mainSrc) && mainSrc.indexOf('renameSync(OLD_UD, NEW_UD)') < mainSrc.indexOf("app.setPath('userData'"));
-    ok('AC-76 main.js getConfig 调用 migrateMemoryDirName 并 repoint，wizard 文案为 AgentNexus',
-      /layoutLib\.migrateMemoryDirName\(cfg\.memoryDir\)/.test(mainSrc)
+    ok('AC-78 defaultMemoryDir 默认目录为 ~/AgentNexus（不再用 Documents）',
+      cfgLib.defaultMemoryDir({ platform: 'darwin', home: '/tmp/h', documentsDir: '/tmp/docs', isPackaged: true, projectDir: '/tmp/p' }) === path.join('/tmp/h', 'AgentNexus')
+      && cfgLib.defaultMemoryDir({ platform: 'win32', home: 'C:\\Users\\x', documentsDir: 'C:\\Users\\x\\Documents', isPackaged: true, projectDir: 'C:\\p' }) === path.join('C:\\Users\\x', 'AgentNexus'),
+      cfgLib.defaultMemoryDir({ platform: 'darwin', home: '/tmp/h', documentsDir: '/tmp/docs', isPackaged: true, projectDir: '/tmp/p' }));
+    ok('AC-78 main.js getConfig 调用 migrateMemoryDirLocation(cfg.memoryDir, HOME) 并 repoint，wizard 文案为 ~/AgentNexus',
+      /layoutLib\.migrateMemoryDirLocation\(cfg\.memoryDir, HOME\)/.test(mainSrc)
       && /repoint\(ctxOf\(cfg\)\)/.test(mainSrc)
-      && /Documents\/AgentNexus/.test(wizardSrc) && !/AgentMemoryHub/.test(wizardSrc));
+      && /~\/AgentNexus/.test(wizardSrc) && !/Documents\/AgentNexus/.test(wizardSrc) && !/AgentMemoryHub/.test(wizardSrc));
 
-    const rh = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-rename-'));
-    const oldDir = path.join(rh, 'Documents', 'AgentMemoryHub');
-    fs.mkdirSync(path.join(oldDir, 'bak', 'meta'), { recursive: true });
-    fs.writeFileSync(path.join(oldDir, 'AGENTS.md'), '# 当前\n', 'utf8');
-    fs.writeFileSync(path.join(oldDir, 'bak', 'AGENTS-v1.md'), '# v1\n', 'utf8');
-    const r1 = layout.migrateMemoryDirName(oldDir);
-    const newDir = path.join(rh, 'Documents', 'AgentNexus');
-    ok('AC-76 migrateMemoryDirName 把 Documents/AgentMemoryHub 改名为 Documents/AgentNexus，内容完整',
-      r1.renamed === true && r1.dir === newDir && !fs.existsSync(oldDir)
-      && fs.readFileSync(path.join(newDir, 'AGENTS.md'), 'utf8') === '# 当前\n'
-      && fs.existsSync(path.join(newDir, 'bak', 'AGENTS-v1.md')),
+    const mk = (home, rel, content) => { const p = path.join(home, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); return p; };
+    const h1 = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-home1-'));
+    const old1 = path.join(h1, 'Documents', 'AgentNexus');
+    mk(h1, 'Documents/AgentNexus/AGENTS.md', '# 当前\n');
+    mk(h1, 'Documents/AgentNexus/bak/AGENTS-2026-12-18_203747.md', '# v\n');
+    const r1 = layout.migrateMemoryDirLocation(old1, h1);
+    const t1 = path.join(h1, 'AgentNexus');
+    ok('AC-78 migrateMemoryDirLocation 把 ~/Documents/AgentNexus 改名为 ~/AgentNexus，内容完整',
+      r1.ok === true && r1.moved === true && r1.dir === t1 && !fs.existsSync(old1)
+      && fs.readFileSync(path.join(t1, 'AGENTS.md'), 'utf8') === '# 当前\n'
+      && fs.existsSync(path.join(t1, 'bak', 'AGENTS-2026-12-18_203747.md')),
       JSON.stringify(r1));
-    const r2 = layout.migrateMemoryDirName(newDir);
-    ok('AC-76 已是 AgentNexus 时 migrateMemoryDirName 幂等', r2.renamed === false && r2.dir === newDir, JSON.stringify(r2));
-    const rh2 = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-rename2-'));
-    const o2 = path.join(rh2, 'Documents', 'AgentMemoryHub'); const n2 = path.join(rh2, 'Documents', 'AgentNexus');
-    fs.mkdirSync(o2, { recursive: true }); fs.mkdirSync(n2, { recursive: true });
-    fs.writeFileSync(path.join(o2, 'AGENTS.md'), '# 旧\n', 'utf8'); fs.writeFileSync(path.join(o2, 'only-old.txt'), 'x', 'utf8');
-    fs.writeFileSync(path.join(n2, 'AGENTS.md'), '# 新\n', 'utf8');
-    const r3 = layout.migrateMemoryDirName(o2);
-    ok('AC-76 目标 AgentNexus 已存在时合并旧目录：目标文件不被覆盖，旧独有文件并入',
-      r3.dir === n2 && r3.merged === true && fs.readFileSync(path.join(n2, 'AGENTS.md'), 'utf8') === '# 新\n'
-      && fs.existsSync(path.join(n2, 'only-old.txt')) && !fs.existsSync(o2),
+    const r1b = layout.migrateMemoryDirLocation(t1, h1);
+    ok('AC-78 已是 ~/AgentNexus 时幂等', r1b.moved === false && r1b.merged === false && r1b.dir === t1, JSON.stringify(r1b));
+
+    const h2 = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-home2-'));
+    const old2 = path.join(h2, 'Documents', 'AgentMemoryHub');
+    mk(h2, 'Documents/AgentMemoryHub/AGENTS.md', '# 旧名\n');
+    const r2 = layout.migrateMemoryDirLocation(old2, h2);
+    ok('AC-78 ~/Documents/AgentMemoryHub 同样迁移到 ~/AgentNexus',
+      r2.moved === true && r2.dir === path.join(h2, 'AgentNexus') && fs.existsSync(path.join(h2, 'AgentNexus', 'AGENTS.md')) && !fs.existsSync(old2),
+      JSON.stringify(r2));
+
+    const h3 = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-home3-'));
+    const old3 = path.join(h3, 'Documents', 'AgentNexus');
+    mk(h3, 'Documents/AgentNexus/AGENTS.md', '# 旧\n'); mk(h3, 'Documents/AgentNexus/only-old.txt', 'x');
+    mk(h3, 'AgentNexus/AGENTS.md', '# 新\n');
+    const r3 = layout.migrateMemoryDirLocation(old3, h3);
+    ok('AC-78 ~/AgentNexus 已存在时合并旧目录：目标文件不被覆盖，旧独有文件并入',
+      r3.merged === true && r3.dir === path.join(h3, 'AgentNexus')
+      && fs.readFileSync(path.join(h3, 'AgentNexus', 'AGENTS.md'), 'utf8') === '# 新\n'
+      && fs.existsSync(path.join(h3, 'AgentNexus', 'only-old.txt')) && !fs.existsSync(old3),
       JSON.stringify(r3));
 
-    // 目录改名后旧软链仍指向 AgentMemoryHub：repoint 应识别并改指向 AgentNexus
-    const rh3 = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-rename3-'));
-    const o3 = path.join(rh3, 'Documents', 'AgentMemoryHub');
-    fs.mkdirSync(o3, { recursive: true });
-    fs.writeFileSync(path.join(o3, 'AGENTS.md'), MARKER + '\n# 通用版\n', 'utf8');
-    fs.mkdirSync(path.join(rh3, '.claude'), { recursive: true });
-    fs.symlinkSync(path.join(o3, 'AGENTS.md'), path.join(rh3, '.claude', 'CLAUDE.md'));
-    const r4 = layout.migrateMemoryDirName(o3);
-    const ctx4 = switcher.makeCtx({ home: rh3, masterPath: path.join(r4.dir, 'AGENTS.md'), copyMode: false });
+    const h4 = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-home4-'));
+    const o4 = path.join(h4, 'Documents', 'AgentNexus');
+    mk(h4, 'Documents/AgentNexus/AGENTS.md', MARKER + '\n# 通用版\n');
+    fs.mkdirSync(path.join(h4, '.claude'), { recursive: true });
+    fs.symlinkSync(path.join(o4, 'AGENTS.md'), path.join(h4, '.claude', 'CLAUDE.md'));
+    const r4 = layout.migrateMemoryDirLocation(o4, h4);
+    const ctx4 = switcher.makeCtx({ home: h4, masterPath: path.join(r4.dir, 'AGENTS.md'), copyMode: false });
     const rep = switcher.repoint(ctx4);
-    ok('AC-76 目录改名后旧软链被 repoint 修复到新路径',
-      r4.renamed === true && fs.readlinkSync(path.join(rh3, '.claude', 'CLAUDE.md')) === path.join(r4.dir, 'AGENTS.md')
+    ok('AC-78 默认位置迁移后旧软链被 repoint 修复到 ~/AgentNexus/AGENTS.md',
+      r4.moved === true && fs.readlinkSync(path.join(h4, '.claude', 'CLAUDE.md')) === path.join(h4, 'AgentNexus', 'AGENTS.md')
       && rep.some((x) => x.id === 'claude' && x.ok),
       JSON.stringify(rep));
   }

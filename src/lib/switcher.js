@@ -24,9 +24,20 @@ function isOursLinkTarget(linkPath, ctx) {
   if (!path.isAbsolute(resolved)) resolved = path.resolve(path.dirname(linkPath), resolved);
   if (samePath(resolved, ctx.masterPath)) return true;
   if (samePath(resolved, legacyMaster(ctx.home))) return true;
-  // FR-80：记忆目录改名 AgentMemoryHub → AgentNexus 后，旧软链仍指向旧路径（已不存在）；把旧路径按新目录名换算后能对上主文件也算本工具入口，便于 repoint 修复
+  // FR-80 / FR-82：记忆目录改名或默认位置迁移后，旧软链仍指向旧路径（已不存在）；把旧路径换算到新位置后能对上主文件也算本工具入口，便于 repoint 修复
   const renamed = String(resolved).replace(/(^|[\\/])AgentMemoryHub([\\/]|$)/, '$1AgentNexus$2');
   if (renamed !== resolved && samePath(renamed, ctx.masterPath)) return true;
+  if (ctx.home) {
+    const home = ctx.home;
+    const legacyBases = [path.join(home, 'Documents', 'AgentMemoryHub'), path.join(home, 'Documents', 'AgentNexus')];
+    for (const base of legacyBases) {
+      const prefix = base + path.sep;
+      if (String(resolved).startsWith(prefix)) {
+        const alt = path.join(home, 'AgentNexus', String(resolved).slice(prefix.length));
+        if (samePath(alt, ctx.masterPath)) return true;
+      }
+    }
+  }
   const c = readSafe(resolved);
   if (c && c.includes(MARKER)) return true;
   return false;

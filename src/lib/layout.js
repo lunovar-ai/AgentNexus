@@ -79,17 +79,22 @@ function mergeMoveDir(srcDir, dstDir) {
   try { if (!fs.readdirSync(srcDir).length) fs.rmdirSync(srcDir); } catch (e3) { /* ignore */ }
 }
 
-// 目录改名（FR-80）：<parent>/AgentMemoryHub → <parent>/AgentNexus；目标已存在时合并旧目录（不覆盖目标已有文件）
-function migrateMemoryDirName(memoryDir) {
-  const out = { ok: true, dir: memoryDir, renamed: false, merged: false };
-  if (!memoryDir || typeof memoryDir !== 'string') return out;
-  if (path.basename(memoryDir) !== OLD_DIR_NAME) return out;
-  const target = path.join(path.dirname(memoryDir), NEW_DIR_NAME);
-  if (!fs.existsSync(memoryDir)) { if (fs.existsSync(target)) out.dir = target; return out; }
+// 默认目录位置迁移（FR-80 / FR-82）：旧默认位置 ~/Documents/AgentMemoryHub、~/Documents/AgentNexus → ~/AgentNexus
+// 目标不存在时整体改名；目标已存在时合并旧目录（不覆盖目标已有文件，冲突加序号）；只处理旧默认位置，用户自定义目录不动
+function migrateMemoryDirLocation(memoryDir, home) {
+  const out = { ok: true, dir: memoryDir, moved: false, merged: false };
+  if (!memoryDir || typeof memoryDir !== 'string' || !home) return out;
+  const rp = (p) => { try { return path.resolve(p); } catch (e) { return String(p); } };
+  const target = path.join(home, NEW_DIR_NAME);
+  const legacyDirs = [path.join(home, 'Documents', OLD_DIR_NAME), path.join(home, 'Documents', NEW_DIR_NAME)];
+  const isLegacy = legacyDirs.some((d) => rp(d) === rp(memoryDir));
+  if (!isLegacy || rp(memoryDir) === rp(target)) return out;
   try {
+    if (!fs.existsSync(memoryDir)) { if (fs.existsSync(target)) out.dir = target; return out; }
     if (!fs.existsSync(target)) {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.renameSync(memoryDir, target);
-      out.dir = target; out.renamed = true;
+      out.dir = target; out.moved = true;
       return out;
     }
     mergeMoveDir(memoryDir, target);
@@ -235,5 +240,5 @@ function migrateMemoryLayout(memoryDir) {
 
 module.exports = {
   OLD_DIR_NAME, NEW_DIR_NAME, bakDir, legacyHistoryDirs, isLegacyBackupName, legacyIdFromName, isReadableId, readableIdFromOld,
-  migrateMemoryDirName, migrateMemoryLayout
+  migrateMemoryDirLocation, migrateMemoryLayout
 };

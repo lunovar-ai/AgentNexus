@@ -138,11 +138,16 @@ function storeApiKey(cfg, plain) {
 }
 
 // FR-79：记忆目录布局迁移（.history/ → history/、根旧备份 → bak/、MCP/Skills .backups → bak/mcp|skills），每个目录只跑一次，幂等
+// 迁移失败不阻塞启动，且不记入已完成集合（下次 getConfig 会继续重试，迁移本身幂等）
 const layoutMigrated = new Set();
 function ensureLayout(memoryDir) {
   if (!memoryDir || layoutMigrated.has(memoryDir)) return;
-  try { layoutLib.migrateMemoryLayout(memoryDir); } catch (e) { /* 迁移失败不阻塞启动 */ }
-  layoutMigrated.add(memoryDir);
+  try {
+    layoutLib.migrateMemoryLayout(memoryDir);
+    layoutMigrated.add(memoryDir);
+  } catch (e) {
+    try { console.error('[layout] 记忆目录迁移失败：', (e && e.message) || e); } catch (e2) { /* ignore */ }
+  }
 }
 
 function getConfig() {

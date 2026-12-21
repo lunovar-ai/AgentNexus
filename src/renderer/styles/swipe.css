@@ -24,6 +24,10 @@
   transition: width .2s cubic-bezier(.2, .8, .2, 1); will-change: width;
 }
 .swipe-row.open .swipe-content { width: calc(100% - 104px); }
+/* 版本时间线卡片较高：左滑露出的删除按钮改紧凑尺寸（宽 64 / 高 42、垂直居中），露出宽度由 data-swipe-action-w="76" 控制 */
+.swipe-row[data-swipe-row="history"] .swipe-actions { width: 76px; padding: 2px 0 2px 8px; align-items: center; }
+.swipe-row[data-swipe-row="history"] .swipe-del { height: 42px; font-size: 12px; padding: 0 4px; }
+.swipe-row[data-swipe-row="history"].open .swipe-content { width: calc(100% - 76px); }
 .swipe-row.dragging .swipe-content { transition: none; }
 /* 滑动行内的卡片悬浮时禁止位移 / 投影，避免露出底下隐藏的删除按钮边框 */
 .swipe-row .swipe-content:hover { transform: none !important; box-shadow: none; }

@@ -7,15 +7,21 @@ let swipeConfirmTimer = null;
 let swipeConfirmBtn = null;
 let detailDelConfirmTimer = null;
 
+// 行级露出宽度：默认 104px；行上带 data-swipe-action-w 时用该值（版本时间线卡片较高，删除按钮改紧凑宽度）
+function swipeActionWidthOf(row) {
+  const w = row && row.dataset ? parseInt(row.dataset.swipeActionW, 10) : 0;
+  return w > 0 ? w : SWIPE_ACTION_W;
+}
+
 function swipeOffsetOf(row) {
   if (row && typeof row._swipeOffset === 'number') return row._swipeOffset;
-  return row && row.classList.contains('open') ? -SWIPE_ACTION_W : 0;
+  return row && row.classList.contains('open') ? -swipeActionWidthOf(row) : 0;
 }
 
 function setSwipeTransform(row, offset) {
   const content = row && row.querySelector('.swipe-content');
   if (!content) return;
-  const v = Math.max(-SWIPE_ACTION_W, Math.min(0, offset));
+  const v = Math.max(-swipeActionWidthOf(row), Math.min(0, offset));
   row._swipeOffset = v;
   // 内容宽度向左收窄，右侧露出删除按钮（避免把卡片文字裁掉半截）
   const reveal = Math.round(-v);
@@ -47,7 +53,7 @@ function openSwipeRow(row) {
   if (swipeOpenRow && swipeOpenRow !== row) closeSwipeRow(swipeOpenRow);
   row.classList.remove('dragging');
   row.classList.add('open');
-  setSwipeTransform(row, -SWIPE_ACTION_W);
+  setSwipeTransform(row, -swipeActionWidthOf(row));
   const del = row.querySelector('.swipe-del');
   if (del) del.tabIndex = 0;
   swipeOpenRow = row;
@@ -74,7 +80,8 @@ function startSwipeDrag(e, row) {
   const content = row.querySelector('.swipe-content');
   if (!content) return;
   const startX = e.clientX, startY = e.clientY;
-  const base = row.classList.contains('open') ? -SWIPE_ACTION_W : 0;
+  const w = swipeActionWidthOf(row);
+  const base = row.classList.contains('open') ? -w : 0;
   let dragging = false, cur = base;
   const onMove = (ev) => {
     const dx = ev.clientX - startX, dy = ev.clientY - startY;
@@ -87,14 +94,14 @@ function startSwipeDrag(e, row) {
       row.classList.add('dragging');
     }
     if (ev.cancelable) ev.preventDefault();
-    cur = Math.max(-SWIPE_ACTION_W, Math.min(0, base + dx));
+    cur = Math.max(-w, Math.min(0, base + dx));
     setSwipeTransform(row, cur);
   };
   const onUp = () => {
     cleanup();
     if (!dragging) return;
     row.classList.remove('dragging');
-    if (cur <= -SWIPE_ACTION_W / 2) openSwipeRow(row); else closeSwipeRow(row);
+    if (cur <= -w / 2) openSwipeRow(row); else closeSwipeRow(row);
     row._justDragged = Date.now();
   };
   const cleanup = () => {
@@ -119,13 +126,14 @@ function bindSwipeGestures() {
     closeAllSwipeRows(row);
     resetSwipeConfirm();
     const raw = e.deltaX * (e.deltaMode === 1 ? 16 : 1);
-    const next = Math.max(-SWIPE_ACTION_W, Math.min(0, swipeOffsetOf(row) - raw));
+    const rw = swipeActionWidthOf(row);
+    const next = Math.max(-rw, Math.min(0, swipeOffsetOf(row) - raw));
     row.classList.add('dragging');
     setSwipeTransform(row, next);
     clearTimeout(row._wheelTimer);
     row._wheelTimer = setTimeout(() => {
       row.classList.remove('dragging');
-      if (row._swipeOffset <= -SWIPE_ACTION_W / 2) openSwipeRow(row); else closeSwipeRow(row);
+      if (row._swipeOffset <= -swipeActionWidthOf(row) / 2) openSwipeRow(row); else closeSwipeRow(row);
     }, 120);
   }, { passive: false });
 

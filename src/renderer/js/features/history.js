@@ -49,7 +49,7 @@ function renderHistory() {
     const red = v.redactions && v.redactions.total ? ` · 脱敏 ${v.redactions.total} 处` : '';
     const meta = `${v.usedAI ? 'AI 整理 · ' + (v.model || '模型') : '旧版整理'} · ${v.agentCount || 0} Agent / ${v.fileCount || 0} 文件${red}`;
     // FR-83 / FR-84：删除按钮默认不显示，左滑（鼠标左拖或触控板双指左扫）才露出，与 Skill / MCP 一致
-    return `<div class="swipe-row" data-swipe-row="history" data-id="${esc(v.id)}">
+    return `<div class="swipe-row" data-swipe-row="history" data-swipe-action-w="76" data-id="${esc(v.id)}">
       <div class="swipe-actions">
         <button class="swipe-del" data-swipe-del="history" data-key="${esc(v.id)}" data-swipe-label="删除" data-confirm-label="确认删除" type="button" tabindex="-1" title="再次点击确认删除该版本，移入${trashWord()}（可还原）">删除</button>
       </div>

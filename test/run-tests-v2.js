@@ -3579,6 +3579,11 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && /historyNotice/.test(swipeSrc)
       && /#viewHistory \.tl-actions\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/.test(cssSrc)
       && /legacy:/.test(histSrc));
+    ok('AC-79 版本时间线左滑删除按钮为紧凑尺寸（露出 76px、按钮高 42px 垂直居中，不随卡片高度拉高）',
+      /data-swipe-action-w="76"/.test(histSrc)
+      && /function swipeActionWidthOf\(/.test(swipeSrc) && /swipeActionWidthOf\(row\)/.test(swipeSrc)
+      && /\.swipe-row\[data-swipe-row="history"\] \.swipe-actions\s*\{[^}]*width:\s*76px[^}]*align-items:\s*center/.test(cssSrc)
+      && /\.swipe-row\[data-swipe-row="history"\] \.swipe-del\s*\{[^}]*height:\s*42px/.test(cssSrc));
   }
 
   console.log(`\n全部通过：${passed} 项`);

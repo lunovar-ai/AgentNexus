@@ -5,6 +5,10 @@ const path = require('path');
 const crypto = require('crypto');
 const { AGENTS, MARKER, expandFiles, detectAgents } = require('./agents');
 const { isOurs, legacyMaster, exists } = require('./switcher');
+const { readCodexMemoriesDb } = require('./codex-memories');
+
+// read 规格里的 db 字段 → 只读导出器（FR-76：Codex stage1_outputs）
+const DB_LOADERS = { 'codex-memories': readCodexMemoriesDb };
 
 function sha1(s) { return crypto.createHash('sha1').update(s).digest('hex'); }
 
@@ -18,6 +22,31 @@ function scanMemories({ home, masterPath }) {
   for (const agent of AGENTS) {
     const files = [];
     for (const spec of agent.read || []) {
+      // db 规格：只读导出数据库里的自动记忆（伪文件，带 readOnly 标记，不进入「编辑自带记忆」可写列表）
+      if (spec.db) {
+        const loader = DB_LOADERS[spec.db];
+        let items = [];
+        if (loader) { try { items = loader(home) || []; } catch (e) { items = []; } }
+        for (const it of items) {
+          const content = String(it && it.content != null ? it.content : '').replace(/\r\n/g, '\n').trim();
+          if (!content) continue;
+          if (content.includes(MARKER)) continue;
+          const h = sha1(content.replace(/\s+/g, ' '));
+          if (seenHashes.has(h)) continue;
+          seenHashes.add(h);
+          files.push({
+            path: it.path,
+            label: it.label || spec.label || '自动记忆（DB）',
+            kind: it.kind || spec.kind || 'auto',
+            size: Buffer.byteLength(content, 'utf8'),
+            content,
+            readOnly: true
+          });
+          totalFiles++;
+          totalChars += content.length;
+        }
+        continue;
+      }
       const candidates = expandFiles(spec.spec, home);
       for (let file of candidates) {
         const base = path.basename(file);

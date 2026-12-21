@@ -64,6 +64,7 @@ function listNativeFiles(agentId, ctx) {
     const scan = scanMemories({ home: ctx.home, masterPath: ctx.masterPath });
     const found = (scan.agents || []).find((a) => a.id === agentId);
     for (const f of (found && found.files) || []) {
+      if (f.readOnly) continue; // FR-76：数据库只读导出的自动记忆（伪文件）不可编辑，不进入「编辑自带记忆」列表
       const rp = path.resolve(f.path);
       if (seen.has(rp)) continue;
       seen.add(rp);

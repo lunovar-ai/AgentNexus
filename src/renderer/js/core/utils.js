@@ -16,7 +16,7 @@ const AGENT_ICON_FILES = {
   junie: 'junie.svg', zed: 'zed.svg'
 };
 const AGENT_ICON_NAMES = {
-  claude: 'Claude Code', codex: 'Codex CLI', opencode: 'OpenCode', grok: 'Grok CLI',
+  claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', grok: 'Grok CLI',
   codebuddy: 'CodeBuddy', copilot: 'GitHub Copilot', 'workbuddy-ai': 'WorkBuddy 国际版',
   workbuddy: 'WorkBuddy 国内版', trae: 'Trae / TRAE CN', qoder: 'Qoder', zcode: 'Zcode',
   gemini: 'Gemini CLI', qwen: 'Qwen Code', iflow: 'iFlow CLI', cursor: 'Cursor',

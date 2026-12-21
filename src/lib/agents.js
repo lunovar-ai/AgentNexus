@@ -72,15 +72,16 @@ const AGENTS = [
     sw: { channel: 'direct', target: '~/.claude/CLAUDE.md' }
   },
   {
-    id: 'codex', name: 'Codex CLI', color: '#10A37F',
+    // FR-76（2026-12-21）：官方已把 Codex（CLI）与 Codex 桌面版合并为一个应用（本机桌面版为 ChatGPT.app，bundle id com.openai.codex，
+    // 内置 codex-cli），两者共用 ~/.codex（AGENTS.md / config.toml / skills / sessions / memories_v2），因此只保留这一个 Codex 条目。
+    id: 'codex', name: 'Codex', color: '#10A37F',
     detect: ['~/.codex'],
     read: [
       { spec: '~/.codex/AGENTS.md', label: '全局 AGENTS.md', kind: 'global' },
       { spec: '~/.codex/AGENTS.override.md', label: '全局覆盖 AGENTS.override.md', kind: 'global' },
-      { spec: '~/.codex/memories/memory_summary.md', label: '自动记忆摘要', kind: 'auto' },
-      { spec: '~/.codex/memories/MEMORY.md', label: '自动记忆索引', kind: 'auto' },
-      { spec: '~/.codex/memories_v2/memory_summary.md', label: '自动记忆摘要 v2', kind: 'auto' },
-      { spec: '~/.codex/memories_v2/MEMORY.md', label: '自动记忆索引 v2', kind: 'auto' }
+      { spec: '~/.codex/memories_v2/extensions/ad_hoc/*.md', label: '自动记忆 · ad-hoc 笔记', kind: 'auto', exclude: ['instructions.md'] },
+      { spec: '~/.codex/memories_v2/rollout_summaries/*.md', label: '自动记忆 · 会话摘要', kind: 'auto' },
+      { db: 'codex-memories', label: '自动记忆（DB）', kind: 'auto' }
     ],
     sw: { channel: 'aux', aux: '~/.codex/AGENTS.override.md', original: '~/.codex/AGENTS.md' }
   },
@@ -326,4 +327,55 @@ function detectAgents(home) {
   return out;
 }
 
-module.exports = { AGENTS, MARKER, expand, expandFiles, expandDirs, resolveSwitch, detectAgents };
+// 安装形态探测（FR-76）：只用于记忆管理卡片标注「CLI + 桌面版 / 仅 CLI / 仅桌面版」，不拆分成两个 Agent 条目。
+// 目前仅 Codex 需要（CLI 与桌面版官方已合并为一个应用、共用 ~/.codex）；其余 Agent 返回 null。
+// opts 可注入 platform / pathEnv / binDirs / appDirs（测试用）：提供 binDirs / appDirs 时完全替换默认候选目录。
+function detectSurfaces(agent, home, opts) {
+  if (!agent || agent.id !== 'codex') return null;
+  const o = opts || {};
+  const platform = o.platform || process.platform;
+  const h = home || '';
+  const expandP = (p) => (p === '~' ? h : (String(p).startsWith('~/') ? path.join(h, String(p).slice(2)) : String(p)));
+  const statOf = (p) => { try { return fs.statSync(p); } catch (e) { return null; } };
+  const isDir = (p) => { const st = statOf(p); return !!(st && st.isDirectory()); };
+  const isExec = (p) => {
+    const st = statOf(p);
+    if (!st || !st.isFile()) return false;
+    if (platform === 'win32') return true;
+    try { fs.accessSync(p, fs.constants.X_OK); return true; } catch (e) { return false; }
+  };
+
+  // CLI：PATH + 常见安装目录里的 codex 可执行文件
+  const cliNames = platform === 'win32' ? ['codex.exe', 'codex.cmd', 'codex.bat'] : ['codex'];
+  let binDirs;
+  if (Array.isArray(o.binDirs)) {
+    binDirs = o.binDirs.map(expandP);
+  } else {
+    const pathEnv = o.pathEnv === undefined ? (process.env.PATH || '') : String(o.pathEnv || '');
+    binDirs = pathEnv.split(path.delimiter).filter(Boolean);
+    if (platform === 'darwin') binDirs.push('/opt/homebrew/bin', '/usr/local/bin', '~/.local/bin', '~/bin');
+    else if (platform === 'win32') binDirs.push('~/AppData/Roaming/npm', '~/.local/bin');
+    else binDirs.push('/usr/local/bin', '~/.local/bin', '~/bin');
+    binDirs = binDirs.map(expandP);
+  }
+  const cli = binDirs.some((d) => cliNames.some((n) => isExec(path.join(d, n))));
+
+  // 桌面版：macOS 的 ChatGPT.app（合并后的 Codex 桌面端，bundle id com.openai.codex，内置 codex-cli）或旧 Codex.app；Windows 安装目录
+  let desktop = false;
+  if (platform === 'darwin') {
+    const appDirs = (Array.isArray(o.appDirs) ? o.appDirs : ['/Applications', '~/Applications']).map(expandP);
+    for (const dir of appDirs) {
+      const chat = path.join(dir, 'ChatGPT.app');
+      if (isDir(path.join(chat, 'Contents/Resources/codex-cli')) || statOf(path.join(chat, 'Contents/Resources/com.openai.codex.manifest'))) { desktop = true; break; }
+      if (isDir(path.join(dir, 'Codex.app', 'Contents/Resources'))) { desktop = true; break; }
+    }
+  } else if (platform === 'win32') {
+    const dirs = Array.isArray(o.appDirs) ? o.appDirs.map(expandP) : [path.join(h, 'AppData', 'Local', 'Programs')];
+    desktop = dirs.some((d) => isDir(path.join(d, 'Codex')) || isDir(path.join(d, 'ChatGPT')));
+  }
+
+  const label = cli && desktop ? 'CLI + 桌面版' : cli ? '仅 CLI' : desktop ? '仅桌面版' : '';
+  return { cli, desktop, label };
+}
+
+module.exports = { AGENTS, MARKER, expand, expandFiles, expandDirs, resolveSwitch, detectAgents, detectSurfaces };

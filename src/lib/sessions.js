@@ -200,7 +200,7 @@ function claudeRead(entry) {
   return { title, project, messages };
 }
 
-/* ---------------- Codex CLI ---------------- */
+/* ---------------- Codex（CLI + 桌面版共用 ~/.codex，FR-76） ---------------- */
 function codexList(home) {
   const dirs = [path.join(home, '.codex', 'sessions'), path.join(home, '.codex', 'archived_sessions')];
   const files = [];
@@ -768,7 +768,7 @@ function listSessions(agentId, opts) {
   if (!SUPPORTED.has(agentId)) {
     return {
       ok: true, agentId, name: meta.name, supported: false, sessions: [], total: 0,
-      note: '该 Agent 的会话保存在云端或专有数据库中，暂不支持在软件内查看与删除；目前支持 Claude Code、Codex CLI、Grok CLI、OpenCode、WorkBuddy 国际版 / 国内版、CodeBuddy、Gemini CLI、Qwen Code、iFlow CLI、Cline、Roo Code、Kilo Code、Continue、Amp、Factory Droid、GitHub Copilot 的本地会话记录'
+      note: '该 Agent 的会话保存在云端或专有数据库中，暂不支持在软件内查看与删除；目前支持 Claude Code、Codex、Grok CLI、OpenCode、WorkBuddy 国际版 / 国内版、CodeBuddy、Gemini CLI、Qwen Code、iFlow CLI、Cline、Roo Code、Kilo Code、Continue、Amp、Factory Droid、GitHub Copilot 的本地会话记录'
     };
   }
   let entries = [];

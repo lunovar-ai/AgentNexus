@@ -14,7 +14,7 @@ const trash = require('./trash');
 // toggle: null = 该 Agent 配置格式无原生启停字段；'enabled-false' / 'disabled-true' = 原生启停字段
 const MCP_AGENTS = [
   { id: 'claude', name: 'Claude Code', color: '#D97757', file: '~/.claude.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: true, builtinNames: [] },
-  { id: 'codex', name: 'Codex CLI', color: '#10A37F', file: '~/.codex/config.toml', format: 'toml', rootKey: 'mcp_servers', shape: 'codex', toggle: 'enabled-false', verified: true, builtinNames: ['node_repl', 'computer-use', 'computer_use', 'browser'] },
+  { id: 'codex', name: 'Codex', color: '#10A37F', file: '~/.codex/config.toml', format: 'toml', rootKey: 'mcp_servers', shape: 'codex', toggle: 'enabled-false', verified: true, builtinNames: ['node_repl', 'computer-use', 'computer_use', 'browser'] },
   { id: 'opencode', name: 'OpenCode', color: '#3B82F6', file: '~/.config/opencode/opencode.json', format: 'json', rootKey: 'mcp', shape: 'opencode', toggle: 'enabled-false', verified: true, builtinNames: [] },
   { id: 'copilot', name: 'GitHub Copilot', color: '#6E40C9', file: '~/.copilot/mcp-config.json', format: 'json', rootKey: 'mcpServers', shape: 'copilot', toggle: null, verified: true, builtinNames: [] },
   { id: 'codebuddy', name: 'CodeBuddy', color: '#06B6D4', file: '~/.codebuddy/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'workbuddy', toggle: 'disabled-true', verified: true, builtinNames: [] },

@@ -149,6 +149,7 @@
 /* ===================== Agent 官方图标 ===================== */
 .agent-ico { width: 18px; height: 18px; object-fit: contain; vertical-align: middle; flex-shrink: 0; display: inline-block; }
 .agent .name .agent-ico { width: 21px; height: 21px; }
+.agent .name .surface-badge { font-family: var(--font-sans); letter-spacing: 0; white-space: nowrap; font-weight: 600; }
 .skill-agents { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .skill-agent-icons { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .skill-agent-ico {

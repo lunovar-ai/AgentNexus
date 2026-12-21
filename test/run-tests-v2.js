@@ -3169,5 +3169,110 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && /#viewHistory \.tl-actions\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/.test(cssSrc));
   }
 
+  console.log('== AC-73 Codex 合并条目（CLI + 桌面版共用 ~/.codex） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const agentsLib = require('../src/lib/agents');
+    const skillsLib = require('../src/lib/skills');
+    const mcpLib = require('../src/lib/mcp');
+    const utilsSrc = readSrc(root, 'src/renderer/js/core/utils.js');
+    const memoryViewSrc = readSrc(root, 'src/renderer/js/features/memory-view.js');
+    const codexAgent = agentsLib.AGENTS.find((a) => a.id === 'codex');
+    const srcAll = walkSourceFiles(path.join(root, 'src'), ['.js', '.html', '.css']).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+    ok('AC-73 codex 条目 id 不变、名称统一为 Codex，Skill / MCP / 图标名称表同步且源码不再出现 Codex CLI',
+      !!codexAgent && codexAgent.name === 'Codex'
+      && skillsLib.SKILL_AGENTS.find((a) => a.id === 'codex').name === 'Codex'
+      && mcpLib.MCP_AGENTS.find((a) => a.id === 'codex').name === 'Codex'
+      && /codex:\s*'Codex'/.test(utilsSrc)
+      && !/Codex CLI/.test(srcAll),
+      JSON.stringify({ name: codexAgent && codexAgent.name, skill: skillsLib.SKILL_AGENTS.find((a) => a.id === 'codex').name, mcp: mcpLib.MCP_AGENTS.find((a) => a.id === 'codex').name }));
+
+    // ② 安装形态探测（只做卡片徽标，不拆卡片）
+    const h = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-codex-surface-'));
+    const wf = (home, rel, content) => { const p = path.join(home, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content || 'x', 'utf8'); return p; };
+    const sOpts = { platform: 'darwin', pathEnv: '', binDirs: ['~/.local/bin', '~/bin'], appDirs: ['~/Applications'] };
+    const sNone = agentsLib.detectSurfaces(codexAgent, h, sOpts);
+    const cliBin = wf(h, '.local/bin/codex', '#!/bin/sh\n'); fs.chmodSync(cliBin, 0o755);
+    const sCli = agentsLib.detectSurfaces(codexAgent, h, sOpts);
+    wf(h, 'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex', 'x');
+    const sBoth = agentsLib.detectSurfaces(codexAgent, h, sOpts);
+    fs.rmSync(cliBin);
+    const sDesk = agentsLib.detectSurfaces(codexAgent, h, sOpts);
+    ok('AC-73 detectSurfaces 识别 CLI / 桌面版并生成徽标文案（CLI + 桌面版 / 仅 CLI / 仅桌面版）',
+      sNone && sNone.cli === false && sNone.desktop === false && sNone.label === ''
+      && sCli.cli === true && sCli.desktop === false && sCli.label === '仅 CLI'
+      && sBoth.cli === true && sBoth.desktop === true && sBoth.label === 'CLI + 桌面版'
+      && sDesk.cli === false && sDesk.desktop === true && sDesk.label === '仅桌面版'
+      && agentsLib.detectSurfaces(agentsLib.AGENTS.find((a) => a.id === 'claude'), h, sOpts) === null,
+      JSON.stringify({ sNone, sCli, sBoth, sDesk }));
+    wf(h, '.codex/AGENTS.md', '# Codex 原记忆\n- 偏好中文');
+    wf(h, 'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex', 'x');
+    const sCtx = switcher.makeCtx({ home: h, masterPath: path.join(h, 'memory', 'AGENTS.md'), copyMode: false, platform: 'darwin', pathEnv: '', binDirs: ['~/.local/bin', '~/bin'], appDirs: ['~/Applications'] });
+    const sSt = switcher.listStatus(sCtx).filter((a) => a.id === 'codex');
+    ok('AC-73 listStatus 的 codex 条目带 surface.label 且仍只有 1 条 codex',
+      sSt.length === 1 && sSt[0].surface && sSt[0].surface.label === '仅桌面版' && sSt[0].name === 'Codex',
+      JSON.stringify(sSt.map((x) => ({ id: x.id, name: x.name, surface: x.surface }))));
+
+    // ③ 扫描夹具：真实 memories_v2 布局 + 排除项
+    const sh = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-codex-scan-'));
+    wf(sh, '.codex/AGENTS.md', '# Codex 全局\n- 偏好中文');
+    wf(sh, '.codex/memories_v2/extensions/ad_hoc/note.md', '# Ad-hoc note\n- 记住：周五交作业');
+    wf(sh, '.codex/memories_v2/extensions/ad_hoc/instructions.md', '# Ad-hoc notes\n## Instructions\n系统说明，不是用户记忆');
+    wf(sh, '.codex/memories_v2/rollout_summaries/s1.md', '# 摘要\n- 讨论了部署方案');
+    wf(sh, '.codex/memories_v2/phase2_workspace_diff.md', 'diff --git a/x b/x\n临时 diff');
+    wf(sh, '.codex/memories_v2/.codex-baseline/old.md', '# baseline 旧快照');
+    wf(sh, '.codex/memories_v2/.git/HEAD.md', 'ref: refs/heads/main');
+    const sMaster = path.join(sh, 'memory', 'AGENTS.md');
+    const scan1 = scanMemories({ home: sh, masterPath: sMaster });
+    const cx1 = scan1.agents.find((a) => a.id === 'codex');
+    ok('AC-73 Codex 扫描读取 AGENTS.md + ad-hoc 笔记 + rollout 摘要，排除系统说明 / 临时 diff / .git / baseline',
+      !!cx1 && cx1.name === 'Codex'
+      && cx1.files.some((f) => /\.codex\/AGENTS\.md$/.test(f.path))
+      && cx1.files.some((f) => /ad_hoc\/note\.md$/.test(f.path) && f.content.includes('周五交作业'))
+      && cx1.files.some((f) => /rollout_summaries\/s1\.md$/.test(f.path) && f.content.includes('部署方案'))
+      && !cx1.files.some((f) => /instructions\.md$|phase2_workspace_diff\.md$|\.codex-baseline|\.git\//.test(f.path))
+      && !cx1.files.some((f) => /系统说明|临时 diff|baseline 旧快照/.test(f.content)),
+      cx1 ? cx1.files.map((f) => f.label + ' :: ' + f.path.replace(sh, '~')).join(' ; ') : 'no codex');
+
+    // ④ stage1_outputs 只读 DB 导出（有行导出 / 空表无条目 / 不进入编辑自带记忆列表）
+    const { DatabaseSync } = require('node:sqlite');
+    const dbPath = path.join(sh, '.codex', 'memories_v2_1.sqlite');
+    const db = new DatabaseSync(dbPath);
+    db.exec('CREATE TABLE stage1_outputs (thread_id TEXT PRIMARY KEY, source_updated_at INTEGER NOT NULL, raw_memory TEXT NOT NULL, rollout_summary TEXT NOT NULL, rollout_slug TEXT, generated_at INTEGER NOT NULL, usage_count INTEGER, last_usage INTEGER, selected_for_phase2 INTEGER NOT NULL DEFAULT 0, selected_for_phase2_source_updated_at INTEGER)');
+    const ins = db.prepare('INSERT INTO stage1_outputs (thread_id, source_updated_at, raw_memory, rollout_summary, rollout_slug, generated_at) VALUES (?, ?, ?, ?, ?, ?)');
+    ins.run('t-001', 100, '原始记忆：用户在学 FastAPI 部署', '摘要：完成服务器部署练习', 'deploy-notes', 200);
+    db.close();
+    const scan2 = scanMemories({ home: sh, masterPath: sMaster });
+    const cx2 = scan2.agents.find((a) => a.id === 'codex');
+    const dbFile = cx2 && cx2.files.find((f) => f.label === '自动记忆（DB）');
+    ok('AC-73 stage1_outputs 有行时只读导出为「自动记忆（DB）」来源，内容含 raw_memory 与摘要',
+      !!dbFile && dbFile.readOnly === true && dbFile.kind === 'auto'
+      && dbFile.content.includes('用户在学 FastAPI 部署') && dbFile.content.includes('完成服务器部署练习')
+      && dbFile.path === dbPath,
+      JSON.stringify(dbFile && { path: dbFile.path, readOnly: dbFile.readOnly, head: dbFile.content.slice(0, 80) }));
+    const eh = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-codex-emptydb-'));
+    wf(eh, '.codex/AGENTS.md', '# Codex 空库测试');
+    const edb = new DatabaseSync(path.join(eh, '.codex', 'memories_v2_1.sqlite'));
+    edb.exec('CREATE TABLE stage1_outputs (thread_id TEXT PRIMARY KEY, source_updated_at INTEGER NOT NULL, raw_memory TEXT NOT NULL, rollout_summary TEXT NOT NULL, rollout_slug TEXT, generated_at INTEGER NOT NULL)');
+    edb.close();
+    let emptyErr = '';
+    let ecx = null;
+    try { ecx = scanMemories({ home: eh, masterPath: path.join(eh, 'memory', 'AGENTS.md') }).agents.find((a) => a.id === 'codex'); } catch (e) { emptyErr = String(e && e.message); }
+    ok('AC-73 空表 / 无 DB 不报错且不产生「自动记忆（DB）」条目',
+      !emptyErr && !!ecx && ecx.files.length === 1 && !ecx.files.some((f) => f.label === '自动记忆（DB）'),
+      emptyErr || (ecx ? ecx.files.map((f) => f.label).join(',') : 'no codex'));
+    const nCtx = switcher.makeCtx({ home: sh, masterPath: sMaster, copyMode: false, platform: 'darwin', pathEnv: '', binDirs: [], appDirs: [] });
+    const nl = nativeMem.listNativeFiles('codex', nCtx);
+    ok('AC-73 只读 DB 来源不进入「编辑自带记忆」文件列表（ad-hoc 笔记仍在）',
+      !!nl && nl.ok === true
+      && !nl.files.some((f) => f.label === '自动记忆（DB）' || f.readOnly)
+      && nl.files.some((f) => /ad_hoc\/note\.md$/.test(f.path)),
+      JSON.stringify(nl && nl.files.map((f) => f.label + ' :: ' + f.path.replace(sh, '~'))));
+
+    // ⑤ 渲染层：卡片名称旁渲染安装形态徽标
+    ok('AC-73 记忆管理卡片名称旁渲染安装形态徽标（surface.label，不拆卡片）',
+      /a\.surface\s*&&\s*a\.surface\.label/.test(memoryViewSrc) && /surface-badge/.test(memoryViewSrc));
+  }
+
   console.log(`\n全部通过：${passed} 项`);
 })();

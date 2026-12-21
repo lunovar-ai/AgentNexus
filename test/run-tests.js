@@ -55,7 +55,7 @@ ok('合并 prompt 含来源与要求', msgs.system.includes('个人记忆整理�
 // ---------- 2. 本地合并 + 文档 ----------
 console.log('== 合并 ==');
 const lm = localMerge(scan);
-ok('本地拼接包含各 Agent 标题', lm.body.includes('## Claude Code') && lm.body.includes('## Codex CLI'));
+ok('本地拼接包含各 Agent 标题', lm.body.includes('## Claude Code') && lm.body.includes('## Codex'));
 const doc = composeDocument(lm.body, { usedAI: false, model: 'local-merge', agentCount: scan.agents.length, fileCount: scan.totalFiles });
 ok('文档带 MARKER 与标题', doc.startsWith(MARKER) && doc.includes('# 全局记忆（通用版）'));
 ok('文档带来源统计', doc.includes(`来源：${scan.agents.length} 个 Agent`));

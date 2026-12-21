@@ -1,5 +1,5 @@
 'use strict';
-// 轻量 TOML 片段级读写（服务于 Codex CLI 的 ~/.codex/config.toml 中 [mcp_servers.<name>] 及其子表）
+// 轻量 TOML 片段级读写（服务于 Codex 的 ~/.codex/config.toml 中 [mcp_servers.<name>] 及其子表；CLI 与桌面版共用）
 // 只替换 / 追加 / 移除目标服务器的块，文件其余内容、注释与缩进原样保留；不依赖第三方库，可单测。
 // 支持的 TOML 子集：表头 [a.b."c"]、点分键、基本字符串 "..."、字面量字符串 '...'、数字、布尔、数组（可多行）、内联表 { k = v }、行尾注释。
 

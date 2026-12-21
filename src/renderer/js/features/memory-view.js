@@ -88,7 +88,7 @@ function renderDash() {
     else note = a.original === 'present' ? '正在使用自带全局记忆' : a.original === 'own' ? '原文件待还原' : '原本没有自带全局记忆';
     return `<div class="agent" data-agent-card="${esc(a.id)}" title="点击查看该 Agent 的本地会话记录">
       <div class="row1">
-        <div class="name">${agentIconImg(a.id, a.name)}${esc(a.name)}${dirtySet.has(a.id) ? ' <span class="badge amber" title="该 Agent 的自带记忆已编辑，尚未整理进通用版">待整理</span>' : ''}</div>
+        <div class="name">${agentIconImg(a.id, a.name)}${esc(a.name)}${a.surface && a.surface.label ? ` <span class="badge gray surface-badge" title="本机检测到的安装形态：${esc(a.surface.label)}（CLI 与桌面版共用 ~/.codex，合并为一个条目）">${esc(a.surface.label)}</span>` : ''}${dirtySet.has(a.id) ? ' <span class="badge amber" title="该 Agent 的自带记忆已编辑，尚未整理进通用版">待整理</span>' : ''}</div>
         <span class="badge ${isG ? 'green' : 'gray'}">${isG ? '通用版' : '自带'}</span>
       </div>
       <div class="target">${esc(a.target)}</div>

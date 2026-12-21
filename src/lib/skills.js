@@ -12,7 +12,7 @@ const existsL = trash.existsL;
 // verified: 2026-12-18 本机实测核对；其余为按各 Agent 公开约定整理的候选路径，目录存在才扫描
 const SKILL_AGENTS = [
   { id: 'claude', name: 'Claude Code', color: '#D97757', roots: ['~/.claude/skills'], verified: true },
-  { id: 'codex', name: 'Codex CLI', color: '#10A37F', roots: ['~/.codex/skills'], verified: true },
+  { id: 'codex', name: 'Codex', color: '#10A37F', roots: ['~/.codex/skills'], verified: true },
   { id: 'cursor', name: 'Cursor', color: '#111827', roots: ['~/.cursor/skills'], verified: false },
   { id: 'copilot', name: 'GitHub Copilot', color: '#6E40C9', roots: ['~/.copilot/skills'], verified: false },
   { id: 'gemini', name: 'Gemini CLI', color: '#4285F4', roots: ['~/.gemini/skills'], verified: false },

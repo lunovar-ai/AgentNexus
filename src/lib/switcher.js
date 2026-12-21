@@ -4,7 +4,7 @@
 // 原文件永不删除：direct 通道就地改名为 <原文件>.own；aux 通道原文件根本不动
 const fs = require('fs');
 const path = require('path');
-const { AGENTS, MARKER, resolveSwitch } = require('./agents');
+const { AGENTS, MARKER, resolveSwitch, detectSurfaces } = require('./agents');
 
 function legacyMaster(home) { return path.join(home, '.agent-memory', 'AGENTS.md'); }
 
@@ -57,6 +57,8 @@ function exists(p) {
 function statusOf(agent, ctx) {
   const sw = resolveSwitch(agent, ctx.home);
   if (!sw) return null;
+  // FR-76：Codex 卡片标注安装形态（CLI + 桌面版 / 仅 CLI / 仅桌面版），其余 Agent 为 null
+  const surface = detectSurfaces(agent, ctx.home, { platform: ctx.platform, pathEnv: ctx.pathEnv, binDirs: ctx.binDirs, appDirs: ctx.appDirs });
   if (sw.channel === 'aux') {
     const auxOurs = isOurs(sw.aux, ctx);
     const mode = auxOurs ? 'global' : 'native';
@@ -64,7 +66,7 @@ function statusOf(agent, ctx) {
       id: agent.id, name: agent.name, color: agent.color, channel: 'aux',
       mode, stale: auxOurs && ctx.copyMode === false && !linkPointsToMaster(sw.aux, ctx),
       target: sw.original, aux: sw.aux, original: sw.original && exists(sw.original) ? 'present' : 'none',
-      relevant: true
+      relevant: true, surface
     };
   }
   const t = sw.target;
@@ -83,7 +85,7 @@ function statusOf(agent, ctx) {
   return {
     id: agent.id, name: agent.name, color: agent.color, channel: 'direct',
     mode, stale: ours && ctx.copyMode === false && !linkPointsToMaster(t, ctx),
-    target: t, aux: null, original, relevant: true
+    target: t, aux: null, original, relevant: true, surface
   };
 }
 
@@ -159,11 +161,13 @@ function useNative(agent, ctx) {
   return { ok: true, already: true, target: t };
 }
 
-function makeCtx({ home, masterPath, copyMode }) {
+function makeCtx({ home, masterPath, copyMode, platform, pathEnv, binDirs, appDirs }) {
   return {
     home,
     masterPath,
-    copyMode: copyMode === undefined ? process.platform === 'win32' : !!copyMode
+    copyMode: copyMode === undefined ? process.platform === 'win32' : !!copyMode,
+    // 以下为可选的安装形态探测注入（FR-76，测试用）；不传时 detectSurfaces 用真实环境
+    platform, pathEnv, binDirs, appDirs
   };
 }
 

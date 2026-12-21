@@ -9,7 +9,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 - **首次使用向导**：4 步完成 —— ① 配置 API Key（DeepSeek / 通义千问 / Kimi / 智谱 GLM / 豆包 / MiniMax / 硅基流动 / OpenAI / 任意 OpenAI 兼容接口；模型为**下拉框**，只列官方当前支持并标注推荐的模型）② 选择存放位置（默认系统「文档」下的 AgentMemoryHub 文件夹）③ 扫描并整理（展示检测到的 Agent 与记忆文件清单；**点击任意文件可弹窗查看内容**，也可用系统默认应用打开；只生成预览，**点「下一步」才写入 AGENTS.md**）④ 询问是否切换为全局通用记忆
 - **步骤条可点击任意跳转**：4 个步骤随时可点；但第 4 步「切换启用」必须前 3 步全部完成，否则会弹出提示说明还缺哪一步
 - **界面**：复古像素印刷风（奶油纸底 + 墨紫描边 + 硬投影 + 点阵背景），与像素复古图标统一；全应用悬浮反馈统一为上浮 1px + 硬投影加深；主界面采用左侧导航栏（记忆管理 / Skill 管理 / MCP 管理）；各 Agent 使用官方图标（`assets/agents/`，离线本地资源）：记忆管理卡片、Skill 安装 Agent 行（仅图标，共享目录保留文字，两者之间用细竖线分隔）、Skill 详情来源表与 MCP 图标墙统一使用（共享目录不渲染图标）
-- **自动扫描**：覆盖 27 个全球主流 Agent 的全局记忆路径（见下表），**默认只展示已检测到安装（或已有记忆）的 Agent，用户安装对应 Agent 后自动出现**；跳过空文件与通用记忆本身，自动去重
+- **自动扫描**：覆盖 27 个全球主流 Agent 的全局记忆路径（见下表），**默认只展示已检测到安装（或已有记忆）的 Agent，用户安装对应 Agent 后自动出现**；跳过空文件与通用记忆本身，自动去重。Codex 的 CLI 与桌面版官方已合并为一个应用、共用 `~/.codex`，这里只保留一个 **Codex** 条目，并在卡片名称旁标注本机安装形态（`CLI + 桌面版` / `仅 CLI` / `仅桌面版`）
 - **AI 整理**：调用大模型合并、去重、精简为一份通用全局记忆 `AGENTS.md`；**只支持 API Key 整理**，AI 失败或未配置 Key 时返回错误、不写主文件、不产生新版本（不提供本地拼接与静默回退）
 - **一键切换**：全部切为通用版 / 全部切回自带 / 单独切换某个 Agent；实时显示每个 Agent 的状态
 - **存储位置可自定义**：默认位置可一键更改，更改后自动把各 Agent 入口重新指向新位置
@@ -29,7 +29,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
   - **按位置删除（移入废纸篓）+ 列表左滑删除**：详情弹窗「删除 Skill…」可自由勾选要删除的位置 —— 仅共享目录、仅某些 Agent、或全选所有位置；列表里在任意 Skill 行上**双指向左轻扫**（或按住向左拖动）露出「删除」按钮，点击一次变「确认删除」、再点一次删除该 Skill 的全部安装位置。删除一律移入系统废纸篓（Windows 为回收站，可还原），并在界面提示每个位置被移到了哪里；软链位置只移走软链本身，不影响它指向的目录。
   - **Skill 市场（在线）**：新增「已安装 Skill / Skill 市场」分段页，联网搜索 [skills.sh](https://skills.sh) 开放目录中的全世界的 Skill，**搜索结果默认按安装量 / 下载量从高到低降序排列**；预览 `SKILL.md` 后一键下载安装到全局共享目录（`~/.agents/skills`）或任意指定 Agent；相同内容自动跳过，内容不同先备份到 `.backups/` 再更新；网络异常时给出明确提示且不写任何文件。
   - **一键注册所有 Skill 到全局共享文件夹**：把所有 Skill 的最新版本汇总到 `AGENTS.md` 同级的 `Skills/` 文件夹，并注册到全部 Agent 都能识别的共享 Skill 文件夹 `~/.agents/skills/`（macOS 软链 / Windows 复制）；已存在不同内容时先备份到 `.backups/` 再更新，不删除、不改写各 Agent 原目录。
-- **MCP 管理**：扫描各 Agent 的用户级 MCP 配置（已核对 7 个：Claude Code `~/.claude.json`、Codex CLI `~/.codex/config.toml`、OpenCode `~/.config/opencode/opencode.json`、GitHub Copilot `~/.copilot/mcp-config.json`、CodeBuddy / WorkBuddy 国际版 / 国内版 `mcp.json`；另有 Gemini / Qwen / iFlow / Cursor / Windsurf / Kiro / Factory Droid / Junie / Zed / Amp / Zcode / Trae / Qoder / Grok 候选路径，文件存在才扫描），同名服务器合并为一条并展示安装的 Agent 图标行。
+- **MCP 管理**：扫描各 Agent 的用户级 MCP 配置（已核对 7 个：Claude Code `~/.claude.json`、Codex `~/.codex/config.toml`、OpenCode `~/.config/opencode/opencode.json`、GitHub Copilot `~/.copilot/mcp-config.json`、CodeBuddy / WorkBuddy 国际版 / 国内版 `mcp.json`；另有 Gemini / Qwen / iFlow / Cursor / Windsurf / Kiro / Factory Droid / Junie / Zed / Amp / Zcode / Trae / Qoder / Grok 候选路径，文件存在才扫描），同名服务器合并为一条并展示安装的 Agent 图标行。
   - **MCP 市场（在线）**：「已安装 MCP / MCP 市场」分段页，搜索**官方 MCP Registry**（`registry.modelcontextprotocol.io`），按 npm / PyPI 月下载量**降序**展示；点开可查看启动命令、包来源、环境变量（必填 / 密钥 / 默认值）与将写入的配置预览，一键安装到所选 Agent（写 MCP 总库 + 各 Agent 原生格式，相同跳过、不同先备份再更新）。MCP 详情头部只显示「传输方式 · 命令名 · 环境变量 N 项 / 请求头 N 项」，完整命令与变量名悬停可见。
   - **预览 + 实时编辑 + 保存即生效**：详情弹窗支持「预览 / 编辑」分段，预览以等宽代码块展示该 Agent 配置里的原始片段（JSON / TOML），env / headers 值默认打码、可点「显示密钥」；编辑页直接改原文并写回真实配置文件（JSON / TOML 先校验，只替换目标条目、保留其它内容与注释；写前备份到 `<memoryDir>/MCP/.backups/`，失败回滚），可勾选「同时写入全部安装位置」按各 Agent 原生格式同步。
   - **启停（按 Agent 原生字段）**：Codex / OpenCode 写 `enabled: false`，CodeBuddy / WorkBuddy / Kiro 写 `disabled: true`；Claude Code、Cursor 等配置格式没有原生启停字段的 Agent 显示「不可启停」并提示，需停用可删除到废纸篓或使用 Agent 自带命令。
@@ -37,7 +37,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
   - **按位置删除（直接进废纸篓）+ 列表左滑删除 + 从废纸篓还原**：详情弹窗内「删除 MCP…」打开位置勾选弹窗，可只删某些 Agent 或全部位置；列表里在任意 MCP 行上**双指向左轻扫**（或按住向左拖动）即可露出「删除」按钮，点击一次变为「确认删除」，再点一次才真正删除该服务器的全部安装来源。被删条目写成回收文件 `mcp-<name>@<agentId>.json`（只含这一条 + 所在文件 / 格式 / 删除时间，不含整个配置文件）移入系统废纸篓（Windows 为回收站），再从配置文件移除条目；结果框提示去向并可「打开废纸篓」；工具栏「废纸篓回收」列出回收文件，可一键「还原」插回原配置文件（已有同名条目默认拒绝，勾选「覆盖已有同名条目」才先备份再替换）。
   - **内置 MCP**：如 Codex 的 `node_repl` 照常展示并标「内置」徽标，同步时默认不勾选（允许手动勾选）；列表与日志不返回密钥值，不执行任何 MCP 命令、不联网。
   - **废纸篓状态同步**：切回软件窗口时自动重新扫描 MCP / Skill 列表与「废纸篓回收（N）」计数；如果你已经在 Finder 里清空废纸篓，旧的「已移入废纸篓（可还原）」提示会自动更新为「已彻底删除（不可再还原）」，不会停留在过期状态；会话记录的「已移入废纸篓」提示框在废纸篓清空后直接移除。
-- **本地会话记录**：点击任意 Agent 卡片可弹出该 Agent 在本机保存的会话记录列表（标题 / 项目目录 / 更新时间 / 消息数），支持搜索并点开查看完整用户 / 助手消息（Markdown 排版）。已适配 Claude Code、Codex CLI（含 `.jsonl.zst`）、Grok CLI、OpenCode、WorkBuddy 国际版、WorkBuddy 国内版、CodeBuddy、Gemini CLI、Qwen Code、iFlow CLI、Cline、Roo Code、Kilo Code、Continue、Amp、Factory Droid、GitHub Copilot 共 17 个 Agent；其余把会话保存在云端或专有数据库中的 Agent 会明确说明暂不支持。**删除会话记录**：在会话列表上双指向左轻扫（或按住向左拖动）露出「删除」按钮，点击一次变为「确认删除」、再点一次才移入系统废纸篓（Windows 为回收站，可随时还原）；会话详情页保留「删除此会话」按钮并同样两次点击确认；删除时会把该会话的 `.jsonl` 连同同目录下属于它的会话文件夹（如 Claude 的 `subagents/`、`workflows/`，WorkBuddy 的 `tool-results/`）与附属文件（`.acp-session.json`、`.file-rollback.ndjson` 等）一并移入废纸篓，OpenCode 同时清理 `message/`、`part/`、`session_diff/`、`todo/` 中该会话的数据，原位置不留残留；**WorkBuddy 国际版 / 国内版会话删除时还会同步从 WorkBuddy「最近会话」列表彻底移除**（把 `workbuddy.db` 中该会话标记为已删除，并从侧栏启动快照 `sidebar-list-snapshot.json` 移除条目，与 WorkBuddy 自带删除一致；点「恢复」会连同文件一起还原），不会出现「最近列表还在、点开暂无对话记录」的残留；删除后弹窗顶部用**序号单行列表**提示每个文件去了哪里（过长文件名自动缩短为 `前10位…扩展名`，目标位置显示为 `~/.Trash` 等，完整路径悬停可见）并提供「打开废纸篓」按钮，废纸篓清空后提示框自动移除。
+- **本地会话记录**：点击任意 Agent 卡片可弹出该 Agent 在本机保存的会话记录列表（标题 / 项目目录 / 更新时间 / 消息数），支持搜索并点开查看完整用户 / 助手消息（Markdown 排版）。已适配 Claude Code、Codex（CLI 与桌面版共用，含 `.jsonl.zst`）、Grok CLI、OpenCode、WorkBuddy 国际版、WorkBuddy 国内版、CodeBuddy、Gemini CLI、Qwen Code、iFlow CLI、Cline、Roo Code、Kilo Code、Continue、Amp、Factory Droid、GitHub Copilot 共 17 个 Agent；其余把会话保存在云端或专有数据库中的 Agent 会明确说明暂不支持。**删除会话记录**：在会话列表上双指向左轻扫（或按住向左拖动）露出「删除」按钮，点击一次变为「确认删除」、再点一次才移入系统废纸篓（Windows 为回收站，可随时还原）；会话详情页保留「删除此会话」按钮并同样两次点击确认；删除时会把该会话的 `.jsonl` 连同同目录下属于它的会话文件夹（如 Claude 的 `subagents/`、`workflows/`，WorkBuddy 的 `tool-results/`）与附属文件（`.acp-session.json`、`.file-rollback.ndjson` 等）一并移入废纸篓，OpenCode 同时清理 `message/`、`part/`、`session_diff/`、`todo/` 中该会话的数据，原位置不留残留；**WorkBuddy 国际版 / 国内版会话删除时还会同步从 WorkBuddy「最近会话」列表彻底移除**（把 `workbuddy.db` 中该会话标记为已删除，并从侧栏启动快照 `sidebar-list-snapshot.json` 移除条目，与 WorkBuddy 自带删除一致；点「恢复」会连同文件一起还原），不会出现「最近列表还在、点开暂无对话记录」的残留；删除后弹窗顶部用**序号单行列表**提示每个文件去了哪里（过长文件名自动缩短为 `前10位…扩展名`，目标位置显示为 `~/.Trash` 等，完整路径悬停可见）并提供「打开废纸篓」按钮，废纸篓清空后提示框自动移除。
 - **弹窗体验（全界面）**：任意弹窗打开后滚轮只在当前弹窗内容内滚动，弹窗滚到底后继续滚轮不会带动外部页面（滚动锁定 + `overscroll-behavior: contain` + wheel 兜底）；按住标题 / 头部区域可**随意拖动**弹窗位置，拖拽边缘或四角可自由放大缩小，位置与尺寸都会被记住（`localStorage`），双击标题或任意把手恢复默认；按 **ESC** 关闭最上层弹窗（进度弹窗除外）；Skill / MCP 删除结果提示框右上角有 `×` 可随时关闭。
 - **单 Agent 自带记忆编辑**：每个 Agent 卡片提供「编辑自带记忆」——只改该 Agent 自己的文件（通用模式下即 `.own` 备份），**绝不修改通用版 `AGENTS.md`**，不改软链与切换状态；保存前展示脱敏报告，保存后该 Agent 标记「待整理」，顶部横幅提醒「有 N 个 Agent 记忆已更新，尚未整理进通用版」，下次整理后清除。
 - **退出提醒**：退出时若存在待整理变更或定时 / 自动整理启用，弹出确认框（取消 / 立即整理并退出 / 直接退出），并提醒退出后定时整理 / 自动整理将停止。
@@ -95,7 +95,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 | Agent | 读取的全局记忆 | 切换方式 |
 |---|---|---|
 | Claude Code | `~/.claude/CLAUDE.md`、`~/.claude/rules/*.md`、`~/.claude/projects/*/memory/*` | 直接软链/复制到 `~/.claude/CLAUDE.md` |
-| Codex CLI | `~/.codex/AGENTS.md`、`~/.codex/AGENTS.override.md`、`~/.codex/memories*/` | 原文件不动，用官方 `AGENTS.override.md` 入口 |
+| Codex（CLI + 桌面版） | `~/.codex/AGENTS.md`、`~/.codex/AGENTS.override.md`、`~/.codex/memories_v2/extensions/ad_hoc/*.md`、`~/.codex/memories_v2/rollout_summaries/*.md`、`~/.codex/memories_v2_1.sqlite` / `memories_1.sqlite` 的 `stage1_outputs`（只读导出为「自动记忆（DB）」） | 原文件不动，用官方 `AGENTS.override.md` 入口；CLI 与桌面版共用 `~/.codex`（桌面版为 `ChatGPT.app`，bundle id `com.openai.codex`，内置 `codex-cli`），合并为一个条目，卡片标注安装形态 |
 | OpenCode | `~/.config/opencode/AGENTS.md` | 直接软链/复制 |
 | Grok CLI | `~/.grok/AGENTS.md`、`~/.grok/rules/*.md`、`~/.grok/memory-v2/global/*` | 原文件不动，用官方 `~/.grok/rules/universal-memory.md` |
 | CodeBuddy | `~/.codebuddy/CODEBUDDY.md`、`rules/`、`memories/global/`、`memery/` | 直接软链/复制到 `CODEBUDDY.md` |
@@ -178,6 +178,7 @@ AgentNexus/
 ├── lib/
 │   ├── agents.js        Agent 目录与官方路径、通配展开
 │   ├── scanner.js       扫描各 Agent 记忆（只读、去重、跳过通用版）
+│   ├── codex-memories.js  Codex 自动记忆数据库只读导出（`stage1_outputs` → 「自动记忆（DB）」）
 │   ├── merger.js        AI 合并（OpenAI 兼容接口）+ 国产模型预设（localMerge 仅保留导出兼容，不参与整理）
 │   ├── redactor.js      脱敏规则引擎（占位符复用、打码预览）
 │   ├── secrets.js       API Key 加解密封装（本机密钥文件 AES-256-GCM，兼容迁移旧 safeStorage 密文）

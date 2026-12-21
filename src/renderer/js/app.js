@@ -19,6 +19,7 @@ async function init() {
 /* ===================== 启动 ===================== */
 window.addEventListener('DOMContentLoaded', async () => {
   initModalBehavior();
+  bindTrashConfirm();
   bindSwipeGestures();
   bindWizard();
   bindDash();

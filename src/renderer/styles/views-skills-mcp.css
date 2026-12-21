@@ -5,6 +5,23 @@
 .btn.danger:active:not(:disabled) { box-shadow: 1px 1px 0 var(--ink); }
 .btn.primary.danger { background: var(--red); color: #fff; }
 .btn.sm.danger { box-shadow: 2px 2px 0 var(--ink); }
+/* FR-84：全局统一的删除入口——紧凑垃圾桶图标按钮（列表卡片右侧 / 版本卡片标题行右侧） */
+.icon-del {
+  width: 26px; height: 26px; flex-shrink: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--ink); border-radius: 8px; background: var(--card); color: var(--ink-2);
+  box-shadow: 1px 1px 0 var(--ink); cursor: pointer;
+  transition: background var(--hover-ease), color var(--hover-ease), transform var(--hover-ease), box-shadow var(--hover-ease);
+}
+.icon-del svg { width: 14px; height: 14px; display: block; }
+.icon-del:hover:not(:disabled) { background: var(--red); color: #fff; transform: translate(-1px, -1px); box-shadow: 2px 2px 0 var(--ink); }
+.icon-del:active:not(:disabled) { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+.icon-del:focus-visible { outline: 2px solid var(--purple); outline-offset: 2px; }
+.icon-del:disabled { opacity: .55; cursor: default; }
+.skill-top-right, .tl-top-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.modal-sm { max-width: 440px; }
+.modal-sm .warn-note { margin-top: 4px; }
+
 
 /* Skill 管理：已安装 / Skill 市场 分段页 */
 .skill-tabs { margin: 0 0 14px; width: fit-content; }
@@ -195,6 +212,3 @@ pre.mcp-code { background: #1b1430; color: #f4ecd9; border: 2px solid var(--ink)
 #viewHistory .diff-wrap { flex: 1 1 auto; min-height: 0; max-height: none; }
 #viewHistory .tl-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 #viewHistory .tl-actions .btn.sm { padding: 4px 2px; font-size: 10.5px; white-space: nowrap; box-shadow: 1px 1px 0 var(--ink); }
-/* 左滑露出删除时卡片变窄：按钮改两列，回滚按钮独占一行，避免文字被裁切 */
-#viewHistory .swipe-row.open .tl-actions, #viewHistory .swipe-row.dragging .tl-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#viewHistory .swipe-row.open .tl-actions .btn:last-child, #viewHistory .swipe-row.dragging .tl-actions .btn:last-child { grid-column: 1 / -1; }

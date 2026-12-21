@@ -136,8 +136,6 @@ async function restoreMcpDeletion() {
 }
 
 function renderMcpList() {
-  resetSwipeConfirm();
-  swipeOpenRow = null;
   $('#mcpStatServers').textContent = String(S.mcp.total || 0);
   $('#mcpStatSources').textContent = String(S.mcp.sourceTotal || 0);
   $('#mcpStatEnabled').textContent = String(S.mcp.enabledCount || 0);
@@ -167,36 +165,36 @@ function renderMcpList() {
     if (s.builtin) badges.push('<span class="mcp-badge builtin">内置</span>');
     if (s.conflict) badges.push('<span class="mcp-badge warn">配置不一致</span>');
     if (s.enabledCount === 0) badges.push('<span class="mcp-badge off">已停用</span>');
-    return `<div class="swipe-row" data-swipe-row="mcp" data-id="${esc(s.key)}">
-      <div class="swipe-actions">
-        <button class="swipe-del" data-swipe-del="mcp" data-key="${esc(s.key)}" data-swipe-label="删除" data-confirm-label="确认删除" type="button" tabindex="-1" title="再次点击确认删除全部 ${esc(s.installCount || (s.installs || []).length)} 处，移入废纸篓（可还原）">删除</button>
-      </div>
-      <div class="swipe-content skill-item mcp-item" data-mcp-key="${esc(s.key)}" role="button" tabindex="0">
-        <div class="skill-top">
-          <div class="skill-name">${esc(s.name)} <span class="mcp-badge t-${esc(s.transport)}">${esc(mcpTransportLabel(s.transport))}</span>${badges.join('')}</div>
+    return `<div class="skill-item mcp-item" data-mcp-key="${esc(s.key)}" role="button" tabindex="0">
+      <div class="skill-top">
+        <div class="skill-name">${esc(s.name)} <span class="mcp-badge t-${esc(s.transport)}">${esc(mcpTransportLabel(s.transport))}</span>${badges.join('')}</div>
+        <span class="skill-top-right">
           <span class="small mono">${esc(s.installCount)} 个来源 · 已启用 ${esc(s.enabledCount)}</span>
-        </div>
-        <div class="skill-desc mono mcp-summary">${esc(s.summary || '')}</div>
-        <div class="skill-agents"><span class="skill-agents-label">安装的 Agent：</span><span class="skill-agent-icons">${icons}</span></div>
+          <button class="icon-del" data-del-mcp="${esc(s.key)}" type="button" title="移入废纸篓（可恢复）" aria-label="移入废纸篓">${ICON_TRASH}</button>
+        </span>
       </div>
+      <div class="skill-desc mono mcp-summary">${esc(s.summary || '')}</div>
+      <div class="skill-agents"><span class="skill-agents-label">安装的 Agent：</span><span class="skill-agent-icons">${icons}</span></div>
     </div>`;
   }).join('');
 }
 
-// 左滑删除 MCP：删除该服务器的全部安装来源（回收文件移入系统废纸篓，可在「废纸篓回收」还原）
-async function deleteMcpBySwipe(key) {
+// 列表卡片图标删除（FR-84）：统一确认弹窗后把该服务器全部安装来源的回收文件移入系统废纸篓（可在「废纸篓回收」还原）
+async function deleteMcpAll(key) {
   const s = (S.mcp.list || []).find((x) => x.key === key);
-  if (!s) { resetSwipeConfirm(); return; }
+  if (!s) return;
   const targets = (s.installs || []).map((i) => i.agentId);
-  if (!targets.length) { toast('没有可删除的安装位置', true); resetSwipeConfirm(); return; }
+  if (!targets.length) { toast('没有可删除的安装位置', true); return; }
+  const yes = await confirmTrash({
+    title: '移入废纸篓？',
+    desc: `MCP 服务器「${esc(s.name)}」的全部 ${esc(targets.length)} 处安装位置将移入${trashWord()}，可在「废纸篓回收」中还原。`
+  });
+  if (!yes) return;
   const r = await window.api.mcpDelete(key, targets);
   if (!r || (!r.ok && !(r.deleted && r.deleted.length))) {
     toast((r && r.error) || '删除 MCP 失败', true);
-    resetSwipeConfirm();
     return;
   }
-  resetSwipeConfirm();
-  swipeOpenRow = null;
   if (S.mcp.currentKey === key) { S.mcp.detail = null; $('#modalMcp').classList.add('hidden'); }
   setMcpLastDeleted(s.name, key, r);
   renderMcpDeleteResult();
@@ -530,8 +528,8 @@ function openMcpDelete() {
   const d = S.mcp.detail;
   if (!d) return;
   S.mcp.del = { key: S.mcp.currentKey, name: (d.server && d.server.name) || S.mcp.currentKey, installs: d.installs || [] };
-  $('#mcpDeleteTitle').textContent = `删除 MCP「${S.mcp.del.name}」`;
-  $('#mcpDeleteLead').textContent = '选择要删除的位置：可只删某些 Agent，或全选删除所有位置。';
+  $('#mcpDeleteTitle').textContent = '移入废纸篓？';
+  $('#mcpDeleteLead').textContent = `选择要移入${trashWord()}的位置（MCP「${S.mcp.del.name}」）：可只选某些 Agent，或全选所有位置，移入后可在「废纸篓回收」中还原。`;
   $('#mcpDeleteResult').classList.add('hidden');
   renderMcpDeleteOptions();
   $('#modalMcpDelete').classList.remove('hidden');

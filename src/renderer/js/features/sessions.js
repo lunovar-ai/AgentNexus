@@ -1,12 +1,12 @@
 'use strict';
-// 职责：本地会话记录：列表、详情、左滑删除与恢复
+// 职责：本地会话记录：列表、详情、移入废纸篓与恢复
 /* ===================== v2：Agent 本地会话记录（FR-39 查看 / FR-52 删除到废纸篓） ===================== */
 function showSessionsView(rerender) {
   $('#sessionsDetailView').classList.add('hidden');
   $('#sessionsListView').classList.remove('hidden');
   $('#btnSessionsBack').classList.add('hidden');
   $('#btnSessionDeleteDetail').classList.add('hidden');
-  resetSessionDetailDelete();
+  resetSessionDetailDeleteBtn();
   S.sessions.detailId = null;
   if (rerender === true) renderSessionList();
 }
@@ -46,8 +46,6 @@ async function openSessions(id) {
 }
 
 function renderSessionList() {
-  resetSwipeConfirm();
-  swipeOpenRow = null;
   const st = S.sessions;
   const q = (st.filter || '').trim().toLowerCase();
   const list = q ? st.list.filter((s) => (String(s.title || '') + ' ' + String(s.project || '')).toLowerCase().includes(q)) : st.list;
@@ -57,20 +55,16 @@ function renderSessionList() {
     return;
   }
   $('#sessionsList').innerHTML = list.map((s) => `
-    <div class="swipe-row" data-swipe-row="session" data-id="${esc(s.id)}">
-      <div class="swipe-actions">
-        <button class="swipe-del" data-swipe-del="session" data-id="${esc(s.id)}" data-swipe-label="删除" data-confirm-label="确认删除" type="button" tabindex="-1" title="再次点击确认删除，移入废纸篓（可还原）">删除</button>
-      </div>
-      <div class="swipe-content sess-item" data-sess-id="${esc(s.id)}" role="button" tabindex="0">
-        <div class="sess-main">
-          <div class="sess-title">${esc(s.title)}</div>
-          <div class="sess-sub">
-            ${s.project ? `<span class="mono">${esc(s.project)}</span>` : ''}
-            <span>${esc(fmtTime(s.updatedAt))}</span>
-            ${s.messageCount != null ? `<span>${esc(s.messageCount)} 条消息</span>` : ''}
-          </div>
+    <div class="sess-item" data-sess-id="${esc(s.id)}" role="button" tabindex="0">
+      <div class="sess-main">
+        <div class="sess-title">${esc(s.title)}</div>
+        <div class="sess-sub">
+          ${s.project ? `<span class="mono">${esc(s.project)}</span>` : ''}
+          <span>${esc(fmtTime(s.updatedAt))}</span>
+          ${s.messageCount != null ? `<span>${esc(s.messageCount)} 条消息</span>` : ''}
         </div>
       </div>
+      <button class="icon-del" data-del-session="${esc(s.id)}" type="button" title="移入废纸篓（可恢复）" aria-label="移入废纸篓">${ICON_TRASH}</button>
     </div>`).join('');
 }
 
@@ -79,7 +73,7 @@ async function openSessionDetail(sessionId) {
   const item = st.list.find((s) => s.id === sessionId);
   if (!item) return;
   st.detailId = sessionId;
-  resetSessionDetailDelete();
+  resetSessionDetailDeleteBtn();
   $('#sessionsDetailView').classList.remove('hidden');
   $('#sessionsListView').classList.add('hidden');
   $('#btnSessionsBack').classList.remove('hidden');
@@ -211,42 +205,46 @@ async function restoreSessionDeletion() {
     renderSessionDeleteNotice();
   }
 }
-async function deleteSessionBySwipe(sessionId) {
+// 会话列表删除（FR-84）：行内垃圾桶图标按钮 → 统一确认弹窗 → 移入系统废纸篓（可恢复）
+async function deleteSessionFromList(sessionId) {
   const st = S.sessions;
-  if (!st.agentId || !sessionId) { resetSwipeConfirm(); return; }
+  if (!st.agentId || !sessionId) return;
   const item = st.list.find((s) => s.id === sessionId) || {};
+  const yes = await confirmTrash({
+    title: '移入废纸篓？',
+    desc: `会话「${esc(item.title || sessionId)}」将移入${trashWord()}，可在${trashWord()}中恢复。`
+  });
+  if (!yes) return;
   const r = await window.api.sessionsDelete(st.agentId, sessionId);
-  if (!r || !r.ok) { toast((r && r.error) || '删除会话失败', true); resetSwipeConfirm(); return; }
-  resetSwipeConfirm();
-  swipeOpenRow = null;
+  if (!r || !r.ok) { toast((r && r.error) || '删除会话失败', true); return; }
   setSessionLastDeleted(item.title || sessionId, r);
   renderSessionDeleteNotice();
   await loadSessionList(st.agentId);
   toast(`已移入${trashWord()}，可点击「恢复」还原`);
 }
 
-// 会话详情页删除键：同样两次点击确认
-function resetSessionDetailDelete() {
-  if (detailDelConfirmTimer) { clearTimeout(detailDelConfirmTimer); detailDelConfirmTimer = null; }
+// 会话详情页删除按钮：统一文案「移入废纸篓」+ 统一确认弹窗
+function resetSessionDetailDeleteBtn() {
   const btn = $('#btnSessionDeleteDetail');
   if (!btn) return;
-  btn.dataset.confirm = '0';
-  btn.classList.remove('primary');
   btn.disabled = false;
-  btn.textContent = '删除此会话';
+  btn.textContent = '移入废纸篓';
 }
 
 async function deleteSessionFromDetail(sessionId) {
   const st = S.sessions;
   if (!st.agentId || !sessionId) return;
   const item = st.list.find((s) => s.id === sessionId) || {};
+  const yes = await confirmTrash({
+    title: '移入废纸篓？',
+    desc: `会话「${esc(item.title || sessionId)}」将移入${trashWord()}，可在${trashWord()}中恢复。`
+  });
+  if (!yes) return;
   const btn = $('#btnSessionDeleteDetail');
-  btn.disabled = true;
-  btn.textContent = '正在删除…';
+  if (btn) { btn.disabled = true; btn.textContent = '正在移入废纸篓…'; }
   try {
     const r = await window.api.sessionsDelete(st.agentId, sessionId);
-    if (!r || !r.ok) { toast((r && r.error) || '删除会话失败', true); resetSessionDetailDelete(); return; }
-    resetSessionDetailDelete();
+    if (!r || !r.ok) { toast((r && r.error) || '删除会话失败', true); return; }
     setSessionLastDeleted(item.title || sessionId, r);
     renderSessionDeleteNotice();
     showSessionsView(false);
@@ -254,6 +252,7 @@ async function deleteSessionFromDetail(sessionId) {
     toast(`已移入${trashWord()}，可点击「恢复」还原`);
   } catch (e) {
     toast((e && e.message) || String(e), true);
-    resetSessionDetailDelete();
+  } finally {
+    resetSessionDetailDeleteBtn();
   }
 }

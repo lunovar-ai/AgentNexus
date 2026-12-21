@@ -1,5 +1,5 @@
 /* 职责：左滑删除、恢复按钮与结果操作区 */
-/* ===================== Task 25：左滑露出删除 + 两次点击确认（FR-65） ===================== */
+/* ===================== 左滑露出「关闭」（删除结果提示条，FR-65；列表删除已改为 FR-84 图标按钮 + 统一确认弹窗） ===================== */
 .swipe-row { position: relative; overflow: hidden; border-radius: 12px; flex-shrink: 0; }
 .swipe-row .swipe-actions {
   position: absolute; top: 0; right: 0; bottom: 0; width: 104px; z-index: 0;
@@ -16,25 +16,19 @@
 }
 .swipe-del:hover:not(:disabled) { background: #b33526; transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink); }
 .swipe-del:active:not(:disabled) { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
-.swipe-del.confirm { background: #8f2418; box-shadow: 2px 2px 0 var(--orange); }
-.swipe-del.confirm:hover:not(:disabled) { background: #7a1d13; box-shadow: 3px 3px 0 var(--orange); }
 .swipe-del:disabled { opacity: .75; cursor: default; }
 .swipe-row .swipe-content {
   position: relative; z-index: 1; width: 100%;
   transition: width .2s cubic-bezier(.2, .8, .2, 1); will-change: width;
 }
 .swipe-row.open .swipe-content { width: calc(100% - 104px); }
-/* 版本时间线卡片较高：左滑露出的删除按钮改紧凑尺寸（宽 64 / 高 42、垂直居中），露出宽度由 data-swipe-action-w="76" 控制 */
-.swipe-row[data-swipe-row="history"] .swipe-actions { width: 76px; padding: 2px 0 2px 8px; align-items: center; }
-.swipe-row[data-swipe-row="history"] .swipe-del { height: 42px; font-size: 12px; padding: 0 4px; }
-.swipe-row[data-swipe-row="history"].open .swipe-content { width: calc(100% - 76px); }
+
 .swipe-row.dragging .swipe-content { transition: none; }
 /* 滑动行内的卡片悬浮时禁止位移 / 投影，避免露出底下隐藏的删除按钮边框 */
 .swipe-row .swipe-content:hover { transform: none !important; box-shadow: none; }
 .swipe-row .swipe-content.sess-item:hover,
 .swipe-row .swipe-content.mcp-item:hover,
-.swipe-row .swipe-content.skill-item:hover,
-.swipe-row .swipe-content.tl-item:hover { background: var(--card); }
+.swipe-row .swipe-content.skill-item:hover { background: var(--card); }
 .sess-list, .skill-list { overflow-x: hidden; }
 .notice-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .result-actions { margin-top: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

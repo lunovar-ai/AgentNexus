@@ -1826,8 +1826,8 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     ok('AC-43 主进程注册 sessions:delete / trash:open 且 preload 暴露 sessionsDelete / openTrash',
       /ipcMain\.handle\('sessions:delete'/.test(mainSrc) && /ipcMain\.handle\('trash:open'/.test(mainSrc)
       && /sessionsDelete:/.test(preloadSrc) && /openTrash:/.test(preloadSrc));
-    ok('AC-43 会话弹窗含左滑删除（data-swipe-del）、详情删除键、废纸篓去向提示条与「打开废纸篓」按钮，不再使用常驻删除键与确认弹窗',
-      /data-swipe-del="session"/.test(appSrc) && !/data-sess-del=/.test(appSrc) && /id="btnSessionDeleteDetail"/.test(htmlSrc) && !/id="modalConfirm"/.test(htmlSrc)
+    ok('AC-43 会话弹窗含行内删除图标（data-del-session）、详情删除键、废纸篓去向提示条与「打开废纸篓」按钮（FR-84 统一删除样式）',
+      /data-del-session=/.test(appSrc) && !/data-swipe-del="session"/.test(appSrc) && /id="btnSessionDeleteDetail"/.test(htmlSrc) && !/id="modalConfirm"/.test(htmlSrc)
       && /id="sessionsNotice"/.test(htmlSrc) && /id="btnOpenTrash"/.test(htmlSrc)
       && /sessionsDelete\(/.test(appSrc) && /openTrash\(/.test(appSrc) && /移入废纸篓/.test(appSrc) && /移入废纸篓/.test(htmlSrc));
     fs.rmSync(home, { recursive: true, force: true });
@@ -2414,65 +2414,60 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
   }
 
 
-  console.log('== AC-57 左滑露出删除 + 两次点击确认（FR-65） ==');
+  console.log('== AC-57 全局统一删除入口：行内垃圾桶图标按钮 + 统一确认弹窗（FR-84） ==');
   {
     const root = path.join(__dirname, '..');
     const appSrc = readSrc(root, 'renderer/app.js');
     const htmlSrc = readSrc(root, 'renderer/index.html');
     const cssSrc = readSrc(root, 'renderer/styles.css');
-    ok('AC-57 会话列表、MCP 列表与 Skill 列表均渲染 .swipe-row / .swipe-actions / .swipe-content / .swipe-del 结构',
-      /data-swipe-del="session"/.test(appSrc) && /data-swipe-del="mcp"/.test(appSrc) && /data-swipe-del="skill"/.test(appSrc)
-      && /class="swipe-row"/.test(appSrc) && /class="swipe-actions"/.test(appSrc) && /class="swipe-content/.test(appSrc)
-      && /data-confirm-label="确认删除"/.test(appSrc));
-    ok('AC-57 会话列表不再渲染常驻 data-sess-del 删除按钮', !/data-sess-del=/.test(appSrc));
-    ok('AC-57 渲染层定义滑动与两次确认函数，wheel 非 passive 且按 deltaX 横向滑动，pointerdown 支持鼠标拖动',
-      ['bindSwipeGestures', 'openSwipeRow', 'closeSwipeRow', 'armSwipeConfirm', 'resetSwipeConfirm', 'handleSwipeDeleteClick', 'startSwipeDrag', 'deleteSessionBySwipe', 'deleteMcpBySwipe', 'deleteSkillBySwipe'].every((fn) => new RegExp('(?:async )?function ' + fn + '\\(').test(appSrc))
-      && /addEventListener\('wheel'[\s\S]*?passive:\s*false/.test(appSrc) && /Math\.abs\(e\.deltaX\)/.test(appSrc)
-      && /addEventListener\('pointerdown'/.test(appSrc) && /startSwipeDrag\(e, row\)/.test(appSrc));
-    ok('AC-57 删除按钮第一次点击只进入确认态，第二次才调用 sessionsDelete / mcpDelete / skillsDelete',
-      /btn\.dataset\.confirm !== '1'/.test(appSrc) && /armSwipeConfirm\(btn, btn\.dataset\.confirmLabel \|\| '确认删除'\)/.test(appSrc)
-      && /deleteSessionBySwipe\(id\)/.test(appSrc) && /deleteMcpBySwipe\(id\)/.test(appSrc) && /deleteSkillBySwipe\(id\)/.test(appSrc)
-      && /window\.api\.sessionsDelete\(st\.agentId, sessionId\)/.test(appSrc) && /window\.api\.mcpDelete\(key, targets\)/.test(appSrc)
-      && /window\.api\.skillsDelete\(key, 'all'\)/.test(appSrc));
-    ok('AC-57 MCP 左滑删除覆盖全部安装来源并提示废纸篓去向 / 打开废纸篓',
-      /const targets = \(s\.installs \|\| \[\]\)\.map\(\(i\) => i\.agentId\)/.test(appSrc)
-      && /data-open-trash/.test(appSrc) && /trashWord\(\)/.test(appSrc) && /废纸篓回收/.test(appSrc));
-    ok('AC-57 CSS 定义滑动行 / 圆角删除按钮 / 确认态 / 展开态样式，未展开时隐藏按钮且悬浮不露边，列表禁止横向滚动',
-      /\.swipe-row\s*\{[^}]*position:\s*relative/.test(cssSrc) && /\.swipe-actions\s*\{[^}]*position:\s*absolute/.test(cssSrc)
-      && /\.swipe-actions\s*\{[^}]*opacity:\s*0[^}]*visibility:\s*hidden/.test(cssSrc)
-      && /\.swipe-row\.open\s+\.swipe-actions,\s*\.swipe-row\.dragging\s+\.swipe-actions\s*\{[^}]*opacity:\s*1[^}]*visibility:\s*visible/.test(cssSrc)
-      && /\.swipe-content\s*\{[^}]*transition:\s*width/.test(cssSrc) && /\.swipe-del\s*\{[^}]*border-radius:\s*11px/.test(cssSrc)
-      && /\.swipe-del\.confirm\s*\{/.test(cssSrc) && /\.swipe-row\.open\s+\.swipe-content\s*\{[^}]*width:\s*calc\(100% - 104px\)/.test(cssSrc)
-      && /\.swipe-row\s+\.swipe-content:hover\s*\{[^}]*transform:\s*none\s*!important/.test(cssSrc)
-      && /\.sess-list,\s*\.skill-list\s*\{[^}]*overflow-x:\s*hidden/.test(cssSrc));
-    ok('AC-57 会话详情删除键同样两次点击确认后调用 sessionsDelete 并返回列表，确认弹窗已移除',
-      /确认删除（移入废纸篓）/.test(appSrc) && /function deleteSessionFromDetail\(/.test(appSrc)
-      && /#btnSessionDeleteDetail'\)\.addEventListener/.test(appSrc) && /setTimeout\(resetSessionDetailDelete, 3500\)/.test(appSrc)
-      && !/id="modalConfirm"/.test(htmlSrc) && !/function confirmDialog\(/.test(appSrc));
+    ok('AC-57 会话 / Skill / MCP / 版本时间线列表均渲染 .icon-del 图标删除按钮（data-del-*），不再左滑删除',
+      /data-del-session=/.test(appSrc) && /data-del-skill=/.test(appSrc) && /data-del-mcp=/.test(appSrc) && /data-del-version=/.test(appSrc)
+      && !/data-swipe-del="session"/.test(appSrc) && !/data-swipe-del="skill"/.test(appSrc) && !/data-swipe-del="mcp"/.test(appSrc) && !/data-swipe-del="history"/.test(appSrc)
+      && /class="icon-del"/.test(appSrc) && /const ICON_TRASH = /.test(appSrc)
+      && /title="移入废纸篓（可恢复）"/.test(appSrc) && /title="移入\$\{trashWord\(\)\}（可恢复）"/.test(appSrc));
+    ok('AC-57 统一确认弹窗 HTML：#modalConfirmTrash / 标题 / 说明 / 取消 / 移入废纸篓（btn danger），并加载 confirm-trash.js',
+      /id="modalConfirmTrash"/.test(htmlSrc) && /id="trashConfirmTitle"/.test(htmlSrc) && /id="trashConfirmDesc"/.test(htmlSrc)
+      && /id="btnTrashConfirmCancel"[^>]*>取消</.test(htmlSrc) && /class="btn danger" id="btnTrashConfirmOk"[^>]*>移入废纸篓</.test(htmlSrc)
+      && /<script src="js\/ui\/confirm-trash\.js"><\/script>/.test(htmlSrc) && /bindTrashConfirm\(\)/.test(appSrc));
+    ok('AC-57 confirm-trash.js 定义 confirmTrash / closeTrashConfirm / bindTrashConfirm，confirmTrash 返回 Promise 且默认标题「移入废纸篓？」',
+      /function confirmTrash\(opts\)/.test(appSrc) && /function closeTrashConfirm\(result\)/.test(appSrc) && /function bindTrashConfirm\(\)/.test(appSrc)
+      && /return new Promise\(\(resolve\) => \{ trashConfirmResolve = resolve; \}\)/.test(appSrc)
+      && /o\.title \|\| '移入废纸篓？'/.test(appSrc) && /o\.confirmLabel \|\| '移入废纸篓'/.test(appSrc));
+    ok('AC-57 CSS 定义 .icon-del（26×26、圆角 8px、hover 红底白图标）与 .modal-sm',
+      /\.icon-del\s*\{[^}]*width:\s*26px[^}]*height:\s*26px/.test(cssSrc)
+      && /\.icon-del\s*\{[^}]*border-radius:\s*8px/.test(cssSrc)
+      && /\.icon-del:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--red\)[^}]*color:\s*#fff/.test(cssSrc)
+      && /\.modal-sm\s*\{[^}]*max-width:\s*440px/.test(cssSrc));
+    ok('AC-57 swipe.js 不再包含左滑删除逻辑，只保留提示条左滑关闭',
+      !/function handleSwipeDeleteClick/.test(appSrc) && !/function armSwipeConfirm/.test(appSrc) && !/function resetSwipeConfirm/.test(appSrc)
+      && /function closeResultNotice/.test(appSrc) && /data-swipe-del="notice"/.test(htmlSrc)
+      && /\.swipe-del\.confirm/.test(cssSrc) === false);
+    ok('AC-57 详情按钮与位置勾选弹窗文案统一：会话「移入废纸篓」，Skill / MCP「移入废纸篓…」，弹窗标题「移入废纸篓？」',
+      /id="btnSessionDeleteDetail"[^>]*>移入废纸篓</.test(htmlSrc)
+      && /id="btnSkillDelete"[^>]*>移入废纸篓…</.test(htmlSrc) && /id="btnMcpDelete"[^>]*>移入废纸篓…</.test(htmlSrc)
+      && /id="skillDeleteTitle">移入废纸篓？</.test(htmlSrc) && /id="mcpDeleteTitle">移入废纸篓？</.test(htmlSrc)
+      && /移入废纸篓（\$\{checked\.length\} 处）/.test(appSrc) && /btnSkillDeleteConfirm/.test(htmlSrc) && /btnMcpDeleteConfirm/.test(htmlSrc));
   }
 
-  console.log('== AC-58 左滑删除交互接线与提示（FR-65） ==');
+  console.log('== AC-58 删除函数接线与提示（FR-84） ==');
   {
     const root = path.join(__dirname, '..');
     const appSrc = readSrc(root, 'renderer/app.js');
     const htmlSrc = readSrc(root, 'renderer/index.html');
     const preloadSrc = readSrc(root, 'preload.js');
-    ok('AC-58 deleteSessionBySwipe 成功后记录删除结果、渲染恢复提示并刷新会话列表',
-      /async function deleteSessionBySwipe\([\s\S]*?setSessionLastDeleted\(item\.title \|\| sessionId, r\)[\s\S]*?renderSessionDeleteNotice\(\)[\s\S]*?loadSessionList\(st\.agentId\)/.test(appSrc));
-    ok('AC-58 deleteMcpBySwipe 成功后记录删除结果、渲染恢复按钮并 loadMcp() / 刷新废纸篓回收计数',
-      /async function deleteMcpBySwipe\([\s\S]*?setMcpLastDeleted\(s\.name, key, r\)[\s\S]*?renderMcpDeleteResult\(\)[\s\S]*?await loadMcp\(\)[\s\S]*?refreshMcpTrashCount\(\)/.test(appSrc));
-    ok('AC-58 armSwipeConfirm 3.5 秒自动恢复，resetSwipeConfirm 恢复按钮文字与 data-confirm=0',
-      /function armSwipeConfirm\([\s\S]*?3500/.test(appSrc) && /function resetSwipeConfirm\([\s\S]*?dataset\.confirm = '0'[\s\S]*?swipeLabel \|\| '删除'/.test(appSrc));
-    ok('AC-58 deleteSkillBySwipe 删除 Skill 全部安装位置，成功后记录删除结果、渲染恢复按钮并 loadSkills()',
-      /async function deleteSkillBySwipe\([\s\S]*?window\.api\.skillsDelete\(key, 'all'\)[\s\S]*?S\.skills\.lastDel = \{[\s\S]*?renderSkillDeleteResult\(\)[\s\S]*?await loadSkills\(\)/.test(appSrc)
-      && /#skillsResult'\)\.addEventListener\('click'/.test(appSrc));
-    ok('AC-58 会话 / MCP / Skill 列表点击先判断 data-swipe-del，展开时点内容只收起不进入详情',
-      /#sessionsList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-swipe-del\]'\)[\s\S]*?classList\.contains\('open'\)[\s\S]*?closeSwipeRow\(row\)/.test(appSrc)
-      && /#mcpList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-swipe-del\]'\)[\s\S]*?classList\.contains\('open'\)[\s\S]*?closeSwipeRow\(row\)/.test(appSrc)
-      && /#skillsList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-swipe-del\]'\)[\s\S]*?classList\.contains\('open'\)[\s\S]*?closeSwipeRow\(row\)/.test(appSrc));
-    ok('AC-58 界面提示包含「向左轻扫」与「废纸篓」（Skill / MCP / 会话），preload 仍暴露 sessionsDelete / mcpDelete / skillsDelete / openTrash',
-      (htmlSrc.match(/向左轻扫/g) || []).length >= 3 && /废纸篓/.test(htmlSrc) && /sessionsDelete:/.test(preloadSrc) && /mcpDelete:/.test(preloadSrc) && /skillsDelete:/.test(preloadSrc) && /openTrash:/.test(preloadSrc));
-    ok('AC-58 Agent 卡片列表不做左滑删除（无 data-agent-del / 卡片删除按钮）', !/data-agent-del/.test(appSrc) && !/data-agent-del/.test(htmlSrc));
+    ok('AC-58 deleteSessionFromList / deleteSessionFromDetail 先 confirmTrash，成功后记录删除结果、渲染恢复提示并刷新会话列表',
+      /async function deleteSessionFromList\([\s\S]*?await confirmTrash\([\s\S]*?window\.api\.sessionsDelete\(st\.agentId, sessionId\)[\s\S]*?setSessionLastDeleted\(item\.title \|\| sessionId, r\)[\s\S]*?renderSessionDeleteNotice\(\)[\s\S]*?loadSessionList\(st\.agentId\)/.test(appSrc)
+      && /async function deleteSessionFromDetail\([\s\S]*?await confirmTrash\([\s\S]*?window\.api\.sessionsDelete\(st\.agentId, sessionId\)[\s\S]*?showSessionsView\(false\)[\s\S]*?loadSessionList\(st\.agentId\)/.test(appSrc));
+    ok('AC-58 deleteMcpAll / deleteSkillAll 先 confirmTrash，成功后记录删除结果并刷新列表',
+      /async function deleteMcpAll\([\s\S]*?await confirmTrash\([\s\S]*?window\.api\.mcpDelete\(key, targets\)[\s\S]*?setMcpLastDeleted\(s\.name, key, r\)[\s\S]*?renderMcpDeleteResult\(\)[\s\S]*?await loadMcp\(\)[\s\S]*?refreshMcpTrashCount\(\)/.test(appSrc)
+      && /async function deleteSkillAll\([\s\S]*?await confirmTrash\([\s\S]*?window\.api\.skillsDelete\(key, 'all'\)[\s\S]*?S\.skills\.lastDel = \{[\s\S]*?renderSkillDeleteResult\(\)[\s\S]*?await loadSkills\(\)/.test(appSrc));
+    ok('AC-58 会话 / Skill / MCP 列表点击先判断 data-del-* 图标按钮，不触发打开详情',
+      /#sessionsList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-del-session\]'\)[\s\S]*?deleteSessionFromList\(del\.dataset\.delSession\)/.test(appSrc)
+      && /#skillsList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-del-skill\]'\)[\s\S]*?deleteSkillAll\(del\.dataset\.delSkill\)/.test(appSrc)
+      && /#mcpList'\)\.addEventListener\('click'[\s\S]*?closest\('\[data-del-mcp\]'\)[\s\S]*?deleteMcpAll\(del\.dataset\.delMcp\)/.test(appSrc));
+    ok('AC-58 界面提示不再提「向左轻扫」删除，preload 仍暴露 sessionsDelete / mcpDelete / skillsDelete / openTrash',
+      (htmlSrc.match(/向左轻扫/g) || []).length === 0 && /废纸篓/.test(htmlSrc) && /sessionsDelete:/.test(preloadSrc) && /mcpDelete:/.test(preloadSrc) && /skillsDelete:/.test(preloadSrc) && /openTrash:/.test(preloadSrc));
+    ok('AC-58 Agent 卡片列表不做删除（无 data-agent-del / 卡片删除按钮）', !/data-agent-del/.test(appSrc) && !/data-agent-del/.test(htmlSrc));
   }
 
   console.log('== AC-59 废纸篓与界面实时同步（按具体回收文件，FR-66） ==');
@@ -3045,7 +3040,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && /id="mcpResultRow"[\s\S]*?data-target="mcpResult"/.test(htmlSrc)
       && /id="sessionsNoticeRow"[\s\S]*?data-target="sessionsNotice"/.test(htmlSrc)
       && /id="historyNoticeRow"[\s\S]*?data-target="historyNotice"/.test(htmlSrc)
-      && /function closeResultNotice\(/.test(swipeSrc) && /btn\.dataset\.swipeDel === 'notice'/.test(swipeSrc));
+      && /function closeResultNotice\(/.test(swipeSrc) && /closest\('\.swipe-del\[data-swipe-del="notice"\]'\)/.test(swipeSrc) && /closeResultNotice\(btn\.dataset\.target\)/.test(swipeSrc));
     ok('AC-68 叉号垂直居中；「打开记忆文件」改名为「查看全局通用记忆」；顶部两个快捷按钮已删除',
       /\.result-close\s*\{[^}]*top:\s*50%[^}]*translateY\(-50%\)/.test(cssSrc)
       && /\.notice-swipe \.swipe-del/.test(cssSrc)
@@ -3562,28 +3557,39 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     const swipeSrc = readSrc(root, 'src/renderer/js/ui/swipe.js');
     const bindSrc = readSrc(root, 'src/renderer/js/bindings/module-bindings.js');
     const cssSrc = readSrc(root, 'renderer/styles.css');
-    ok('AC-79 源码接线：IPC / preload / 提示条 / 左滑露出删除（两次点击确认）/ 3 列按钮 / 左滑关闭',
+    ok('AC-79 源码接线：IPC / preload / 提示条 / 行内垃圾桶图标按钮 + 统一确认弹窗 / 3 列按钮 / 左滑关闭',
       /ipcMain\.handle\('history:delete'/.test(mainSrc) && /ipcMain\.handle\('history:restore'/.test(mainSrc)
       && /trashItem: \(p\) => shell\.trashItem\(p\)/.test(mainSrc)
       && /historyDelete: \(id\) => ipcRenderer\.invoke\('history:delete', id\)/.test(preloadSrc)
       && /historyRestore:/.test(preloadSrc)
       && /id="historyNotice"/.test(htmlSrc) && /data-target="historyNotice"/.test(htmlSrc)
       && /data-close-result="history"/.test(histSrc) && /data-restore-version/.test(histSrc) && /data-open-trash/.test(histSrc)
-      && /function deleteVersionBySwipe\(/.test(histSrc) && /function restoreVersionDeletion\(/.test(histSrc) && /function renderHistoryNotice\(/.test(histSrc)
-      && /<div class="swipe-row" data-swipe-row="history"/.test(histSrc)
-      && /class="swipe-content tl-item/.test(histSrc) && /data-swipe-del="history"/.test(histSrc)
-      && /data-swipe-label="删除"/.test(histSrc) && /data-confirm-label="确认删除"/.test(histSrc)
-      && !/data-del-version/.test(histSrc) && !/delPending/.test(histSrc)
-      && /kind === 'history'\) await deleteVersionBySwipe\(id\)/.test(swipeSrc)
-      && /closest\('\[data-swipe-del\]'\)/.test(bindSrc) && /handleSwipeDeleteClick\(del\)/.test(bindSrc) && /restoreVersionDeletion\(\)/.test(bindSrc)
-      && /historyNotice/.test(swipeSrc)
+      && /async function deleteVersion\(id\)/.test(histSrc) && /await confirmTrash\(/.test(histSrc)
+      && /function restoreVersionDeletion\(/.test(histSrc) && /function renderHistoryNotice\(/.test(histSrc)
+      && /class="icon-del" data-del-version=/.test(histSrc) && /class="tl-top-right"/.test(histSrc)
+      && !/data-swipe-del="history"/.test(histSrc) && !/deleteVersionBySwipe/.test(histSrc)
+      && /closest\('\[data-del-version\]'\)/.test(bindSrc) && /deleteVersion\(dv\.dataset\.delVersion\)/.test(bindSrc) && /restoreVersionDeletion\(\)/.test(bindSrc)
       && /#viewHistory \.tl-actions\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/.test(cssSrc)
       && /legacy:/.test(histSrc));
-    ok('AC-79 版本时间线左滑删除按钮为紧凑尺寸（露出 76px、按钮高 42px 垂直居中，不随卡片高度拉高）',
-      /data-swipe-action-w="76"/.test(histSrc)
-      && /function swipeActionWidthOf\(/.test(swipeSrc) && /swipeActionWidthOf\(row\)/.test(swipeSrc)
-      && /\.swipe-row\[data-swipe-row="history"\] \.swipe-actions\s*\{[^}]*width:\s*76px[^}]*align-items:\s*center/.test(cssSrc)
-      && /\.swipe-row\[data-swipe-row="history"\] \.swipe-del\s*\{[^}]*height:\s*42px/.test(cssSrc));
+  }
+
+  console.log('== AC-80 全局删除样式与交互统一（FR-84） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
+    ok('AC-80 统一删除图标按钮 .icon-del 出现在四个列表，且删除函数全部走 confirmTrash',
+      /data-del-session=/.test(appSrc) && /data-del-skill=/.test(appSrc) && /data-del-mcp=/.test(appSrc) && /data-del-version=/.test(appSrc)
+      && /await confirmTrash\(/.test(appSrc) && /title: '移入废纸篓？'/.test(appSrc)
+      && /可在\$\{trashWord\(\)\}中恢复/.test(appSrc));
+    ok('AC-80 旧左滑删除代码已清除（无 data-swipe-del 删除按钮 / handleSwipeDeleteClick / 确认删除态）',
+      !/data-swipe-del="(session|skill|mcp|history)"/.test(appSrc) && !/data-swipe-del="(session|skill|mcp|history)"/.test(htmlSrc)
+      && !/handleSwipeDeleteClick/.test(appSrc) && !/armSwipeConfirm/.test(appSrc) && !/确认删除（移入废纸篓）/.test(appSrc)
+      && !/dataset\.confirm !== '1'/.test(appSrc) && !/data-confirm-label="确认删除"/.test(appSrc));
+    ok('AC-80 提示条左滑关闭保留（notice 四个提示条 + swipe.js closeResultNotice）',
+      (htmlSrc.match(/data-swipe-del="notice"/g) || []).length === 4 && /function closeResultNotice/.test(appSrc)
+      && /\.notice-swipe \.swipe-del/.test(cssSrc));
   }
 
   console.log(`\n全部通过：${passed} 项`);

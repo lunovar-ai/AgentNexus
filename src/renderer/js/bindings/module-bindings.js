@@ -6,16 +6,14 @@ function bindV2() {
   $('#btnHistoryRefresh').addEventListener('click', loadHistory);
   $('#btnHistoryToggle').addEventListener('click', toggleHistorySide);
   $('#historyList').addEventListener('click', async (e) => {
-    const del = e.target.closest('[data-swipe-del]');
-    if (del) { e.stopPropagation(); await handleSwipeDeleteClick(del); return; }
-    const row = e.target.closest('.swipe-row');
-    if (row && row._justDragged && Date.now() - row._justDragged < 350) return;
+    const dv = e.target.closest('[data-del-version]');
+    if (dv) { e.stopPropagation(); await deleteVersion(dv.dataset.delVersion); return; }
     const rb = e.target.closest('[data-rollback]');
-    if (rb) { if (row && row.classList.contains('open')) closeSwipeRow(row); await rollbackToVersion(rb.dataset.rollback); return; }
+    if (rb) { await rollbackToVersion(rb.dataset.rollback); return; }
     const sf = e.target.closest('[data-set-from]');
-    if (sf) { if (row && row.classList.contains('open')) closeSwipeRow(row); S.history.fromId = sf.dataset.setFrom; renderHistory(); await computeDiff(); return; }
+    if (sf) { S.history.fromId = sf.dataset.setFrom; renderHistory(); await computeDiff(); return; }
     const st = e.target.closest('[data-set-to]');
-    if (st) { if (row && row.classList.contains('open')) closeSwipeRow(row); S.history.toId = st.dataset.setTo; renderHistory(); await computeDiff(); return; }
+    if (st) { S.history.toId = st.dataset.setTo; renderHistory(); await computeDiff(); return; }
   });
   $('#diffFrom').addEventListener('change', async () => { S.history.fromId = $('#diffFrom').value; renderHistory(); await computeDiff(); });
   $('#diffTo').addEventListener('change', async () => { S.history.toId = $('#diffTo').value; renderHistory(); await computeDiff(); });
@@ -60,38 +58,24 @@ function bindV2() {
   // Agent 会话记录弹窗（查看 + 左滑两次点击确认删除到废纸篓，FR-65）
   $('#sessionsSearch').addEventListener('input', () => { S.sessions.filter = $('#sessionsSearch').value || ''; renderSessionList(); });
   $('#sessionsList').addEventListener('click', async (e) => {
-    const del = e.target.closest('[data-swipe-del]');
-    if (del) { e.stopPropagation(); await handleSwipeDeleteClick(del); return; }
-    const row = e.target.closest('.swipe-row');
-    if (row && row._justDragged && Date.now() - row._justDragged < 350) return;
+    const del = e.target.closest('[data-del-session]');
+    if (del) { e.stopPropagation(); await deleteSessionFromList(del.dataset.delSession); return; }
     const item = e.target.closest('[data-sess-id]');
     if (!item) return;
-    if (row && row.classList.contains('open')) { closeSwipeRow(row); return; }
     await openSessionDetail(item.dataset.sessId);
   });
   $('#sessionsList').addEventListener('keydown', async (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    if (e.target.closest('.swipe-actions')) return;
+    if (e.target.closest('.icon-del')) return;
     const item = e.target.closest('[data-sess-id]');
     if (!item) return;
     e.preventDefault();
-    const row = item.closest('.swipe-row');
-    if (row && row.classList.contains('open')) { closeSwipeRow(row); return; }
     await openSessionDetail(item.dataset.sessId);
   });
   $('#btnSessionsBack').addEventListener('click', () => showSessionsView(true));
   $('#btnSessionDeleteDetail').addEventListener('click', async () => {
     const btn = $('#btnSessionDeleteDetail');
     if (btn.disabled) return;
-    if (btn.dataset.confirm !== '1') {
-      btn.dataset.confirm = '1';
-      btn.classList.add('primary');
-      btn.textContent = '确认删除（移入废纸篓）';
-      if (detailDelConfirmTimer) clearTimeout(detailDelConfirmTimer);
-      detailDelConfirmTimer = setTimeout(resetSessionDetailDelete, 3500);
-      return;
-    }
-    if (detailDelConfirmTimer) { clearTimeout(detailDelConfirmTimer); detailDelConfirmTimer = null; }
     await deleteSessionFromDetail(S.sessions.detailId);
   });
   $('#btnOpenTrash').addEventListener('click', async () => {
@@ -112,23 +96,18 @@ function bindV2() {
   $('#btnSkillsRefresh').addEventListener('click', loadSkills);
   $('#btnSkillsRegister').addEventListener('click', registerSkills);
   $('#skillsList').addEventListener('click', async (e) => {
-    const del = e.target.closest('[data-swipe-del]');
-    if (del) { e.stopPropagation(); await handleSwipeDeleteClick(del); return; }
-    const row = e.target.closest('.swipe-row');
-    if (row && row._justDragged && Date.now() - row._justDragged < 350) return;
+    const del = e.target.closest('[data-del-skill]');
+    if (del) { e.stopPropagation(); await deleteSkillAll(del.dataset.delSkill); return; }
     const it = e.target.closest('[data-skill-key]');
     if (!it) return;
-    if (row && row.classList.contains('open')) { closeSwipeRow(row); return; }
     await openSkillDetail(it.dataset.skillKey);
   });
   $('#skillsList').addEventListener('keydown', async (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    if (e.target.closest('.swipe-actions')) return;
+    if (e.target.closest('.icon-del')) return;
     const it = e.target.closest('[data-skill-key]');
     if (!it) return;
     e.preventDefault();
-    const row = it.closest('.swipe-row');
-    if (row && row.classList.contains('open')) { closeSwipeRow(row); return; }
     await openSkillDetail(it.dataset.skillKey);
   });
   $('#skillsResult').addEventListener('click', async (e) => {
@@ -206,23 +185,18 @@ function bindV2() {
   $('#btnMcpAdd').addEventListener('click', openMcpAdd);
   $('#btnMcpTrash').addEventListener('click', openMcpTrash);
   $('#mcpList').addEventListener('click', async (e) => {
-    const del = e.target.closest('[data-swipe-del]');
-    if (del) { e.stopPropagation(); await handleSwipeDeleteClick(del); return; }
-    const row = e.target.closest('.swipe-row');
-    if (row && row._justDragged && Date.now() - row._justDragged < 350) return;
+    const del = e.target.closest('[data-del-mcp]');
+    if (del) { e.stopPropagation(); await deleteMcpAll(del.dataset.delMcp); return; }
     const it = e.target.closest('[data-mcp-key]');
     if (!it) return;
-    if (row && row.classList.contains('open')) { closeSwipeRow(row); return; }
     await openMcpDetail(it.dataset.mcpKey);
   });
   $('#mcpList').addEventListener('keydown', async (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    if (e.target.closest('.swipe-actions')) return;
+    if (e.target.closest('.icon-del')) return;
     const it = e.target.closest('[data-mcp-key]');
     if (!it) return;
     e.preventDefault();
-    const row = it.closest('.swipe-row');
-    if (row && row.classList.contains('open')) { closeSwipeRow(row); return; }
     await openMcpDetail(it.dataset.mcpKey);
   });
   $('#mcpResult').addEventListener('click', async (e) => {

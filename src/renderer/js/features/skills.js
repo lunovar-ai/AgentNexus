@@ -25,8 +25,6 @@ async function loadSkills() {
 }
 
 function renderSkills() {
-  resetSwipeConfirm();
-  swipeOpenRow = null;
   $('#skillsStatTotal').textContent = String(S.skills.total || 0);
   $('#skillsStatSources').textContent = String(S.skills.sourceTotal || 0);
   const sel = $('#skillsAgentFilter');
@@ -57,34 +55,34 @@ function renderSkills() {
     const sep = (shared && others.length) ? '<span class="skill-agents-sep" aria-hidden="true"></span>' : '';
     const icons = others.map((a) => agentIconImg(a.id, a.name, 'skill-agent-ico')).join('');
     const parts = sharedHtml + sep + icons;
-    return `<div class="swipe-row" data-swipe-row="skill" data-id="${esc(s.key)}">
-      <div class="swipe-actions">
-        <button class="swipe-del" data-swipe-del="skill" data-key="${esc(s.key)}" data-swipe-label="删除" data-confirm-label="确认删除" type="button" tabindex="-1" title="再次点击确认删除全部 ${esc(s.installs)} 处，移入废纸篓（可还原）">删除</button>
-      </div>
-      <div class="swipe-content skill-item" data-skill-key="${esc(s.key)}" role="button" tabindex="0">
-        <div class="skill-top">
-          <div class="skill-name">${esc(s.name)}</div>
+    return `<div class="skill-item" data-skill-key="${esc(s.key)}" role="button" tabindex="0">
+      <div class="skill-top">
+        <div class="skill-name">${esc(s.name)}</div>
+        <span class="skill-top-right">
           <span class="small mono">${esc(s.hash8)} · ${esc(s.installs)} 个来源</span>
-        </div>
-        ${s.descriptionText ? `<div class="skill-desc">${esc(s.descriptionText)}</div>` : ''}
-        <div class="skill-agents"><span class="skill-agents-label">安装的 Agent：</span><span class="skill-agent-icons">${parts}</span></div>
+          <button class="icon-del" data-del-skill="${esc(s.key)}" type="button" title="移入废纸篓（可恢复）" aria-label="移入废纸篓">${ICON_TRASH}</button>
+        </span>
       </div>
+      ${s.descriptionText ? `<div class="skill-desc">${esc(s.descriptionText)}</div>` : ''}
+      <div class="skill-agents"><span class="skill-agents-label">安装的 Agent：</span><span class="skill-agent-icons">${parts}</span></div>
     </div>`;
   }).join('');
 }
 
-// 左滑删除 Skill：删除该 Skill 的全部安装位置（移入系统废纸篓，可还原；详情弹窗里的按位置删除保留）
-async function deleteSkillBySwipe(key) {
+// 列表卡片图标删除（FR-84）：统一确认弹窗后把该 Skill 的全部安装位置移入系统废纸篓（可还原；详情里的按位置删除保留）
+async function deleteSkillAll(key) {
   const s = (S.skills.list || []).find((x) => x.key === key);
-  if (!s) { resetSwipeConfirm(); return; }
+  if (!s) return;
+  const yes = await confirmTrash({
+    title: '移入废纸篓？',
+    desc: `Skill「${esc(s.name)}」的全部 ${esc(s.installs)} 处安装位置将移入${trashWord()}，可在${trashWord()}中恢复。`
+  });
+  if (!yes) return;
   const r = await window.api.skillsDelete(key, 'all');
   if (!r || (!r.ok && !(r.deleted && r.deleted.length))) {
     toast((r && r.error) || '删除 Skill 失败', true);
-    resetSwipeConfirm();
     return;
   }
-  resetSwipeConfirm();
-  swipeOpenRow = null;
   if (S.skills.currentKey === key) { S.skills.detail = null; $('#modalSkill').classList.add('hidden'); }
   S.skills.lastDel = {
     name: s.name, key,
@@ -260,8 +258,8 @@ function openSkillDelete() {
   const d = S.skills.detail;
   if (!d) return;
   S.skills.del = { key: S.skills.currentKey, name: d.skill.name, installs: d.installs || [], latest: d.latest || {} };
-  $('#skillDeleteTitle').textContent = `删除 Skill「${d.skill.name}」`;
-  $('#skillDeleteLead').textContent = '选择要删除的位置：可只删共享目录或部分 Agent。';
+  $('#skillDeleteTitle').textContent = '移入废纸篓？';
+  $('#skillDeleteLead').textContent = `选择要移入${trashWord()}的位置（Skill「${d.skill.name}」）：可只选共享目录或部分 Agent，移入后可在${trashWord()}中恢复。`;
   $('#skillDeleteResult').classList.add('hidden');
   renderSkillDeleteOptions();
   $('#modalSkillDelete').classList.remove('hidden');

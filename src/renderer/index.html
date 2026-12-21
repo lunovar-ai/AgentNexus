@@ -270,7 +270,7 @@
             <button class="btn sm" id="btnSkillsRefresh" type="button">刷新</button>
             <button class="btn sm primary" id="btnSkillsRegister" type="button" title="把所有 Skill 的最新版本注册到全部 Agent 都能识别的共享 Skill 文件夹 ~/.agents/skills（同时在 AGENTS.md 同级 Skills 文件夹保留规范副本）">一键注册所有 Skill 到全局共享文件夹</button>
           </div>
-          <div class="hint skill-hint">同名 Skill 合并取最新版本；点开可预览、编辑或删除；双指向左轻扫可删除（移入废纸篓，可还原）。</div>
+          <div class="hint skill-hint">同名 Skill 合并取最新版本；点开可预览、编辑或移入废纸篓；列表卡片右侧垃圾桶按钮可直接移入废纸篓（可还原）。</div>
           <div class="swipe-row notice-swipe hidden" id="skillsResultRow">
             <div class="swipe-actions"><button class="swipe-del" data-swipe-del="notice" data-target="skillsResult" data-swipe-label="关闭" type="button" tabindex="-1">关闭</button></div>
             <div class="swipe-content skill-result hidden" id="skillsResult"></div>
@@ -322,7 +322,7 @@
           <button class="btn sm" id="btnMcpTrash" type="button" title="查看废纸篓里的 MCP 回收文件并还原">废纸篓回收</button>
           <button class="btn sm primary" id="btnMcpAdd" type="button">新增 MCP 服务器</button>
         </div>
-        <div class="hint skill-hint">同名服务器合并为一条，点开可预览 + 实时编辑 + 保存即生效；双指向左轻扫可删除（移入废纸篓，可还原）。</div>
+        <div class="hint skill-hint">同名服务器合并为一条，点开可预览 + 实时编辑 + 保存即生效；列表卡片右侧垃圾桶按钮可移入废纸篓（可还原）。</div>
         <div class="swipe-row notice-swipe hidden" id="mcpResultRow">
           <div class="swipe-actions"><button class="swipe-del" data-swipe-del="notice" data-target="mcpResult" data-swipe-label="关闭" type="button" tabindex="-1">关闭</button></div>
           <div class="swipe-content skill-result hidden" id="mcpResult"></div>
@@ -494,6 +494,19 @@
 </div>
 
 <!-- Agent 本地会话记录弹窗 -->
+<!-- 全局统一的「移入废纸篓」确认弹窗（FR-84） -->
+<div class="overlay hidden" id="modalConfirmTrash">
+  <div class="modal modal-sm">
+    <h2 id="trashConfirmTitle">移入废纸篓？</h2>
+    <p class="lead" id="trashConfirmDesc"></p>
+    <div class="warn-note">移入系统废纸篓后可在废纸篓中恢复，不会永久删除。</div>
+    <div class="close-row">
+      <button class="btn" id="btnTrashConfirmCancel" type="button">取消</button>
+      <button class="btn danger" id="btnTrashConfirmOk" type="button">移入废纸篓</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay hidden" id="modalSessions">
   <div class="modal modal-xwide">
     <div class="sess-head">
@@ -502,7 +515,7 @@
         <p class="lead" id="sessionsLead"></p>
       </div>
       <div class="sess-head-actions">
-        <button class="btn sm danger hidden" id="btnSessionDeleteDetail" type="button">删除此会话</button>
+        <button class="btn sm danger hidden" id="btnSessionDeleteDetail" type="button">移入废纸篓</button>
         <button class="btn sm hidden" id="btnSessionsBack" type="button">← 返回列表</button>
       </div>
     </div>
@@ -521,7 +534,7 @@
         <input class="input" id="sessionsSearch" placeholder="搜索会话标题或项目目录…" spellcheck="false">
         <span class="small" id="sessionsCount"></span>
       </div>
-      <div class="hint sess-hint">在会话上双指向左轻扫（或按住向左拖动）可露出删除按钮，需点击两次确认；删除会移入废纸篓，可还原。</div>
+      <div class="hint sess-hint">点击会话右侧的垃圾桶按钮可移入废纸篓（可还原），会话详情里也可移入废纸篓。</div>
       <div class="sess-list" id="sessionsList"></div>
     </div>
     <div id="sessionsDetailView" class="hidden">
@@ -561,7 +574,7 @@
     </div>
     <div class="skill-result hidden" id="skillEditResult"></div>
     <div class="close-row skill-close-row">
-      <button class="btn danger" id="btnSkillDelete" type="button">删除 Skill…</button>
+      <button class="btn danger" id="btnSkillDelete" type="button">移入废纸篓…</button>
       <span class="close-spacer"></span>
       <button class="btn" id="btnSkillClose" type="button">关闭</button>
       <button class="btn primary hidden" id="btnSkillSave" type="button">保存并立即生效</button>
@@ -572,7 +585,7 @@
 <!-- Skill 删除位置选择弹窗 -->
 <div class="overlay hidden" id="modalSkillDelete">
   <div class="modal">
-    <h2 id="skillDeleteTitle">删除 Skill</h2>
+    <h2 id="skillDeleteTitle">移入废纸篓？</h2>
     <p class="lead" id="skillDeleteLead"></p>
     <div class="skill-delete-list" id="skillDeleteList"></div>
     <div class="inline-row skill-delete-quick">
@@ -600,7 +613,7 @@
       </div>
       <div class="sess-head-actions">
         <button class="btn sm" id="btnMcpSync" type="button">同步到…</button>
-        <button class="btn sm danger" id="btnMcpDelete" type="button">删除 MCP…</button>
+        <button class="btn sm danger" id="btnMcpDelete" type="button">移入废纸篓…</button>
       </div>
     </div>
     <div class="skill-installs mcp-sources" id="mcpSources"></div>
@@ -701,7 +714,7 @@
 <!-- 删除 MCP 位置选择弹窗 -->
 <div class="overlay hidden" id="modalMcpDelete">
   <div class="modal">
-    <h2 id="mcpDeleteTitle">删除 MCP</h2>
+    <h2 id="mcpDeleteTitle">移入废纸篓？</h2>
     <p class="lead" id="mcpDeleteLead"></p>
     <div class="skill-delete-list" id="mcpDeleteList"></div>
     <div class="inline-row skill-delete-quick">
@@ -840,6 +853,7 @@
 <script src="js/core/state.js"></script>
 <script src="js/core/markdown.js"></script>
 <script src="js/ui/modal.js"></script>
+<script src="js/ui/confirm-trash.js"></script>
 <script src="js/ui/swipe.js"></script>
 <script src="js/features/wizard.js"></script>
 <script src="js/features/memory-view.js"></script>

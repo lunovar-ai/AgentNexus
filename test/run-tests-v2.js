@@ -3040,10 +3040,11 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     const swipeSrc = readSrc(root, 'src/renderer/js/ui/swipe.js');
     const cssSrc = readSrc(root, 'renderer/styles.css');
     ok('AC-68 三处结果提示框统一为左滑关闭结构（露出关闭按钮再点，不套两次确认）',
-      (htmlSrc.match(/data-swipe-del="notice"/g) || []).length === 3
+      (htmlSrc.match(/data-swipe-del="notice"/g) || []).length === 4
       && /id="skillsResultRow"[\s\S]*?data-target="skillsResult"/.test(htmlSrc)
       && /id="mcpResultRow"[\s\S]*?data-target="mcpResult"/.test(htmlSrc)
       && /id="sessionsNoticeRow"[\s\S]*?data-target="sessionsNotice"/.test(htmlSrc)
+      && /id="historyNoticeRow"[\s\S]*?data-target="historyNotice"/.test(htmlSrc)
       && /function closeResultNotice\(/.test(swipeSrc) && /btn\.dataset\.swipeDel === 'notice'/.test(swipeSrc));
     ok('AC-68 叉号垂直居中；「打开记忆文件」改名为「查看全局通用记忆」；顶部两个快捷按钮已删除',
       /\.result-close\s*\{[^}]*top:\s*50%[^}]*translateY\(-50%\)/.test(cssSrc)
@@ -3138,7 +3139,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       /function showNoticeBox\(/.test(utilsSrc) && /function hideNoticeBox\(/.test(utilsSrc)
       && /showNoticeBox\('skillsResult'\)/.test(skillsSrc) && /showNoticeBox\('mcpResult'\)/.test(mcpSrc)
       && /showNoticeBox\('sessionsNotice'\)/.test(sessionsSrc) && /hideNoticeBox\('sessionsNotice'\)/.test(sessionsSrc)
-      && (htmlSrc.match(/class="swipe-row notice-swipe hidden"/g) || []).length === 3);
+      && (htmlSrc.match(/class="swipe-row notice-swipe hidden"/g) || []).length === 4);
   }
 
   console.log('== AC-72 页面布局统一：内容区铺满居中 + 设置/版本历史新排布 ==');
@@ -3524,6 +3525,60 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       r4.moved === true && fs.readlinkSync(path.join(h4, '.claude', 'CLAUDE.md')) === path.join(h4, 'AgentNexus', 'AGENTS.md')
       && rep.some((x) => x.id === 'claude' && x.ok),
       JSON.stringify(rep));
+  }
+
+  console.log('== AC-79 版本删除进废纸篓 + 恢复 ==');
+  {
+    const root = path.join(__dirname, '..');
+    const home = mkHome();
+    const { memoryDir, masterPath } = mkMaster(home);
+    const v1 = history.writeWithHistory({ memoryDir, masterPath, content: doc('第一版'), scan: { agents: [] }, meta: baseMeta({ trigger: 'first', usedAI: true, model: 'm1', createdAt: '2026-12-17T01:00:00.000Z' }) });
+    const v2 = history.writeWithHistory({ memoryDir, masterPath, content: doc('第二版'), scan: { agents: [] }, meta: baseMeta({ createdAt: '2026-12-17T02:00:00.000Z' }) });
+    const trashHome = path.join(home, 'trashhome');
+    fs.mkdirSync(trashHome, { recursive: true });
+    const r = await history.deleteVersion({ memoryDir, id: v1.id, trashOpts: { platform: 'darwin', home: trashHome } });
+    ok('AC-79 deleteVersion 把 bak/AGENTS-<id>.md 移入系统废纸篓并从索引移除，其它版本与 AGENTS.md 不受影响',
+      r.ok === true && !!r.trash && String(r.trash.to).startsWith(path.join(trashHome, '.Trash')) && fs.existsSync(r.trash.to)
+      && !fs.existsSync(path.join(memoryDir, 'bak', `AGENTS-${v1.id}.md`))
+      && !JSON.parse(fs.readFileSync(path.join(memoryDir, '.history-index.json'), 'utf8')).some((m) => m.id === v1.id)
+      && history.listVersions(memoryDir).length === 1 && history.listVersions(memoryDir)[0].id === v2.id
+      && fs.readFileSync(masterPath, 'utf8') === doc('第二版')
+      && fs.existsSync(path.join(memoryDir, 'bak', `AGENTS-${v2.id}.md`)),
+      JSON.stringify(r));
+    const rr = await history.restoreVersion({ memoryDir, id: v1.id, trashPath: r.trash.to, meta: { trigger: 'first', usedAI: true, model: 'm1', createdAt: '2026-12-17T01:00:00.000Z' }, trashOpts: { platform: 'darwin', home: trashHome } });
+    const lv = history.listVersions(memoryDir);
+    ok('AC-79 restoreVersion 从废纸篓还原回 bak/ 并恢复元数据',
+      rr.ok === true && fs.existsSync(path.join(memoryDir, 'bak', `AGENTS-${v1.id}.md`))
+      && lv.length === 2 && lv.some((v) => v.id === v1.id && v.trigger === 'first' && v.model === 'm1')
+      && !fs.existsSync(r.trash.to),
+      JSON.stringify({ rr, ids: lv.map((v) => v.id + '|' + v.trigger) }));
+    const rGone = await history.restoreVersion({ memoryDir, id: v1.id, trashPath: path.join(trashHome, '.Trash', 'not-exist.md'), trashOpts: { platform: 'darwin', home: trashHome } });
+    ok('AC-79 废纸篓里文件已不存在时恢复返回失败', rGone.ok === false && !!rGone.error, JSON.stringify(rGone));
+
+    const mainSrc = readSrc(root, 'main.js');
+    const preloadSrc = readSrc(root, 'preload.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const histSrc = readSrc(root, 'src/renderer/js/features/history.js');
+    const swipeSrc = readSrc(root, 'src/renderer/js/ui/swipe.js');
+    const bindSrc = readSrc(root, 'src/renderer/js/bindings/module-bindings.js');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
+    ok('AC-79 源码接线：IPC / preload / 提示条 / 左滑露出删除（两次点击确认）/ 3 列按钮 / 左滑关闭',
+      /ipcMain\.handle\('history:delete'/.test(mainSrc) && /ipcMain\.handle\('history:restore'/.test(mainSrc)
+      && /trashItem: \(p\) => shell\.trashItem\(p\)/.test(mainSrc)
+      && /historyDelete: \(id\) => ipcRenderer\.invoke\('history:delete', id\)/.test(preloadSrc)
+      && /historyRestore:/.test(preloadSrc)
+      && /id="historyNotice"/.test(htmlSrc) && /data-target="historyNotice"/.test(htmlSrc)
+      && /data-close-result="history"/.test(histSrc) && /data-restore-version/.test(histSrc) && /data-open-trash/.test(histSrc)
+      && /function deleteVersionBySwipe\(/.test(histSrc) && /function restoreVersionDeletion\(/.test(histSrc) && /function renderHistoryNotice\(/.test(histSrc)
+      && /<div class="swipe-row" data-swipe-row="history"/.test(histSrc)
+      && /class="swipe-content tl-item/.test(histSrc) && /data-swipe-del="history"/.test(histSrc)
+      && /data-swipe-label="删除"/.test(histSrc) && /data-confirm-label="确认删除"/.test(histSrc)
+      && !/data-del-version/.test(histSrc) && !/delPending/.test(histSrc)
+      && /kind === 'history'\) await deleteVersionBySwipe\(id\)/.test(swipeSrc)
+      && /closest\('\[data-swipe-del\]'\)/.test(bindSrc) && /handleSwipeDeleteClick\(del\)/.test(bindSrc) && /restoreVersionDeletion\(\)/.test(bindSrc)
+      && /historyNotice/.test(swipeSrc)
+      && /#viewHistory \.tl-actions\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/.test(cssSrc)
+      && /legacy:/.test(histSrc));
   }
 
   console.log(`\n全部通过：${passed} 项`);

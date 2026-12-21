@@ -29,7 +29,8 @@
 .swipe-row .swipe-content:hover { transform: none !important; box-shadow: none; }
 .swipe-row .swipe-content.sess-item:hover,
 .swipe-row .swipe-content.mcp-item:hover,
-.swipe-row .swipe-content.skill-item:hover { background: var(--card); }
+.swipe-row .swipe-content.skill-item:hover,
+.swipe-row .swipe-content.tl-item:hover { background: var(--card); }
 .sess-list, .skill-list { overflow-x: hidden; }
 .notice-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .result-actions { margin-top: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

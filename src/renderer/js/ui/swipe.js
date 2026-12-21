@@ -145,6 +145,7 @@ function closeResultNotice(target) {
   if (target === 'skillsResult') S.skills.lastDel = null;
   else if (target === 'mcpResult') S.mcp.lastDel = null;
   else if (target === 'sessionsNotice') S.sessions.lastDel = null;
+  else if (target === 'historyNotice') S.history.lastDel = null;
   const row = box.closest('.swipe-row');
   if (row) closeSwipeRow(row);
 }
@@ -166,6 +167,7 @@ async function handleSwipeDeleteClick(btn) {
     if (kind === 'session') await deleteSessionBySwipe(id);
     else if (kind === 'mcp') await deleteMcpBySwipe(id);
     else if (kind === 'skill') await deleteSkillBySwipe(id);
+    else if (kind === 'history') await deleteVersionBySwipe(id);
     else resetSwipeConfirm();
   } catch (e) {
     toast((e && e.message) || String(e), true);

@@ -6,15 +6,28 @@ function bindV2() {
   $('#btnHistoryRefresh').addEventListener('click', loadHistory);
   $('#btnHistoryToggle').addEventListener('click', toggleHistorySide);
   $('#historyList').addEventListener('click', async (e) => {
+    const del = e.target.closest('[data-swipe-del]');
+    if (del) { e.stopPropagation(); await handleSwipeDeleteClick(del); return; }
+    const row = e.target.closest('.swipe-row');
+    if (row && row._justDragged && Date.now() - row._justDragged < 350) return;
     const rb = e.target.closest('[data-rollback]');
-    if (rb) { await rollbackToVersion(rb.dataset.rollback); return; }
+    if (rb) { if (row && row.classList.contains('open')) closeSwipeRow(row); await rollbackToVersion(rb.dataset.rollback); return; }
     const sf = e.target.closest('[data-set-from]');
-    if (sf) { S.history.fromId = sf.dataset.setFrom; renderHistory(); await computeDiff(); return; }
+    if (sf) { if (row && row.classList.contains('open')) closeSwipeRow(row); S.history.fromId = sf.dataset.setFrom; renderHistory(); await computeDiff(); return; }
     const st = e.target.closest('[data-set-to]');
-    if (st) { S.history.toId = st.dataset.setTo; renderHistory(); await computeDiff(); return; }
+    if (st) { if (row && row.classList.contains('open')) closeSwipeRow(row); S.history.toId = st.dataset.setTo; renderHistory(); await computeDiff(); return; }
   });
   $('#diffFrom').addEventListener('change', async () => { S.history.fromId = $('#diffFrom').value; renderHistory(); await computeDiff(); });
   $('#diffTo').addEventListener('change', async () => { S.history.toId = $('#diffTo').value; renderHistory(); await computeDiff(); });
+  // FR-83：版本删除结果提示条（关闭 / 恢复 / 打开废纸篓）
+  const historyNotice = $('#historyNotice');
+  if (historyNotice) {
+    historyNotice.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-close-result]')) { closeResultNotice('historyNotice'); return; }
+      if (e.target.closest('[data-restore-version]')) { await restoreVersionDeletion(); return; }
+      if (e.target.closest('[data-open-trash]')) { const r = await window.api.openTrash(); if (r && !r.ok) toast(r.error || '打开废纸篓失败', true); }
+    });
+  }
 
   // 单 Agent 自带记忆编辑
   $('#btnNativeCancel').addEventListener('click', () => $('#modalNative').classList.add('hidden'));

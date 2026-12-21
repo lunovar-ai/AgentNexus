@@ -185,7 +185,7 @@ pre.mcp-code { background: #1b1430; color: #f4ecd9; border: 2px solid var(--ink)
 #viewHistory .history-side, #viewHistory .history-main { background: var(--card); border: 2px solid var(--ink); border-radius: 16px; box-shadow: var(--shadow-sm); padding: 12px 14px; min-height: 0; max-height: none; }
 #viewHistory .history-side { display: flex; flex-direction: column; gap: 8px; border-right: 2px solid var(--ink); padding-right: 14px; }
 #viewHistory .history-side-title { font-family: var(--font-display); font-size: 13px; font-weight: 800; padding: 2px 2px 6px; border-bottom: 2px dashed rgba(33, 24, 56, .16); }
-#viewHistory .timeline { flex: 1 1 auto; min-height: 0; overflow: auto; gap: 10px; padding-right: 2px; }
+#viewHistory .timeline { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; gap: 10px; padding-right: 2px; }
 #viewHistory .history-main { display: flex; flex-direction: column; gap: 10px; }
 #viewHistory .diff-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 2px dashed rgba(33, 24, 56, .16); }
 #viewHistory .diff-bar .diff-label { font-size: 12px; font-weight: 800; color: var(--ink-2); }
@@ -195,3 +195,6 @@ pre.mcp-code { background: #1b1430; color: #f4ecd9; border: 2px solid var(--ink)
 #viewHistory .diff-wrap { flex: 1 1 auto; min-height: 0; max-height: none; }
 #viewHistory .tl-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 #viewHistory .tl-actions .btn.sm { padding: 4px 2px; font-size: 10.5px; white-space: nowrap; box-shadow: 1px 1px 0 var(--ink); }
+/* 左滑露出删除时卡片变窄：按钮改两列，回滚按钮独占一行，避免文字被裁切 */
+#viewHistory .swipe-row.open .tl-actions, #viewHistory .swipe-row.dragging .tl-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#viewHistory .swipe-row.open .tl-actions .btn:last-child, #viewHistory .swipe-row.dragging .tl-actions .btn:last-child { grid-column: 1 / -1; }

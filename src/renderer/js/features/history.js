@@ -1,7 +1,7 @@
 'use strict';
 // 职责：版本历史、两屏 diff 与回滚
 /* ===================== v2：版本历史 / 两屏 diff / 回滚（FR-3 ~ FR-5） ===================== */
-const TRIGGER_LABEL = { first: '首次整理', manual: '手动整理', schedule: '定时整理', watch: '自动整理', rollback: '回滚', snapshot: '快照' };
+const TRIGGER_LABEL = { first: '首次整理', manual: '手动整理', schedule: '定时整理', watch: '自动整理', rollback: '回滚', snapshot: '快照', legacy: '旧备份导入' };
 
 async function loadHistory() {
   const r = await window.api.historyList();
@@ -48,15 +48,21 @@ function renderHistory() {
     const active = v.id === S.history.fromId || v.id === S.history.toId;
     const red = v.redactions && v.redactions.total ? ` · 脱敏 ${v.redactions.total} 处` : '';
     const meta = `${v.usedAI ? 'AI 整理 · ' + (v.model || '模型') : '旧版整理'} · ${v.agentCount || 0} Agent / ${v.fileCount || 0} 文件${red}`;
-    return `<div class="tl-item ${active ? 'active' : ''}" data-id="${esc(v.id)}">
-      <div class="tl-top"><span>${i === 0 ? '最新 · ' : ''}${esc(TRIGGER_LABEL[v.trigger] || v.trigger)}</span>${v.pinned ? '<span class="badge amber">置顶</span>' : ''}</div>
-      <div class="tl-time">${esc(fmtTime(v.createdAt))}</div>
-      <div class="tl-meta">${esc(meta)}</div>
-      ${v.note ? `<div class="tl-note">${esc(v.note)}</div>` : ''}
-      <div class="tl-actions">
-        <button class="btn sm" data-set-from="${esc(v.id)}" type="button">设为旧版</button>
-        <button class="btn sm" data-set-to="${esc(v.id)}" type="button">设为新版</button>
-        <button class="btn sm" data-rollback="${esc(v.id)}" type="button">回滚到此版本</button>
+    // FR-83 / FR-84：删除按钮默认不显示，左滑（鼠标左拖或触控板双指左扫）才露出，与 Skill / MCP 一致
+    return `<div class="swipe-row" data-swipe-row="history" data-id="${esc(v.id)}">
+      <div class="swipe-actions">
+        <button class="swipe-del" data-swipe-del="history" data-key="${esc(v.id)}" data-swipe-label="删除" data-confirm-label="确认删除" type="button" tabindex="-1" title="再次点击确认删除该版本，移入${trashWord()}（可还原）">删除</button>
+      </div>
+      <div class="swipe-content tl-item ${active ? 'active' : ''}" data-id="${esc(v.id)}">
+        <div class="tl-top"><span>${i === 0 ? '最新 · ' : ''}${esc(TRIGGER_LABEL[v.trigger] || v.trigger)}</span>${v.pinned ? '<span class="badge amber">置顶</span>' : ''}</div>
+        <div class="tl-time">${esc(fmtTime(v.createdAt))}</div>
+        <div class="tl-meta">${esc(meta)}</div>
+        ${v.note ? `<div class="tl-note">${esc(v.note)}</div>` : ''}
+        <div class="tl-actions">
+          <button class="btn sm" data-set-from="${esc(v.id)}" type="button">设为旧版</button>
+          <button class="btn sm" data-set-to="${esc(v.id)}" type="button">设为新版</button>
+          <button class="btn sm" data-rollback="${esc(v.id)}" type="button">回滚到此版本</button>
+        </div>
       </div>
     </div>`;
   }).join('');
@@ -89,5 +95,56 @@ async function rollbackToVersion(id) {
   await refreshConfig();
   await refreshStatus();
   renderDash();
+  await loadHistory();
+}
+
+// FR-83：版本删除（左滑露出删除按钮，两次点击确认后先移入系统废纸篓，可恢复）——由 swipe.js handleSwipeDeleteClick 调用
+async function deleteVersionBySwipe(id) {
+  const v = (S.history.versions || []).find((x) => x.id === id) || null;
+  const r = await window.api.historyDelete(id);
+  if (!r || !r.ok) { toast((r && r.error) || '删除失败', true); resetSwipeConfirm(); return; }
+  resetSwipeConfirm();
+  swipeOpenRow = null;
+  S.history.lastDel = {
+    id,
+    fileName: r.fileName || `AGENTS-${id}.md`,
+    meta: v ? { trigger: v.trigger, usedAI: v.usedAI, model: v.model, agentCount: v.agentCount, fileCount: v.fileCount, redactions: v.redactions, redactionPreview: v.redactionPreview, createdAt: v.createdAt, note: v.note, pinned: v.pinned } : null,
+    trashPath: (r.trash && r.trash.to) || '',
+    trashDir: (r.trash && r.trash.trashDir) || ''
+  };
+  toast(`已移入${trashWord()}（可恢复）`);
+  await loadHistory();
+  renderHistoryNotice();
+}
+
+function renderHistoryNotice() {
+  const d = S.history.lastDel;
+  const box = $('#historyNotice');
+  if (!d || !box) return;
+  const label = d.meta ? `${fmtTime(d.meta.createdAt)} · ${TRIGGER_LABEL[d.meta.trigger] || d.meta.trigger}` : d.id;
+  box.className = 'swipe-content skill-result';
+  box.innerHTML = `<button class="result-close" data-close-result="history" type="button" title="关闭提示" aria-label="关闭提示">×</button>` +
+    `<div>已将版本「${esc(label)}」（<span class="mono">${esc(d.fileName)}</span>）移入${trashWord()}（可恢复）。</div>` +
+    `<div class="result-actions"><button class="btn sm primary" data-restore-version type="button">恢复</button><button class="btn sm" data-open-trash type="button">打开${trashWord()}</button></div>`;
+  showNoticeBox('historyNotice');
+}
+
+async function restoreVersionDeletion() {
+  const d = S.history.lastDel;
+  if (!d) return;
+  const btn = $('#historyNotice [data-restore-version]');
+  if (btn) { btn.disabled = true; btn.textContent = '正在恢复…'; }
+  const r = await window.api.historyRestore({ id: d.id, trashPath: d.trashPath, meta: d.meta });
+  if (!r || !r.ok) {
+    toast((r && r.error) || '恢复失败', true);
+    if (btn) { btn.disabled = false; btn.textContent = '恢复'; }
+    return;
+  }
+  S.history.lastDel = null;
+  const box = $('#historyNotice');
+  const row = box ? box.closest('.swipe-row') : null;
+  hideNoticeBox('historyNotice');
+  if (row && typeof closeSwipeRow === 'function') closeSwipeRow(row);
+  toast('已恢复该版本');
   await loadHistory();
 }

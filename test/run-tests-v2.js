@@ -2941,7 +2941,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       cbRow && cbRow.deleted_at === null, JSON.stringify(cbRow));
     const unsupported = sessions.listSessions('cursor', { home });
     ok('AC-65 未适配的 Agent 返回 supported:false 并列出当前支持的 Agent',
-      unsupported.ok === true && unsupported.supported === false && /Gemini CLI/.test(unsupported.note || ''), JSON.stringify(unsupported));
+      unsupported.ok === true && unsupported.supported === false && /Antigravity/.test(unsupported.note || ''), JSON.stringify(unsupported));
     fs.rmSync(home, { recursive: true, force: true });
   }
 
@@ -3203,7 +3203,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && sCli.cli === true && sCli.desktop === false && sCli.label === '仅 CLI'
       && sBoth.cli === true && sBoth.desktop === true && sBoth.label === 'CLI + 桌面版'
       && sDesk.cli === false && sDesk.desktop === true && sDesk.label === '仅桌面版'
-      && agentsLib.detectSurfaces(agentsLib.AGENTS.find((a) => a.id === 'claude'), h, sOpts) === null,
+      && agentsLib.detectSurfaces(agentsLib.AGENTS.find((a) => a.id === 'windsurf'), h, sOpts) === null,
       JSON.stringify({ sNone, sCli, sBoth, sDesk }));
     wf(h, '.codex/AGENTS.md', '# Codex 原记忆\n- 偏好中文');
     wf(h, 'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex', 'x');
@@ -3272,6 +3272,104 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     // ⑤ 渲染层：卡片名称旁渲染安装形态徽标
     ok('AC-73 记忆管理卡片名称旁渲染安装形态徽标（surface.label，不拆卡片）',
       /a\.surface\s*&&\s*a\.surface\.label/.test(memoryViewSrc) && /surface-badge/.test(memoryViewSrc));
+  }
+
+  console.log('== AC-74 2026 改名 / 路径变更 + 安装形态徽标推广 ==');
+  {
+    const root = path.join(__dirname, '..');
+    const agentsLib = require('../src/lib/agents');
+    const skillsLib = require('../src/lib/skills');
+    const mcpLib = require('../src/lib/mcp');
+    const utilsSrc = readSrc(root, 'src/renderer/js/core/utils.js');
+    const memoryViewSrc = readSrc(root, 'src/renderer/js/features/memory-view.js');
+    const RENAMED = {
+      cursor: 'Grok Build 桌面版', grok: 'Grok Build TUI', windsurf: 'Devin Desktop',
+      codebuddy: 'WorkBuddy Code', gemini: 'Antigravity', trae: 'TRAE', qoder: 'Qoder IDE'
+    };
+    const nameOf = (list, id) => (list.find((a) => a.id === id) || {}).name;
+    const okNames = Object.keys(RENAMED).every((id) =>
+      nameOf(agentsLib.AGENTS, id) === RENAMED[id] && nameOf(skillsLib.SKILL_AGENTS, id) === RENAMED[id] && nameOf(mcpLib.MCP_AGENTS, id) === RENAMED[id]);
+    ok('AC-74 7 个条目在 AGENTS / SKILL_AGENTS / MCP_AGENTS 同步改名，id 不变，kiro 名称不变',
+      okNames && nameOf(agentsLib.AGENTS, 'kiro') === 'Kiro' && nameOf(agentsLib.AGENTS, 'codex') === 'Codex'
+      && agentsLib.AGENTS.length === 27
+      && Object.keys(RENAMED).every((id) => skillsLib.SKILL_AGENTS.some((a) => a.id === id) && mcpLib.MCP_AGENTS.some((a) => a.id === id)),
+      JSON.stringify(Object.keys(RENAMED).map((id) => [id, nameOf(agentsLib.AGENTS, id), nameOf(skillsLib.SKILL_AGENTS, id), nameOf(mcpLib.MCP_AGENTS, id)])));
+    const iconChecks = [
+      [/cursor:\s*'Grok Build 桌面版'/, 'cursor'], [/grok:\s*'Grok Build TUI'/, 'grok'], [/windsurf:\s*'Devin Desktop'/, 'windsurf'],
+      [/codebuddy:\s*'WorkBuddy Code'/, 'codebuddy'], [/gemini:\s*'Antigravity'/, 'gemini'], [/trae:\s*'TRAE'/, 'trae'], [/qoder:\s*'Qoder IDE'/, 'qoder']
+    ];
+    ok('AC-74 utils.js 的 AGENT_ICON_NAMES 同步为新名称', iconChecks.every(([re]) => re.test(utilsSrc)),
+      iconChecks.filter(([re]) => !re.test(utilsSrc)).map(([, id]) => id).join(','));
+
+    const gh = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-antigravity-'));
+    const wg = (rel, content) => { const p = path.join(gh, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); return p; };
+    wg('.gemini/GEMINI.md', '# Gemini 全局规则\n- 回答简洁');
+    wg('.gemini/config/GEMINI.md', '# Antigravity 全局 GEMINI.md\n- 偏好 TypeScript');
+    wg('.gemini/config/AGENTS.md', '# Antigravity 全局 AGENTS.md\n- 先写测试');
+    wg('.gemini/config/rules/team.md', '# 团队规则\n- 提交前跑测试');
+    const gScan = scanMemories({ home: gh, masterPath: path.join(gh, 'memory', 'AGENTS.md') });
+    const gAgent = gScan.agents.find((a) => a.id === 'gemini');
+    const gPaths = gAgent ? gAgent.files.map((f) => f.path.replace(gh, '~')) : [];
+    ok('AC-74 Antigravity 扫描 ~/.gemini/GEMINI.md 与全局发现层 ~/.gemini/config/（GEMINI.md / AGENTS.md / rules/*.md）',
+      !!gAgent && gAgent.name === 'Antigravity'
+      && ['.gemini/GEMINI.md', '.gemini/config/GEMINI.md', '.gemini/config/AGENTS.md', '.gemini/config/rules/team.md']
+        .every((rel) => gPaths.includes('~/' + rel)),
+      gPaths.join(' ; '));
+
+    const gMcpAgent = mcpLib.MCP_AGENTS.find((a) => a.id === 'gemini');
+    ok('AC-74 MCP_AGENTS 的 gemini 条目改读 ~/.gemini/config/mcp_config.json', !!gMcpAgent && gMcpAgent.file === '~/.gemini/config/mcp_config.json' && gMcpAgent.name === 'Antigravity',
+      gMcpAgent && gMcpAgent.file);
+    wg('.gemini/config/mcp_config.json', JSON.stringify({
+      mcpServers: {
+        fs: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/tmp'] },
+        remote1: { serverUrl: 'https://mcp.example.com/sse' }
+      }
+    }));
+    wg('.gemini/settings.json', JSON.stringify({ mcpServers: { legacyOnly: { command: 'node', args: ['legacy.js'] } } }));
+    const gMcp = mcpLib.listMcpServers({ home: gh });
+    const fsSrv = gMcp.servers.find((s) => s.key === 'fs');
+    const rmSrv = gMcp.servers.find((s) => s.key === 'remote1');
+    ok('AC-74 Antigravity MCP 扫描新文件（stdio + serverUrl 远程），旧 settings.json 不再扫描',
+      !!fsSrv && fsSrv.transport === 'stdio' && fsSrv.installs.some((i) => i.agentId === 'gemini')
+      && !!rmSrv && rmSrv.transport === 'http' && rmSrv.url === 'https://mcp.example.com/sse'
+      && !gMcp.servers.some((s) => s.key === 'legacyonly'),
+      JSON.stringify(gMcp.servers.map((s) => [s.key, s.transport, s.url])));
+
+    const gSkillAgent = skillsLib.SKILL_AGENTS.find((a) => a.id === 'gemini');
+    wg('.gemini/antigravity-cli/skills/demo-skill/SKILL.md', '---\nname: demo-skill\ndescription: Antigravity 全局技能\n---\n\n# Demo\n');
+    wg('.gemini/config/skills/cfg-skill/SKILL.md', '---\nname: cfg-skill\ndescription: 全局发现层技能\n---\n\n# Cfg\n');
+    const gSkillList = skillsLib.listSkills({ home: gh }).skills || [];
+    ok('AC-74 Antigravity Skill 根目录含 ~/.gemini/skills、~/.gemini/antigravity-cli/skills、~/.gemini/config/skills 且可扫描',
+      !!gSkillAgent && ['~/.gemini/skills', '~/.gemini/antigravity-cli/skills', '~/.gemini/config/skills'].every((r) => (gSkillAgent.roots || []).includes(r))
+      && gSkillList.some((s) => s.key === 'demo-skill') && gSkillList.some((s) => s.key === 'cfg-skill'),
+      JSON.stringify(gSkillAgent && gSkillAgent.roots) + ' | ' + JSON.stringify(gSkillList.map((s) => s.key)));
+
+    const sh = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-surface2-'));
+    const ws = (rel, content) => { const p = path.join(sh, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content || 'x', 'utf8'); return p; };
+    const so = { platform: 'darwin', pathEnv: '', binDirs: ['~/.local/bin'], appDirs: ['~/Applications'] };
+    const claudeAgent = agentsLib.AGENTS.find((a) => a.id === 'claude');
+    const copilotAgent = agentsLib.AGENTS.find((a) => a.id === 'copilot');
+    const clBin = ws('.local/bin/claude', '#!/bin/sh\n'); fs.chmodSync(clBin, 0o755);
+    ws('Applications/Claude.app/Contents/Info.plist', 'plist');
+    const coBin = ws('.local/bin/copilot', '#!/bin/sh\n'); fs.chmodSync(coBin, 0o755);
+    const sClaude = agentsLib.detectSurfaces(claudeAgent, sh, so);
+    const sCopilot = agentsLib.detectSurfaces(copilotAgent, sh, so);
+    ok('AC-74 detectSurfaces 支持 Claude Code（CLI + 桌面版 Claude.app）与 GitHub Copilot（仅 CLI），其余 Agent 返回 null',
+      sClaude && sClaude.cli === true && sClaude.desktop === true && sClaude.label === 'CLI + 桌面版'
+      && sCopilot && sCopilot.cli === true && sCopilot.desktop === false && sCopilot.label === '仅 CLI'
+      && agentsLib.detectSurfaces(agentsLib.AGENTS.find((a) => a.id === 'windsurf'), sh, so) === null,
+      JSON.stringify({ sClaude, sCopilot }));
+    ws('.claude/CLAUDE.md', '# Claude 原记忆');
+    ws('.copilot/copilot-instructions.md', '# Copilot 原记忆');
+    const sCtx2 = switcher.makeCtx({ home: sh, masterPath: path.join(sh, 'memory', 'AGENTS.md'), copyMode: false, platform: 'darwin', pathEnv: '', binDirs: ['~/.local/bin'], appDirs: ['~/Applications'] });
+    const st2 = switcher.listStatus(sCtx2);
+    const clSt = st2.find((a) => a.id === 'claude');
+    const coSt = st2.find((a) => a.id === 'copilot');
+    ok('AC-74 listStatus 的 claude / copilot 条目带 surface.label 且各自仍只有 1 条',
+      st2.filter((a) => a.id === 'claude').length === 1 && clSt.surface && clSt.surface.label === 'CLI + 桌面版'
+      && st2.filter((a) => a.id === 'copilot').length === 1 && coSt.surface && coSt.surface.label === '仅 CLI'
+      && /共用同一份全局记忆/.test(memoryViewSrc),
+      JSON.stringify([clSt && clSt.surface, coSt && coSt.surface]));
   }
 
   console.log(`\n全部通过：${passed} 项`);

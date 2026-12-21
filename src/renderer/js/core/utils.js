@@ -16,11 +16,11 @@ const AGENT_ICON_FILES = {
   junie: 'junie.svg', zed: 'zed.svg'
 };
 const AGENT_ICON_NAMES = {
-  claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', grok: 'Grok CLI',
-  codebuddy: 'CodeBuddy', copilot: 'GitHub Copilot', 'workbuddy-ai': 'WorkBuddy 国际版',
-  workbuddy: 'WorkBuddy 国内版', trae: 'Trae / TRAE CN', qoder: 'Qoder', zcode: 'Zcode',
-  gemini: 'Gemini CLI', qwen: 'Qwen Code', iflow: 'iFlow CLI', cursor: 'Cursor',
-  windsurf: 'Windsurf', cline: 'Cline', roo: 'Roo Code', kilocode: 'Kilo Code',
+  claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', grok: 'Grok Build TUI',
+  codebuddy: 'WorkBuddy Code', copilot: 'GitHub Copilot', 'workbuddy-ai': 'WorkBuddy 国际版',
+  workbuddy: 'WorkBuddy 国内版', trae: 'TRAE', qoder: 'Qoder IDE', zcode: 'Zcode',
+  gemini: 'Antigravity', qwen: 'Qwen Code', iflow: 'iFlow CLI', cursor: 'Grok Build 桌面版',
+  windsurf: 'Devin Desktop', cline: 'Cline', roo: 'Roo Code', kilocode: 'Kilo Code',
   continue: 'Continue', amp: 'Amp', kiro: 'Kiro', warp: 'Warp',
   droid: 'Factory Droid', augment: 'Augment Code', junie: 'Junie', zed: 'Zed'
 };

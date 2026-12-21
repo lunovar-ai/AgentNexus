@@ -264,7 +264,7 @@ function codexRead(entry) {
   return { title: title || entry.title, project: project || entry.project, messages };
 }
 
-/* ---------------- Grok CLI ---------------- */
+/* ---------------- Grok Build TUI（原 Grok CLI，FR-77） ---------------- */
 function grokList(home) {
   const base = path.join(home, '.grok', 'sessions');
   const files = safeWalk(base, (p) => path.basename(p) === 'summary.json', []);
@@ -413,7 +413,7 @@ function workbuddyRead(entry) {
   return { title: title || entry.title, project, messages };
 }
 
-/* ---------------- Gemini CLI / Qwen Code / iFlow CLI：chats 会话文件（JSON 或 JSONL） ---------------- */
+/* ---------------- Antigravity（原 Gemini CLI）/ Qwen Code / iFlow CLI：chats 会话文件（JSON 或 JSONL） ---------------- */
 const GEMINI_CHAT_ROOTS = {
   gemini: ['.gemini/tmp'],
   qwen: ['.qwen/projects', '.qwen/tmp'],
@@ -768,7 +768,7 @@ function listSessions(agentId, opts) {
   if (!SUPPORTED.has(agentId)) {
     return {
       ok: true, agentId, name: meta.name, supported: false, sessions: [], total: 0,
-      note: '该 Agent 的会话保存在云端或专有数据库中，暂不支持在软件内查看与删除；目前支持 Claude Code、Codex、Grok CLI、OpenCode、WorkBuddy 国际版 / 国内版、CodeBuddy、Gemini CLI、Qwen Code、iFlow CLI、Cline、Roo Code、Kilo Code、Continue、Amp、Factory Droid、GitHub Copilot 的本地会话记录'
+      note: '该 Agent 的会话保存在云端或专有数据库中，暂不支持在软件内查看与删除；目前支持 Claude Code、Codex、Grok Build TUI、OpenCode、WorkBuddy 国际版 / 国内版、WorkBuddy Code、Antigravity、Qwen Code、iFlow CLI、Cline、Roo Code、Kilo Code、Continue、Amp、Factory Droid、GitHub Copilot 的本地会话记录'
     };
   }
   let entries = [];

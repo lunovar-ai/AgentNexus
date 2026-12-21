@@ -55,9 +55,9 @@ function expandDirs(spec, home) {
 }
 
 // 说明：DeepSeek Harness（DSH）暂不支持文件级接管（本期暂缓，按用户 2026-12-17 决定不实现，也不引入 MCP/hook 注入方案）
-// 国内主流 Agent 条目核对记录（2026-12-17）：
-//   Zcode：全局 ~/.zcode/AGENTS.md；Qoder：全局 ~/.qoder-cn/AGENTS.md；Trae / TRAE CN：~/.trae(-cn)/memory/user_profile.md；
-//   CodeBuddy：~/.codebuddy/CODEBUDDY.md；WorkBuddy：~/.workbuddy-ai 与旧版 ~/.workbuddy 的 user-*/MEMORY.md；
+// 国内主流 Agent 条目核对记录（2026-12-17；2026-12-21 FR-77 跟随官方改名同步展示名，id 不变）：
+//   Zcode：全局 ~/.zcode/AGENTS.md；Qoder IDE（原 Qoder）：全局 ~/.qoder-cn/AGENTS.md；TRAE（原 Trae / TRAE CN）：~/.trae(-cn)/memory/user_profile.md；
+//   WorkBuddy Code（原 CodeBuddy）：~/.codebuddy/CODEBUDDY.md；WorkBuddy：~/.workbuddy-ai 与旧版 ~/.workbuddy 的 user-*/MEMORY.md；
 //   iFlow CLI：~/.iflow/IFLOW.md；Qwen Code：~/.qwen/QWEN.md。详见 docs/sdd/implement-v2.0.md 的 Task 3 核对记录。
 const AGENTS = [
   {
@@ -95,7 +95,8 @@ const AGENTS = [
     sw: { channel: 'direct', target: '~/.config/opencode/AGENTS.md' }
   },
   {
-    id: 'grok', name: 'Grok CLI', color: '#111827',
+    // FR-77：原 Grok CLI 已更名 Grok Build（终端 TUI），配置目录仍为 ~/.grok
+    id: 'grok', name: 'Grok Build TUI', color: '#111827',
     detect: ['~/.grok'],
     read: [
       { spec: '~/.grok/AGENTS.md', label: '全局 AGENTS.md', kind: 'global' },
@@ -107,7 +108,8 @@ const AGENTS = [
     sw: { channel: 'aux', aux: '~/.grok/rules/universal-memory.md', original: '~/.grok/AGENTS.md' }
   },
   {
-    id: 'codebuddy', name: 'CodeBuddy', color: '#06B6D4',
+    // FR-77：2026-12-14 CodeBuddy 更名 WorkBuddy Code，全局记忆 / Skills / MCP 继续沿用 ~/.codebuddy
+    id: 'codebuddy', name: 'WorkBuddy Code', color: '#06B6D4',
     detect: ['~/.codebuddy', '~/.codebuddycn'],
     read: [
       { spec: '~/.codebuddy/CODEBUDDY.md', label: '用户级 CODEBUDDY.md', kind: 'global' },
@@ -152,7 +154,8 @@ const AGENTS = [
     sw: { channel: 'direct', target: '~/.workbuddy/user-*/MEMORY.md' }
   },
   {
-    id: 'trae', name: 'Trae / TRAE CN', color: '#EF4444',
+    // FR-77：2026-10-09 TraeWork + TraeCode 合并为统一 TRAE，路径仍为 ~/.trae / ~/.trae-cn
+    id: 'trae', name: 'TRAE', color: '#EF4444',
     detect: ['~/.trae', '~/.trae-cn'],
     read: [
       { spec: '~/.trae/memory/user_profile.md', label: '全局记忆', kind: 'global' },
@@ -163,7 +166,8 @@ const AGENTS = [
     sw: { channel: 'direct', target: '~/.trae/memory/user_profile.md', altTarget: '~/.trae-cn/memory/user_profile.md' }
   },
   {
-    id: 'qoder', name: 'Qoder', color: '#8B5CF6',
+    // FR-77：2026-08-12 Qoder 桌面应用更名 Qoder IDE（国内版 Qoder CN IDE），用户级记忆仍为 ~/.qoder-cn/AGENTS.md
+    id: 'qoder', name: 'Qoder IDE', color: '#8B5CF6',
     detect: ['~/.qoder-cn', '~/.qoder'],
     read: [
       { spec: '~/.qoder-cn/AGENTS.md', label: '用户级 AGENTS.md', kind: 'global' },
@@ -184,9 +188,16 @@ const AGENTS = [
     sw: { channel: 'direct', target: '~/.zcode/AGENTS.md' }
   },
   {
-    id: 'gemini', name: 'Gemini CLI', color: '#4285F4',
+    // FR-77（2026-12-21）：Gemini CLI 个人版 2026-06-18 停服，由 Antigravity CLI（agy）接替；id 仍为 gemini。
+    // 官方迁移说明：全局 ~/.gemini/GEMINI.md 仍读取；全局发现层为 ~/.gemini/config/（GEMINI.md / AGENTS.md / rules / skills / mcp_config.json）。
+    id: 'gemini', name: 'Antigravity', color: '#4285F4',
     detect: ['~/.gemini'],
-    read: [{ spec: '~/.gemini/GEMINI.md', label: '全局 GEMINI.md', kind: 'global' }],
+    read: [
+      { spec: '~/.gemini/GEMINI.md', label: '全局 GEMINI.md', kind: 'global' },
+      { spec: '~/.gemini/config/GEMINI.md', label: '全局 GEMINI.md（全局发现层）', kind: 'global' },
+      { spec: '~/.gemini/config/AGENTS.md', label: '全局 AGENTS.md（全局发现层）', kind: 'global' },
+      { spec: '~/.gemini/config/rules/*.md', label: '全局规则（全局发现层）', kind: 'global' }
+    ],
     sw: { channel: 'direct', target: '~/.gemini/GEMINI.md' }
   },
   {
@@ -203,7 +214,8 @@ const AGENTS = [
   },
   // ---- 全球主流 Agent（2026-12-18 v1.1 扩展：覆盖 27 个；以下为候选路径，目录存在才展示/生效，后续逐家核对官方文档） ----
   {
-    id: 'cursor', name: 'Cursor', color: '#111827',
+    // FR-77：2026-12-01 Cursor 桌面应用更名 Grok Build 桌面应用（沿用 ~/.cursor，原 IDE / 会话 / 第三方模型照常）
+    id: 'cursor', name: 'Grok Build 桌面版', color: '#111827',
     detect: ['~/.cursor'],
     read: [
       { spec: '~/.cursor/AGENTS.md', label: '全局 AGENTS.md', kind: 'global' },
@@ -212,7 +224,8 @@ const AGENTS = [
     sw: { channel: 'direct', target: '~/.cursor/AGENTS.md' }
   },
   {
-    id: 'windsurf', name: 'Windsurf', color: '#0EA5E9',
+    // FR-77：2026-06-02 Windsurf 更名 Devin Desktop（Cognition OTA），配置目录仍为 ~/.codeium/windsurf
+    id: 'windsurf', name: 'Devin Desktop', color: '#0EA5E9',
     detect: ['~/.codeium/windsurf'],
     read: [{ spec: '~/.codeium/windsurf/memories/global_rules.md', label: '全局规则', kind: 'global' }],
     sw: { channel: 'direct', target: '~/.codeium/windsurf/memories/global_rules.md' }
@@ -327,11 +340,36 @@ function detectAgents(home) {
   return out;
 }
 
-// 安装形态探测（FR-76）：只用于记忆管理卡片标注「CLI + 桌面版 / 仅 CLI / 仅桌面版」，不拆分成两个 Agent 条目。
-// 目前仅 Codex 需要（CLI 与桌面版官方已合并为一个应用、共用 ~/.codex）；其余 Agent 返回 null。
+// 安装形态探测（FR-76 / FR-78）：只用于记忆管理卡片标注「CLI + 桌面版 / 仅 CLI / 仅桌面版」，不拆分成多个 Agent 条目。
+// 目前覆盖 Codex（CLI + 桌面版共用 ~/.codex）、Claude Code（CLI + 桌面版共用 ~/.claude）、GitHub Copilot（CLI + 桌面版共用 ~/.copilot）；其余 Agent 返回 null。
 // opts 可注入 platform / pathEnv / binDirs / appDirs（测试用）：提供 binDirs / appDirs 时完全替换默认候选目录。
+const SURFACES = {
+  codex: {
+    cli: ['codex'],
+    // ChatGPT.app 为合并后的 Codex 桌面端（bundle id com.openai.codex，内置 codex-cli）；Codex.app 为旧版桌面端
+    darwin: [
+      { app: 'ChatGPT.app', markers: ['Contents/Resources/codex-cli', 'Contents/Resources/com.openai.codex.manifest'] },
+      { app: 'Codex.app', markers: ['Contents/Resources'] }
+    ],
+    win32: ['AppData/Local/Programs/Codex', 'AppData/Local/Programs/ChatGPT']
+  },
+  claude: {
+    cli: ['claude'],
+    // Claude Desktop（Code 选项卡即 Claude Code 桌面版，与 CLI 共用 ~/.claude / CLAUDE.md）
+    darwin: [{ app: 'Claude.app' }],
+    win32: ['AppData/Local/Programs/Claude', 'AppData/Local/AnthropicClaude']
+  },
+  copilot: {
+    cli: ['copilot'],
+    // GitHub Copilot app（独立桌面应用，与 Copilot CLI 共用 ~/.copilot）
+    darwin: [{ app: 'GitHub Copilot.app' }, { app: 'Copilot.app' }],
+    win32: ['AppData/Local/Programs/GitHub Copilot', 'AppData/Local/Programs/Copilot']
+  }
+};
+
 function detectSurfaces(agent, home, opts) {
-  if (!agent || agent.id !== 'codex') return null;
+  const spec = agent && SURFACES[agent.id];
+  if (!spec) return null;
   const o = opts || {};
   const platform = o.platform || process.platform;
   const h = home || '';
@@ -345,33 +383,38 @@ function detectSurfaces(agent, home, opts) {
     try { fs.accessSync(p, fs.constants.X_OK); return true; } catch (e) { return false; }
   };
 
-  // CLI：PATH + 常见安装目录里的 codex 可执行文件
-  const cliNames = platform === 'win32' ? ['codex.exe', 'codex.cmd', 'codex.bat'] : ['codex'];
+  // CLI：PATH + 常见安装目录里的可执行文件
+  const exts = platform === 'win32' ? ['.exe', '.cmd', '.bat'] : [''];
+  const cliNames = [].concat(...spec.cli.map((n) => exts.map((e) => n + e)));
   let binDirs;
   if (Array.isArray(o.binDirs)) {
     binDirs = o.binDirs.map(expandP);
   } else {
     const pathEnv = o.pathEnv === undefined ? (process.env.PATH || '') : String(o.pathEnv || '');
     binDirs = pathEnv.split(path.delimiter).filter(Boolean);
-    if (platform === 'darwin') binDirs.push('/opt/homebrew/bin', '/usr/local/bin', '~/.local/bin', '~/bin');
+    if (platform === 'darwin') binDirs.push('/opt/homebrew/bin', '/usr/local/bin', '~/.local/bin', '~/bin', '~/.claude/local', '~/.bun/bin');
     else if (platform === 'win32') binDirs.push('~/AppData/Roaming/npm', '~/.local/bin');
-    else binDirs.push('/usr/local/bin', '~/.local/bin', '~/bin');
+    else binDirs.push('/usr/local/bin', '~/.local/bin', '~/bin', '~/.claude/local', '~/.bun/bin');
     binDirs = binDirs.map(expandP);
   }
   const cli = binDirs.some((d) => cliNames.some((n) => isExec(path.join(d, n))));
 
-  // 桌面版：macOS 的 ChatGPT.app（合并后的 Codex 桌面端，bundle id com.openai.codex，内置 codex-cli）或旧 Codex.app；Windows 安装目录
+  // 桌面版：macOS 在 /Applications、~/Applications 下探测 .app（Codex 要求内含 codex-cli 标记，其余目录存在即算）；Windows 探测安装目录
   let desktop = false;
   if (platform === 'darwin') {
     const appDirs = (Array.isArray(o.appDirs) ? o.appDirs : ['/Applications', '~/Applications']).map(expandP);
-    for (const dir of appDirs) {
-      const chat = path.join(dir, 'ChatGPT.app');
-      if (isDir(path.join(chat, 'Contents/Resources/codex-cli')) || statOf(path.join(chat, 'Contents/Resources/com.openai.codex.manifest'))) { desktop = true; break; }
-      if (isDir(path.join(dir, 'Codex.app', 'Contents/Resources'))) { desktop = true; break; }
+    const apps = spec.darwin || [];
+    outer: for (const dir of appDirs) {
+      for (const a of apps) {
+        const appPath = path.join(dir, a.app);
+        if (a.markers && a.markers.length) {
+          if (a.markers.some((m) => statOf(path.join(appPath, m)))) { desktop = true; break outer; }
+        } else if (isDir(appPath)) { desktop = true; break outer; }
+      }
     }
   } else if (platform === 'win32') {
-    const dirs = Array.isArray(o.appDirs) ? o.appDirs.map(expandP) : [path.join(h, 'AppData', 'Local', 'Programs')];
-    desktop = dirs.some((d) => isDir(path.join(d, 'Codex')) || isDir(path.join(d, 'ChatGPT')));
+    const dirs = Array.isArray(o.appDirs) ? o.appDirs.map(expandP) : (spec.win32 || []).map((rel) => path.join(h, rel));
+    desktop = dirs.some((d) => isDir(d));
   }
 
   const label = cli && desktop ? 'CLI + 桌面版' : cli ? '仅 CLI' : desktop ? '仅桌面版' : '';

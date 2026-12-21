@@ -17,24 +17,24 @@ const MCP_AGENTS = [
   { id: 'codex', name: 'Codex', color: '#10A37F', file: '~/.codex/config.toml', format: 'toml', rootKey: 'mcp_servers', shape: 'codex', toggle: 'enabled-false', verified: true, builtinNames: ['node_repl', 'computer-use', 'computer_use', 'browser'] },
   { id: 'opencode', name: 'OpenCode', color: '#3B82F6', file: '~/.config/opencode/opencode.json', format: 'json', rootKey: 'mcp', shape: 'opencode', toggle: 'enabled-false', verified: true, builtinNames: [] },
   { id: 'copilot', name: 'GitHub Copilot', color: '#6E40C9', file: '~/.copilot/mcp-config.json', format: 'json', rootKey: 'mcpServers', shape: 'copilot', toggle: null, verified: true, builtinNames: [] },
-  { id: 'codebuddy', name: 'CodeBuddy', color: '#06B6D4', file: '~/.codebuddy/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'workbuddy', toggle: 'disabled-true', verified: true, builtinNames: [] },
+  { id: 'codebuddy', name: 'WorkBuddy Code', color: '#06B6D4', file: '~/.codebuddy/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'workbuddy', toggle: 'disabled-true', verified: true, builtinNames: [] },
   { id: 'workbuddy-ai', name: 'WorkBuddy 国际版', color: '#2563EB', file: '~/.workbuddy-ai/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'workbuddy', toggle: 'disabled-true', verified: true, builtinNames: [] },
   { id: 'workbuddy', name: 'WorkBuddy 国内版', color: '#60A5FA', file: '~/.workbuddy/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'workbuddy', toggle: 'disabled-true', verified: true, builtinNames: [] },
   // ---- 候选（按公开约定整理，文件存在才扫描；路径在实现时逐家核对） ----
-  { id: 'gemini', name: 'Gemini CLI', color: '#4285F4', file: '~/.gemini/settings.json', format: 'json', rootKey: 'mcpServers', shape: 'gemini', toggle: null, verified: false, builtinNames: [] },
+  { id: 'gemini', name: 'Antigravity', color: '#4285F4', file: '~/.gemini/config/mcp_config.json', format: 'json', rootKey: 'mcpServers', shape: 'gemini', toggle: null, verified: false, builtinNames: [] },
   { id: 'qwen', name: 'Qwen Code', color: '#7C3AED', file: '~/.qwen/settings.json', format: 'json', rootKey: 'mcpServers', shape: 'gemini', toggle: null, verified: false, builtinNames: [] },
   { id: 'iflow', name: 'iFlow CLI', color: '#14B8A6', file: '~/.iflow/settings.json', format: 'json', rootKey: 'mcpServers', shape: 'gemini', toggle: null, verified: false, builtinNames: [] },
-  { id: 'cursor', name: 'Cursor', color: '#111827', file: '~/.cursor/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] },
-  { id: 'windsurf', name: 'Windsurf', color: '#0EA5E9', file: '~/.codeium/windsurf/mcp_config.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] },
+  { id: 'cursor', name: 'Grok Build 桌面版', color: '#111827', file: '~/.cursor/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] },
+  { id: 'windsurf', name: 'Devin Desktop', color: '#0EA5E9', file: '~/.codeium/windsurf/mcp_config.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] },
   { id: 'kiro', name: 'Kiro', color: '#6366F1', file: '~/.kiro/settings/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'workbuddy', toggle: 'disabled-true', verified: false, builtinNames: [] },
   { id: 'droid', name: 'Factory Droid', color: '#64748B', file: '~/.factory/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] },
   { id: 'junie', name: 'Junie', color: '#A855F7', file: '~/.junie/mcp/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] },
   { id: 'zed', name: 'Zed', color: '#0F172A', file: '~/.zed/settings.json', format: 'json', rootKey: 'context_servers', shape: 'zed', toggle: null, verified: false, builtinNames: [] },
   { id: 'amp', name: 'Amp', color: '#EC4899', file: '~/.config/amp/settings.json', format: 'json', rootKey: 'amp.mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] },
   { id: 'zcode', name: 'Zcode', color: '#0EA5E9', file: '~/.zcode/cli/config.json', format: 'json', rootKey: 'mcp.servers', shape: 'claude', toggle: null, verified: false, builtinNames: [] },
-  { id: 'trae', name: 'Trae / TRAE CN', color: '#EF4444', file: '~/.trae/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] },
-  { id: 'qoder', name: 'Qoder', color: '#8B5CF6', file: '~/.qoder/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] },
-  { id: 'grok', name: 'Grok CLI', color: '#111827', file: '~/.grok/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] }
+  { id: 'trae', name: 'TRAE', color: '#EF4444', file: '~/.trae/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] },
+  { id: 'qoder', name: 'Qoder IDE', color: '#8B5CF6', file: '~/.qoder/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] },
+  { id: 'grok', name: 'Grok Build TUI', color: '#111827', file: '~/.grok/mcp.json', format: 'json', rootKey: 'mcpServers', shape: 'claude', toggle: null, verified: false, builtinNames: [] }
 ];
 
 const TRASH_KIND = 'agent-memory-hub.mcp-trash';
@@ -123,7 +123,7 @@ function normalizeEntry(agent, raw) {
       command = String(r.command); args = Array.isArray(r.args) ? r.args.map(String) : [];
       env = isPlainObject(r.env) ? r.env : {};
     } else {
-      transport = remoteType(); url = String(r.httpUrl || r.url || ''); headers = isPlainObject(r.headers) ? r.headers : {};
+      transport = remoteType(); url = String(r.serverUrl || r.httpUrl || r.url || ''); headers = isPlainObject(r.headers) ? r.headers : {};
     }
     enabled = r.enabled !== false && r.disabled !== true;
   } else if (shape === 'workbuddy') {

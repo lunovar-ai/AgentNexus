@@ -164,16 +164,18 @@ pre.mcp-code { background: #1b1430; color: #f4ecd9; border: 2px solid var(--ink)
 #viewSkills .skill-card, #viewMcp .skill-card, .market-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 #viewSkills .skill-list, #viewMcp .skill-list { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; }
 #viewMcp .mcp-agents-card { flex: 0 0 auto; }
-.mcp-agent-strip { justify-content: center; }
+.mcp-agent-strip { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px 10px; justify-items: center; max-width: 560px; margin: 0 auto 4px; }
 .mcp-agents-card .mcp-agent-label { text-align: center; }
 #mcpSearch { flex: 1 1 100%; width: 100%; min-width: 0; }
 
 /* 设置：卡片居中、占满可用宽度 */
 #viewSettings { overflow: auto; }
-.settings-card { width: 100%; max-width: 980px; margin: 0 auto; padding: 22px 26px; }
+.settings-card { width: 100%; max-width: none; flex: 1 1 auto; min-height: 0; margin: 0; padding: 18px 24px; display: flex; flex-direction: column; }
 #viewSettings .settings-card .field, #viewSettings .settings-card .close-row { max-width: none; }
-#viewSettings .settings-card .field { margin-bottom: 16px; }
-#viewSettings .settings-card .close-row { margin-top: 6px; }
+#viewSettings { padding: 18px 24px 18px; }
+#viewSettings .settings-card .field { margin-bottom: 12px; }
+#viewSettings .settings-card .divider { margin: 10px 0; }
+#viewSettings .settings-card .close-row { margin-top: auto; padding-top: 10px; }
 
 /* 版本历史：头部工具栏 + 左侧时间线卡片 + 右侧 diff 卡片，铺满剩余高度 */
 #viewHistory .history-layout { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; }

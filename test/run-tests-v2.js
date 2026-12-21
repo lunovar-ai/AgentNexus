@@ -3150,7 +3150,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       /\.main-col\s*\{[^}]*height:\s*100vh[^}]*overflow:\s*hidden/.test(cssSrc)
       && /\.app-shell \.wrap\s*\{[^}]*flex:\s*1 1 auto[^}]*max-width:\s*1360px[^}]*margin:\s*0 auto[^}]*display:\s*flex/.test(cssSrc)
       && /#viewSkills \.skill-list, #viewMcp \.skill-list\s*\{[^}]*flex:\s*1 1 auto[^}]*overflow:\s*auto/.test(cssSrc)
-      && /\.mcp-agent-strip\s*\{[^}]*justify-content:\s*center/.test(cssSrc));
+      && /\.mcp-agent-strip\s*\{[^}]*display:\s*grid[^}]*justify-items:\s*center/.test(cssSrc));
     ok('AC-72 设置页卡片居中占满可用宽度；版本历史改为头部操作 + 左时间线卡片 + 右 diff 卡片铺满高度',
       /id="viewSettings"[\s\S]*?class="card settings-card"/.test(htmlSrc)
       && /class="view-head"/.test(htmlSrc) && /class="view-head-actions"/.test(htmlSrc)
@@ -3158,7 +3158,9 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && /id="btnHistoryToggle"/.test(htmlSrc) && /class="history-layout history-collapsed" id="historyLayout"/.test(htmlSrc)
       && /function toggleHistorySide\(/.test(readSrc(root, 'src/renderer/js/features/history.js'))
       && /#btnHistoryToggle'\)\.addEventListener\('click', toggleHistorySide\)/.test(readSrc(root, 'src/renderer/js/bindings/module-bindings.js'))
-      && /\.settings-card\s*\{[^}]*max-width:\s*980px[^}]*margin:\s*0 auto/.test(cssSrc)
+      && /\.settings-card\s*\{[^}]*max-width:\s*none[^}]*flex:\s*1 1 auto[^}]*display:\s*flex/.test(cssSrc)
+      && /#viewSettings \.settings-card \.close-row\s*\{[^}]*margin-top:\s*auto/.test(cssSrc)
+      && /\.mcp-agent-strip\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*repeat\(9, minmax\(0, 1fr\)\)/.test(cssSrc)
       && /#viewHistory \.history-layout\s*\{[^}]*grid-template-columns:\s*300px minmax\(0, 1fr\)/.test(cssSrc)
       && /#viewHistory \.history-side, #viewHistory \.history-main\s*\{[^}]*border:\s*2px solid var\(--ink\)[^}]*border-radius:\s*16px/.test(cssSrc)
       && /#viewHistory \.diff-wrap\s*\{[^}]*flex:\s*1 1 auto[^}]*max-height:\s*none/.test(cssSrc)

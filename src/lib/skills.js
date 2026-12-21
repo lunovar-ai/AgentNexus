@@ -289,8 +289,9 @@ function stamp() {
   return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
-function backupEntry(parentDir, name) {
-  const backupDir = path.join(parentDir, '.backups');
+// 备份被替换的条目：默认放 <parentDir>/.backups；传 opts.backupRoot 时改放指定目录（FR-79：<memoryDir>/bak/skills）
+function backupEntry(parentDir, name, opts) {
+  const backupDir = (opts && opts.backupRoot) || path.join(parentDir, '.backups');
   fs.mkdirSync(backupDir, { recursive: true });
   let dest = path.join(backupDir, `${name}-${stamp()}`);
   let i = 1;
@@ -300,7 +301,7 @@ function backupEntry(parentDir, name) {
 }
 
 // 一键去重并注册到全局 Skill（v1.1：每个 name 只保留最新版本）：
-// 1) 汇总到 <memoryDir>/Skills/<name>（已存在不同内容先备份到 .backups 再更新）
+// 1) 汇总到 <memoryDir>/Skills/<name>（已存在不同内容先备份到 <memoryDir>/bak/skills 再更新）
 // 2) 注册到 ~/.agents/skills/<name>（macOS/Linux 软链；Windows 复制）；已有不同内容先备份再更新
 function registerSkills(opts) {
   const o = opts || {};
@@ -328,7 +329,7 @@ function registerSkills(opts) {
         if (skillMdHash(hubTarget) === e.hash) {
           hubAction = 'exists';
         } else {
-          backupEntry(hubDir, folder);
+          backupEntry(hubDir, folder, { backupRoot: path.join(memoryDir, 'bak', 'skills') });
           copyDir(srcDir, hubTarget);
           if (skillMdHash(hubTarget) !== e.hash) throw new Error('更新后内容校验失败：' + folder);
           hubAction = 'updated';

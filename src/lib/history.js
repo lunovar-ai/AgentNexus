@@ -1,11 +1,11 @@
 'use strict';
-// 版本历史：每次写入通用记忆时在 <memoryDir>/.history/ 下保存快照，支持列表 / 读取 / 回滚 / 清理
+// 版本历史：每次写入通用记忆时在 <memoryDir>/history/ 下保存快照（FR-79：原 .history/ 改名），支持列表 / 读取 / 回滚 / 清理
 // 全部本地文件，不引入数据库，不上传任何服务器
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-function historyDir(memoryDir) { return path.join(memoryDir, '.history'); }
+function historyDir(memoryDir) { return path.join(memoryDir, 'history'); }
 function indexPath(memoryDir) { return path.join(historyDir(memoryDir), 'index.json'); }
 function isValidId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]+$/.test(id); }
 
@@ -209,7 +209,7 @@ function rollbackTo(opts) {
   return { ok: true, version: snap, repointed };
 }
 
-// 更换存放目录时迁移版本历史（FR-35）：复制旧 .history/ 中目标不存在的版本子目录，
+// 更换存放目录时迁移版本历史（FR-35）：复制旧 history/ 中目标不存在的版本子目录，
 // 不覆盖目标已有版本，合并后重建 index.json；旧目录历史保留不删
 function migrateHistory(oldMemoryDir, newMemoryDir) {
   if (!oldMemoryDir || !newMemoryDir) return { ok: false, error: '缺少目录' };
@@ -240,6 +240,6 @@ function migrateHistory(oldMemoryDir, newMemoryDir) {
 }
 
 module.exports = {
-  historyDir, initHistory, createSnapshot, listVersions, readVersion,
+  historyDir, initHistory, createSnapshot, listVersions, readVersion, rebuildIndex,
   pruneVersions, writeWithHistory, rollbackTo, migrateHistory
 };

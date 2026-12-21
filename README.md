@@ -17,21 +17,21 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 
 ### v2.0 新增
 
-- **版本历史（本地）**：每次整理 / 回滚都生成新版本，存于 `<memoryDir>/.history/`，不上传云端；根目录仍只保留 `AGENTS.md` 一个主文件，不产生 `.bak`。默认保留最近 30 个未置顶版本 + 全部置顶版本。
+- **版本历史（本地）**：每次整理 / 回滚都生成新版本，存于 `<memoryDir>/history/`（`index.json` + `<版本ID>/AGENTS.md`，含上一版文件），不上传云端；根目录只保留当前 `AGENTS.md` 一个主文件。默认保留最近 30 个未置顶版本 + 全部置顶版本。
 - **左右两屏 diff**：任选两个版本对比，行级高亮（新增绿 / 删除红 / 修改黄），两屏行号对齐；可随时「回滚到此版本」（回滚会生成新版本，不删除任何历史）。
 - **敏感信息脱敏**：发往模型前与写入通用版前都会脱敏 —— 手机号（含 +86 与国际号码）、座机、邮箱、身份证（18 位校验位 / 15 位）、银行卡（Luhn 校验）、API Key / Token（`sk-`、`ghp_`、`AKIA`、`Bearer`、私钥块、`password=` 等赋值）、姓名、学校、公司；占位符 `<TYPE_n>`（同一原文复用同一占位符）。**本机路径不脱敏**（供 Agent 执行任务使用）。整理前展示「将脱敏 N 处」清单（类型 / 行号 / 打码预览），完成后展示脱敏报告；`meta.json` 只存类型统计与打码预览，不存原文。支持在设置里自定义敏感姓名 / 正则（`config.redact.customNames` / `customRegex`），命中即自动替换。
 - **API Key 本机加密存储**：API Key 用 AES-256-GCM 加密为 `apiKeyEnc`（`enc:v2:`），加密密钥保存在应用数据目录的 `api-key.key`（权限 0600，仅当前用户可读），不再明文写入 `config.json`；**完全不再访问 macOS 钥匙串 / `safeStorage`**，重建或更新 App 后仍可直接解密，不会再弹出钥匙串授权或「找不到钥匙串」提示。旧版明文 `apiKey` 自动迁移；旧版钥匙串密文 `enc:v1:` 不再读取，升级后在设置里重新输入一次 API Key 即可（之后一直使用本机加密）。界面只显示末 4 位打码。
-- **通用全局记忆：应用内预览 + 实时编辑 + 保存即生效**：记忆管理主卡片只保留「打开记忆文件」一个入口，点击后在软件内弹窗预览 Markdown 排版并可直接切到「编辑」修改 `AGENTS.md` 原文，无需离开软件；保存前自动脱敏并在有敏感内容时二次确认，保存后立即生效并生成 `.history/` 版本快照（可在版本历史中对比或回滚）；主文件尚未生成时也可直接切到编辑页创建。
+- **通用全局记忆：应用内预览 + 实时编辑 + 保存即生效**：记忆管理主卡片只保留「打开记忆文件」一个入口，点击后在软件内弹窗预览 Markdown 排版并可直接切到「编辑」修改 `AGENTS.md` 原文，无需离开软件；保存前自动脱敏并在有敏感内容时二次确认，保存后立即生效并生成 `history/` 版本快照（可在版本历史中对比或回滚）；主文件尚未生成时也可直接切到编辑页创建。
 - **定时整理**：默认每天早上 05:00，打开设置即可直接勾选启用，也可修改时间并选择每天 / 每周（分段按钮）；应用关闭窗口后最小化到托盘继续后台运行。
 - **自动整理（完全免费）**：每 60 秒比对各 Agent 记忆文件指纹（路径 + 大小 + mtime + 内容 SHA-1），有变化且去抖 60 秒后自动整理一次；无需任何激活，所有用户默认可用。
 - **Skill 管理**：扫描全球主流 Agent（27 个 Agent + 共享目录 `~/.agents/skills`）的用户级 Skill 目录，按 `name` 去重：同名 Skill 合并为一条并自动取最新版本（按 `SKILL.md` 修改时间），在名称下方一行展示安装的 Agent；支持搜索、Agent 筛选、Markdown 详情（标注最新版本来源与全部安装来源）。
   - **预览 + 实时编辑 + 保存即生效**：Skill 详情弹窗提供「预览 / 编辑」分段切换，可直接修改 `SKILL.md` 原文（含 YAML frontmatter），保存即写入真实文件立即生效；默认写最新版本，可勾选「同时写入全部安装位置」同步所有副本（软链指向同一真实文件只写一次，不破坏软链）。**该交互约定同样适用于 MCP 管理与通用全局记忆编辑**（与记忆管理、Skill 管理保持一致）。
   - **按位置删除（移入废纸篓）+ 列表左滑删除**：详情弹窗「删除 Skill…」可自由勾选要删除的位置 —— 仅共享目录、仅某些 Agent、或全选所有位置；列表里在任意 Skill 行上**双指向左轻扫**（或按住向左拖动）露出「删除」按钮，点击一次变「确认删除」、再点一次删除该 Skill 的全部安装位置。删除一律移入系统废纸篓（Windows 为回收站，可还原），并在界面提示每个位置被移到了哪里；软链位置只移走软链本身，不影响它指向的目录。
   - **Skill 市场（在线）**：新增「已安装 Skill / Skill 市场」分段页，联网搜索 [skills.sh](https://skills.sh) 开放目录中的全世界的 Skill，**搜索结果默认按安装量 / 下载量从高到低降序排列**；预览 `SKILL.md` 后一键下载安装到全局共享目录（`~/.agents/skills`）或任意指定 Agent；相同内容自动跳过，内容不同先备份到 `.backups/` 再更新；网络异常时给出明确提示且不写任何文件。
-  - **一键注册所有 Skill 到全局共享文件夹**：把所有 Skill 的最新版本汇总到 `AGENTS.md` 同级的 `Skills/` 文件夹，并注册到全部 Agent 都能识别的共享 Skill 文件夹 `~/.agents/skills/`（macOS 软链 / Windows 复制）；已存在不同内容时先备份到 `.backups/` 再更新，不删除、不改写各 Agent 原目录。
+  - **一键注册所有 Skill 到全局共享文件夹**：把所有 Skill 的最新版本汇总到 `AGENTS.md` 同级的 `Skills/` 文件夹，并注册到全部 Agent 都能识别的共享 Skill 文件夹 `~/.agents/skills/`（macOS 软链 / Windows 复制）；已存在不同内容时先备份到 `bak/skills/`（全局共享目录为 `~/.agents/skills/.backups/`）再更新，不删除、不改写各 Agent 原目录。
 - **MCP 管理**：扫描各 Agent 的用户级 MCP 配置（已核对 7 个：Claude Code `~/.claude.json`、Codex `~/.codex/config.toml`、OpenCode `~/.config/opencode/opencode.json`、GitHub Copilot `~/.copilot/mcp-config.json`、WorkBuddy Code / WorkBuddy 国际版 / 国内版 `mcp.json`；另有 Antigravity（`~/.gemini/config/mcp_config.json`，支持 `serverUrl`）/ Qwen / iFlow / Grok Build 桌面版 / Devin Desktop / Kiro / Factory Droid / Junie / Zed / Amp / Zcode / TRAE / Qoder IDE / Grok Build TUI 候选路径，文件存在才扫描），同名服务器合并为一条并展示安装的 Agent 图标行。
   - **MCP 市场（在线）**：「已安装 MCP / MCP 市场」分段页，搜索**官方 MCP Registry**（`registry.modelcontextprotocol.io`），按 npm / PyPI 月下载量**降序**展示；点开可查看启动命令、包来源、环境变量（必填 / 密钥 / 默认值）与将写入的配置预览，一键安装到所选 Agent（写 MCP 总库 + 各 Agent 原生格式，相同跳过、不同先备份再更新）。MCP 详情头部只显示「传输方式 · 命令名 · 环境变量 N 项 / 请求头 N 项」，完整命令与变量名悬停可见。
-  - **预览 + 实时编辑 + 保存即生效**：详情弹窗支持「预览 / 编辑」分段，预览以等宽代码块展示该 Agent 配置里的原始片段（JSON / TOML），env / headers 值默认打码、可点「显示密钥」；编辑页直接改原文并写回真实配置文件（JSON / TOML 先校验，只替换目标条目、保留其它内容与注释；写前备份到 `<memoryDir>/MCP/.backups/`，失败回滚），可勾选「同时写入全部安装位置」按各 Agent 原生格式同步。
+  - **预览 + 实时编辑 + 保存即生效**：详情弹窗支持「预览 / 编辑」分段，预览以等宽代码块展示该 Agent 配置里的原始片段（JSON / TOML），env / headers 值默认打码、可点「显示密钥」；编辑页直接改原文并写回真实配置文件（JSON / TOML 先校验，只替换目标条目、保留其它内容与注释；写前备份到 `<memoryDir>/bak/mcp/<agentId>/`，失败回滚），可勾选「同时写入全部安装位置」按各 Agent 原生格式同步。
   - **启停（按 Agent 原生字段）**：Codex / OpenCode 写 `enabled: false`，WorkBuddy Code / WorkBuddy / Kiro 写 `disabled: true`；Claude Code、Grok Build 桌面版 等配置格式没有原生启停字段的 Agent 显示「不可启停」并提示，需停用可删除到废纸篓或使用 Agent 自带命令。
   - **新增 + MCP 总库 + 同步分发**：表单填写名称、传输方式（stdio / http / sse）、命令 / 参数 / 环境变量或 URL / 请求头，保存到 MCP 总库 `<memoryDir>/MCP/servers.json` 并按各 Agent 原生格式写入所选 Agent（相同跳过、不同先备份再更新）；「同步到…」可把已有定义分发到新的 Agent。
   - **按位置删除（直接进废纸篓）+ 列表左滑删除 + 从废纸篓还原**：详情弹窗内「删除 MCP…」打开位置勾选弹窗，可只删某些 Agent 或全部位置；列表里在任意 MCP 行上**双指向左轻扫**（或按住向左拖动）即可露出「删除」按钮，点击一次变为「确认删除」，再点一次才真正删除该服务器的全部安装来源。被删条目写成回收文件 `mcp-<name>@<agentId>.json`（只含这一条 + 所在文件 / 格式 / 删除时间，不含整个配置文件）移入系统废纸篓（Windows 为回收站），再从配置文件移除条目；结果框提示去向并可「打开废纸篓」；工具栏「废纸篓回收」列出回收文件，可一键「还原」插回原配置文件（已有同名条目默认拒绝，勾选「覆盖已有同名条目」才先备份再替换）。
@@ -86,7 +86,12 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 
 可在首次向导或「设置 → 更改位置…」改为任意文件夹；更改后自动把各 Agent 入口重新指向新位置。
 
-文件夹内只保留一个 `AGENTS.md`（通用全局记忆主文件，可直接编辑），以及 `sources.json`（来源清单）、`README.txt` 与本地历史目录 `.history/`；不会生成多余的 `.bak` 备份文件。
+文件夹内只保留一个 `AGENTS.md`（通用全局记忆主文件，可直接编辑），以及 `sources.json`（来源清单）、`README.txt`；同级两个固定子目录：
+
+- `history/`：本地版本快照（每次整理 / 回滚生成的新版本，含上一版 `AGENTS.md`，可在「版本历史」中对比或回滚）；
+- `bak/`：备份文件统一放这里（旧备份文件 `*.bak-*` / `*.snapshot.md`、MCP 写前备份 `bak/mcp/<agentId>/`、Skills 总文件夹更新前备份 `bak/skills/`）。
+
+旧布局（`.history/`、根目录 `*.bak-*` / `*.snapshot.md`、`MCP/.backups/`、`Skills/.backups/`）会在启动或更换目录时自动迁移，不删除任何数据。
 
 配置保存在系统用户数据目录（沿用旧名以兼容已有设置）：macOS `~/Library/Application Support/AgentMemoryHub/config.json`，Windows `%APPDATA%\AgentMemoryHub\config.json`（仅本机）。API Key 用 AES-256-GCM 加密后以 `apiKeyEnc`（`enc:v2:`）保存，密钥文件为同目录下的 `api-key.key`（权限 0600），不写明文、完全不访问系统钥匙串；旧版明文 `apiKey` 会自动迁移，旧版 `enc:v1:` 请在设置里重新输入一次。设置界面与向导每次打开都不会回显已保存的 Key（只显示末 4 位打码），留空保存则保持原 Key 不变。
 
@@ -184,7 +189,8 @@ AgentNexus/
 │   ├── merger.js        AI 合并（OpenAI 兼容接口）+ 国产模型预设（localMerge 仅保留导出兼容，不参与整理）
 │   ├── redactor.js      脱敏规则引擎（占位符复用、打码预览）
 │   ├── secrets.js       API Key 加解密封装（本机密钥文件 AES-256-GCM，兼容迁移旧 safeStorage 密文）
-│   ├── history.js       本地版本历史（.history/ 快照、列表、回滚、清理）
+│   ├── history.js       本地版本历史（history/ 快照、列表、回滚、清理）
+│   ├── layout.js        记忆目录布局与自动迁移（history/ 快照 + bak/ 备份，FR-79）
 │   ├── diff.js          行级 diff（两屏对齐）
 │   ├── native.js        单 Agent 自带记忆读写（不碰通用版）
 │   ├── consolidate.js   整理编排（脱敏 → AI/本地 → 写版本 → 清待整理标记 + 互斥锁）

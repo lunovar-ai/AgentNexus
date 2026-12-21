@@ -23,6 +23,7 @@ const mcpMarketLib = require('../lib/mcp-market');
 const trashLib = require('../lib/trash');
 const mcpLib = require('../lib/mcp');
 const masterEdit = require('../lib/master-edit');
+const layoutLib = require('../lib/layout');
 
 // Skill 市场详情缓存（最近 20 条）：安装时复用已拉取的下载包，避免重复下载
 const marketCache = new Map();
@@ -136,9 +137,18 @@ function storeApiKey(cfg, plain) {
   return { stored: true, encrypted: false, error: '本地密钥文件不可用，API Key 仅保留在本次会话内存中（不会写入明文配置）' };
 }
 
+// FR-79：记忆目录布局迁移（.history/ → history/、根旧备份 → bak/、MCP/Skills .backups → bak/mcp|skills），每个目录只跑一次，幂等
+const layoutMigrated = new Set();
+function ensureLayout(memoryDir) {
+  if (!memoryDir || layoutMigrated.has(memoryDir)) return;
+  try { layoutLib.migrateMemoryLayout(memoryDir); } catch (e) { /* 迁移失败不阻塞启动 */ }
+  layoutMigrated.add(memoryDir);
+}
+
 function getConfig() {
   const cfg = cfgLib.loadConfig(app.getPath('userData'));
   if (!cfg.memoryDir) cfg.memoryDir = DEFAULT_MEM_DIR;
+  ensureLayout(cfg.memoryDir);
   if (!secrets) initSecrets();
   // 启动时迁移旧明文 apiKey（FR-14）：成功才落盘删除明文；失败保留原字段并提示，不丢 Key
   if (typeof cfg.apiKey === 'string' && cfg.apiKey.trim()) {
@@ -316,7 +326,7 @@ function registerIpc() {
         redactions: { total: prevTotal + fin.total, counts: mergeCounts(prevCounts, fin.counts) },
         redactionPreview: prevPreview.concat(previewOf(fin)).slice(0, 200)
       };
-      // 先写版本快照（.history/）再写主文件；失败则中止，主文件保持原样
+      // 先写版本快照（history/）再写主文件；失败则中止，主文件保持原样
       const snap = history.writeWithHistory({
         memoryDir: dir, masterPath, content: safeContent, scan, meta, keep: cfg.historyKeep
       });
@@ -358,7 +368,7 @@ function registerIpc() {
     catch (e) { return { ok: true, exists: false, path: mp.master, content: '' }; }
   });
 
-  // 应用内编辑通用全局记忆（FR-64）：dryRun 只做脱敏检查；正式保存先写 .history/ 版本快照再原子写主文件
+  // 应用内编辑通用全局记忆（FR-64）：dryRun 只做脱敏检查；正式保存先写 history/ 版本快照再原子写主文件
   ipcMain.handle('memory:save', (_e, opts) => {
     const o = opts || {};
     const cfg = getConfig();
@@ -427,7 +437,7 @@ function registerIpc() {
     try {
       fs.mkdirSync(newDir, { recursive: true });
       if (path.resolve(oldMaster) !== path.resolve(newMaster)) {
-        // FR-35：先把旧目录 .history/ 版本历史迁移到新目录，失败则中止更换，避免历史静默丢失
+        // FR-35：先把旧目录 history/ 版本历史迁移到新目录，失败则中止更换，避免历史静默丢失
         const hm = history.migrateHistory(oldDir, newDir);
         if (!hm.ok) return { ok: false, error: '迁移版本历史失败：' + (hm.error || '未知错误') };
         historyCopied = hm.copied || 0;
@@ -440,6 +450,7 @@ function registerIpc() {
     }
     cfg.memoryDir = newDir;
     cfgLib.saveConfig(app.getPath('userData'), cfg);
+    ensureLayout(newDir); // FR-79：新目录若还是旧布局（.history/ 等）同样迁移
     const repointed = switcher.repoint(ctxOf(cfg));
     return { ok: true, memoryDir: newDir, masterPath: newMaster, repointed, historyCopied };
   });
@@ -467,7 +478,7 @@ function registerIpc() {
     return { ok: true, results, failed, agents: switcher.listStatus(ctx) };
   });
 
-  // ---------- 版本历史（本地 .history/） ----------
+  // ---------- 版本历史（本地 history/） ----------
   ipcMain.handle('history:list', () => {
     const cfg = getConfig();
     try { return { ok: true, versions: history.listVersions(cfg.memoryDir), memoryDir: cfg.memoryDir }; }

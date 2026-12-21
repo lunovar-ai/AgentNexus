@@ -85,7 +85,9 @@ function memoryPaths(memoryDir) {
     dir: memoryDir,
     master: path.join(memoryDir, 'AGENTS.md'),
     sources: path.join(memoryDir, 'sources.json'),
-    readme: path.join(memoryDir, 'README.txt')
+    readme: path.join(memoryDir, 'README.txt'),
+    history: path.join(memoryDir, 'history'), // FR-79：版本快照目录
+    bak: path.join(memoryDir, 'bak')          // FR-79：备份文件目录
   };
 }
 
@@ -95,10 +97,24 @@ function timestamp() {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
+// 记忆文件夹说明（writeMaster 写入与 layout.js 迁移时复用）
+function memoryReadmeText() {
+  return [
+    'AgentMemoryHub · 通用全局记忆文件夹',
+    '',
+    'AGENTS.md    通用全局记忆主文件（所有 Agent 共用，可直接编辑；本文件夹只保留这一份）',
+    'history/     本地版本快照（每次整理 / 回滚生成的新版本，含上一版 AGENTS.md；可在「版本历史」中对比或回滚）',
+    'bak/         备份文件（旧备份文件、MCP 与 Skill 写入前的备份）',
+    'sources.json 最近一次整理扫描到的来源清单',
+    '',
+    '说明：本文件夹位置可在应用「设置」中更改；更改后应用会自动把各 Agent 的入口重新指向新位置。'
+  ].join('\n');
+}
+
 function writeMaster(memoryDir, content, scan, meta) {
   fs.mkdirSync(memoryDir, { recursive: true });
   const paths = memoryPaths(memoryDir);
-  // 根目录只保留一个 AGENTS.md；历史版本快照存于 .history/（见 lib/history.js）
+  // 根目录只保留一个 AGENTS.md；版本快照存于 history/（见 lib/history.js），备份文件存于 bak/（见 lib/layout.js）
   fs.writeFileSync(paths.master, content, 'utf8');
   const manifest = {
     generatedAt: new Date().toISOString(),
@@ -113,15 +129,7 @@ function writeMaster(memoryDir, content, scan, meta) {
     }))
   };
   fs.writeFileSync(paths.sources, JSON.stringify(manifest, null, 2), 'utf8');
-  const readme = [
-    'AgentMemoryHub · 通用全局记忆文件夹',
-    '',
-    'AGENTS.md    通用全局记忆主文件（所有 Agent 共用，可直接编辑；本文件夹只保留这一份）',
-    'sources.json 最近一次整理扫描到的来源清单',
-    '',
-    '说明：本文件夹位置可在应用「设置」中更改；更改后应用会自动把各 Agent 的入口重新指向新位置。'
-  ].join('\n');
-  fs.writeFileSync(paths.readme, readme, 'utf8');
+  fs.writeFileSync(paths.readme, memoryReadmeText(), 'utf8');
   return paths.master;
 }
 
@@ -139,4 +147,4 @@ function clearDirtyAgents(cfg) {
   return cfg;
 }
 
-module.exports = { DEFAULTS, configPath, loadConfig, saveConfig, defaultMemoryDir, memoryPaths, writeMaster, isWritable, timestamp, markDirtyAgent, clearDirtyAgents };
+module.exports = { DEFAULTS, configPath, loadConfig, saveConfig, defaultMemoryDir, memoryPaths, memoryReadmeText, writeMaster, isWritable, timestamp, markDirtyAgent, clearDirtyAgents };

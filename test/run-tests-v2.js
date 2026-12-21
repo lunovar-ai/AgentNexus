@@ -70,7 +70,7 @@ console.log('== AC-1 版本快照 ==');
   ok('AC-1 两次写入产生 2 个版本目录', history.listVersions(memoryDir).length === 2, JSON.stringify(history.listVersions(memoryDir).map((v) => v.id)));
   const newest = history.readVersion(memoryDir, v2.id);
   ok('AC-1 最新版本 AGENTS.md 与主文件逐字节一致', !!newest && newest.content === fs.readFileSync(masterPath, 'utf8'));
-  const rootEntries = fs.readdirSync(memoryDir).filter((n) => n !== '.history');
+  const rootEntries = fs.readdirSync(memoryDir).filter((n) => n !== 'history');
   ok('AC-1 根目录只保留 AGENTS.md（无 .bak 文件）', rootEntries.length === 1 && rootEntries[0] === 'AGENTS.md', JSON.stringify(rootEntries));
   ok('AC-1 v1 内容未被覆盖', history.readVersion(memoryDir, v1.id).content === doc('第一版'));
   fs.rmSync(home, { recursive: true, force: true });
@@ -93,7 +93,7 @@ console.log('== AC-2 版本列表 ==');
   ok('AC-2 返回 3 条', list.length === 3);
   ok('AC-2 按 createdAt 倒序', list[0].id === ids[2] && list[1].id === ids[1] && list[2].id === ids[0], JSON.stringify(list.map((v) => v.id)));
   ok('AC-2 每条含 trigger/usedAI/model/redactions', list.every((v) => typeof v.trigger === 'string' && typeof v.usedAI === 'boolean' && typeof v.model === 'string' && v.redactions && typeof v.redactions.total === 'number'));
-  fs.writeFileSync(path.join(memoryDir, '.history', 'index.json'), '{broken', 'utf8');
+  fs.writeFileSync(path.join(memoryDir, 'history', 'index.json'), '{broken', 'utf8');
   const rebuilt = history.listVersions(memoryDir);
   ok('AC-2 index 损坏时从 meta.json 重建', rebuilt.length === 3 && rebuilt[0].id === ids[2], JSON.stringify(rebuilt.map((v) => v.id)));
   fs.rmSync(home, { recursive: true, force: true });
@@ -131,7 +131,7 @@ console.log('== AC-5 清理 ==');
   history.pruneVersions(memoryDir, 3);
   const list = history.listVersions(memoryDir);
   ok('AC-5 无置顶时只保留最新 3 个', list.length === 3 && list.map((v) => v.id).join() === [ids[4], ids[3], ids[2]].join(), JSON.stringify(list.map((v) => v.id)));
-  ok('AC-5 被清理版本目录已删除', !fs.existsSync(path.join(memoryDir, '.history', ids[0])) && !fs.existsSync(path.join(memoryDir, '.history', ids[1])));
+  ok('AC-5 被清理版本目录已删除', !fs.existsSync(path.join(memoryDir, 'history', ids[0])) && !fs.existsSync(path.join(memoryDir, 'history', ids[1])));
 
   const home2 = mkHome();
   const m2 = mkMaster(home2);
@@ -302,7 +302,7 @@ console.log('== AC-9 脱敏报告 ==');
     memoryDir, masterPath, content: doc(r.text), scan: { agents: [] },
     meta: baseMeta({ redactions: summary.redactions, redactionPreview: summary.redactionPreview })
   });
-  const metaRaw = fs.readFileSync(path.join(memoryDir, '.history', w.id, 'meta.json'), 'utf8');
+  const metaRaw = fs.readFileSync(path.join(memoryDir, 'history', w.id, 'meta.json'), 'utf8');
   ok('AC-9 meta.json 含类型统计与打码预览且不含任何原始敏感值',
     summary.redactions.total === r.total && rawValues.every((v) => !metaRaw.includes(v)) && metaRaw.includes('138****5678'),
     metaRaw.slice(0, 300));
@@ -835,7 +835,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       listNew[0].id === v2.id && listNew[1].id === v1.id
       && history.readVersion(newDir, v1.id).content === doc('旧目录 v1')
       && history.readVersion(newDir, v2.id).content === doc('旧目录 v2'));
-    ok('AC-26 旧目录历史保留不变', history.listVersions(oldDir).length === 2 && fs.existsSync(path.join(oldDir, '.history', v1.id, 'AGENTS.md')));
+    ok('AC-26 旧目录历史保留不变', history.listVersions(oldDir).length === 2 && fs.existsSync(path.join(oldDir, 'history', v1.id, 'AGENTS.md')));
 
     // 新目录已有 1 个不同版本：合并后 3 个，已有版本不被覆盖
     const home2 = mkHome();
@@ -1288,11 +1288,11 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       fs.readdirSync(hubDir).filter((n) => n.startsWith('kimi-webbridge')).join(',') === 'kimi-webbridge'
       && fs.readFileSync(path.join(hubDir, 'kimi-webbridge', 'SKILL.md'), 'utf8').includes('Kimi Shared New')
       && res.entries.find((e) => e.name === 'kimi-webbridge').globalAction === 'already-registered');
-    ok('AC-35 已有不同内容的 frontend-design 先备份到 .backups 再更新为最新版本并重建全局软链',
+    ok('AC-35 已有不同内容的 frontend-design 先备份到 bak/skills 再更新为最新版本并重建全局软链',
       fs.readFileSync(path.join(hubDir, 'frontend-design', 'SKILL.md'), 'utf8').includes('Frontend New')
       && fs.lstatSync(path.join(globalDir, 'frontend-design')).isSymbolicLink()
       && path.resolve(globalDir, fs.readlinkSync(path.join(globalDir, 'frontend-design'))) === path.join(hubDir, 'frontend-design')
-      && fs.existsSync(path.join(hubDir, '.backups')) && fs.readdirSync(path.join(hubDir, '.backups')).some((n) => n.startsWith('frontend-design'))
+      && fs.existsSync(path.join(memoryDir, 'bak', 'skills')) && fs.readdirSync(path.join(memoryDir, 'bak', 'skills')).some((n) => n.startsWith('frontend-design'))
       && fs.existsSync(path.join(globalDir, '.backups')) && fs.readdirSync(path.join(globalDir, '.backups')).some((n) => n.startsWith('frontend-design'))
       && res.updatedHub === 1 && res.updatedGlobal === 1, JSON.stringify({ updatedHub: res.updatedHub, updatedGlobal: res.updatedGlobal, entries: res.entries }));
     ok('AC-35 原 Agent 目录保持不变（未删除/未改写）',
@@ -2066,7 +2066,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && claudeJson.theme === 'dark' && claudeJson.projects['/tmp/proj'].mcpServers
       && claudeJson.mcpServers['remote-http'].url === 'https://mcp.example.com/mcp'
       && claudeJson.mcpServers.filesystem.args.includes('--ro') && claudeJson.mcpServers.filesystem.env.FS_TOKEN === 'new-secret'
-      && fs.existsSync(path.join(memoryDir, 'MCP', '.backups', 'claude')) && fs.readdirSync(path.join(memoryDir, 'MCP', '.backups', 'claude')).length >= 1,
+      && fs.existsSync(path.join(memoryDir, 'bak', 'mcp', 'claude')) && fs.readdirSync(path.join(memoryDir, 'bak', 'mcp', 'claude')).length >= 1,
       JSON.stringify(w1));
 
     const newCodexFrag = [
@@ -2195,8 +2195,8 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && oc.mcp.github.environment.GITHUB_TOKEN === 'ghp_test_secret_value'
       && wbAi.mcpServers.github && wbAi.mcpServers.github.type === 'stdio' && wbAi.mcpServers.github.args.includes('@modelcontextprotocol/server-github'),
       JSON.stringify({ oc: oc.mcp.github, wb: wbAi.mcpServers.github }));
-    ok('AC-50 写前备份到 <memoryDir>/MCP/.backups/<agentId>/',
-      ['claude', 'codex', 'opencode', 'workbuddy-ai'].every((id) => fs.existsSync(path.join(memoryDir, 'MCP', '.backups', id)) && fs.readdirSync(path.join(memoryDir, 'MCP', '.backups', id)).length >= 1));
+    ok('AC-50 写前备份到 <memoryDir>/bak/mcp/<agentId>/',
+      ['claude', 'codex', 'opencode', 'workbuddy-ai'].every((id) => fs.existsSync(path.join(memoryDir, 'bak', 'mcp', id)) && fs.readdirSync(path.join(memoryDir, 'bak', 'mcp', id)).length >= 1));
 
     const rRemote = mcp.saveMcpServer({ name: 'notion', definition: { transport: 'http', url: 'https://mcp.notion.com/mcp', headers: { Authorization: 'Bearer notion-secret' } }, targets: ['workbuddy-ai', 'codex', 'opencode'] }, { home, memoryDir });
     const wbAi2 = JSON.parse(fs.readFileSync(path.join(home, '.workbuddy-ai', 'mcp.json'), 'utf8'));
@@ -2289,8 +2289,8 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && snap.raw && snap.raw.url === 'https://designkitmcp.designkit.com/mcp/workbuddy' && snap.raw.timeout === 180000
       && !('filesystem' in snap.raw) && !('mcpServers' in snap.raw) && path.basename(d1.deleted[0].trashedTo) === 'mcp-designkit@workbuddy-ai.json',
       JSON.stringify(snap));
-    ok('AC-52 删除前安全备份到 <memoryDir>/MCP/.backups/workbuddy-ai/',
-      fs.existsSync(path.join(memoryDir, 'MCP', '.backups', 'workbuddy-ai')) && fs.readdirSync(path.join(memoryDir, 'MCP', '.backups', 'workbuddy-ai')).length >= 1);
+    ok('AC-52 删除前安全备份到 <memoryDir>/bak/mcp/workbuddy-ai/',
+      fs.existsSync(path.join(memoryDir, 'bak', 'mcp', 'workbuddy-ai')) && fs.readdirSync(path.join(memoryDir, 'bak', 'mcp', 'workbuddy-ai')).length >= 1);
 
     const d2 = await mcp.deleteMcpServer('designkit', { home, memoryDir, targets: 'all' });
     ok('AC-52 删除全部位置：remaining 为 null，listMcpServers 不再包含 designkit，废纸篓有回收文件',
@@ -2366,7 +2366,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     const r3 = mcp.restoreMcpFromTrash(trashPath2, { home, memoryDir, overwrite: true });
     ok('AC-54 overwrite:true：先备份再替换为回收文件里的原条目，回收文件移除',
       r3.ok === true && JSON.parse(fs.readFileSync(wbPath, 'utf8')).mcpServers.designkit.url === 'https://designkitmcp.designkit.com/mcp/workbuddy'
-      && !fs.existsSync(trashPath2) && fs.existsSync(path.join(memoryDir, 'MCP', '.backups', 'workbuddy-ai')), JSON.stringify(r3));
+      && !fs.existsSync(trashPath2) && fs.existsSync(path.join(memoryDir, 'bak', 'mcp', 'workbuddy-ai')), JSON.stringify(r3));
 
     // TOML 还原
     const d3 = await mcp.deleteMcpServer('filesystem', { home, memoryDir, targets: ['codex'] });
@@ -3370,6 +3370,80 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && st2.filter((a) => a.id === 'copilot').length === 1 && coSt.surface && coSt.surface.label === '仅 CLI'
       && /共用同一份全局记忆/.test(memoryViewSrc),
       JSON.stringify([clSt && clSt.surface, coSt && coSt.surface]));
+  }
+
+  console.log('== AC-75 记忆目录布局统一：history/ 快照 + bak/ 备份 + 自动迁移 ==');
+  {
+    const root = path.join(__dirname, '..');
+    const layout = require('../src/lib/layout');
+    const home = mkHome();
+    const { memoryDir, masterPath } = mkMaster(home, doc('第一版'));
+    const v1 = history.writeWithHistory({ memoryDir, masterPath, content: doc('第一版'), scan: { agents: [] }, meta: baseMeta({ trigger: 'first', createdAt: '2026-12-17T01:00:00.000Z' }) });
+    ok('AC-75 版本快照写入 <memoryDir>/history/<id>/{AGENTS.md,meta.json}，不再生成 .history/',
+      history.historyDir(memoryDir) === path.join(memoryDir, 'history')
+      && fs.existsSync(path.join(memoryDir, 'history', v1.id, 'AGENTS.md'))
+      && fs.existsSync(path.join(memoryDir, 'history', v1.id, 'meta.json'))
+      && fs.existsSync(path.join(memoryDir, 'history', 'index.json'))
+      && !fs.existsSync(path.join(memoryDir, '.history')),
+      history.historyDir(memoryDir));
+
+    const mh = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-layout-'));
+    const wf = (rel, content) => { const p = path.join(mh, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); return p; };
+    wf('AGENTS.md', '# 当前全局记忆\n- 不要动');
+    wf('.history/old-v1/AGENTS.md', '# 旧版 v1');
+    wf('.history/old-v1/meta.json', JSON.stringify({ id: 'old-v1', createdAt: '2026-12-17T01:00:00.000Z', trigger: 'first', usedAI: true, model: 'm', agentCount: 1, fileCount: 1 }));
+    wf('.history/index.json', JSON.stringify([{ id: 'old-v1', createdAt: '2026-12-17T01:00:00.000Z', trigger: 'first', usedAI: true, model: 'm', agentCount: 1, fileCount: 1 }]));
+    wf('AGENTS.md.bak-20261218-1955', '# 旧备份 1');
+    wf('AGENTS-20261217-manual.snapshot.md', '# 手动快照');
+    wf('MCP/.backups/claude/a.json', '{}');
+    wf('Skills/.backups/demo-1/SKILL.md', '---\nname: demo\n---\n');
+    wf('README.txt', 'AgentMemoryHub · 通用全局记忆文件夹\n\nAGENTS.md    通用全局记忆主文件\nsources.json 最近一次整理扫描到的来源清单\n');
+    const m1 = layout.migrateMemoryLayout(mh);
+    const lv = history.listVersions(mh);
+    ok('AC-75 迁移：.history → history（版本可读）、根旧备份 → bak/、MCP/.backups → bak/mcp、Skills/.backups → bak/skills、README.txt 刷新',
+      m1.ok === true && m1.history === 'renamed' && m1.backups === 2 && m1.mcpBackups === 1 && m1.skillBackups === 1
+      && fs.existsSync(path.join(mh, 'history', 'old-v1', 'AGENTS.md'))
+      && !fs.existsSync(path.join(mh, '.history'))
+      && lv.length === 1 && lv[0].id === 'old-v1'
+      && !fs.existsSync(path.join(mh, 'AGENTS.md.bak-20261218-1955'))
+      && !fs.existsSync(path.join(mh, 'AGENTS-20261217-manual.snapshot.md'))
+      && fs.existsSync(path.join(mh, 'bak', 'AGENTS.md.bak-20261218-1955'))
+      && fs.existsSync(path.join(mh, 'bak', 'AGENTS-20261217-manual.snapshot.md'))
+      && fs.existsSync(path.join(mh, 'bak', 'mcp', 'claude', 'a.json')) && !fs.existsSync(path.join(mh, 'MCP', '.backups'))
+      && fs.existsSync(path.join(mh, 'bak', 'skills', 'demo-1', 'SKILL.md')) && !fs.existsSync(path.join(mh, 'Skills', '.backups'))
+      && fs.readFileSync(path.join(mh, 'AGENTS.md'), 'utf8') === '# 当前全局记忆\n- 不要动'
+      && /history\//.test(fs.readFileSync(path.join(mh, 'README.txt'), 'utf8')) && /bak\//.test(fs.readFileSync(path.join(mh, 'README.txt'), 'utf8')),
+      JSON.stringify(m1));
+    const m2 = layout.migrateMemoryLayout(mh);
+    ok('AC-75 再次迁移幂等（无 history / backups 变更）',
+      m2.ok === true && !m2.history && m2.backups === 0 && m2.mcpBackups === 0 && m2.skillBackups === 0, JSON.stringify(m2));
+
+    const bh = fs.mkdtempSync(path.join(os.tmpdir(), 'amh-layout-merge-'));
+    const wb = (rel, content) => { const p = path.join(bh, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content, 'utf8'); return p; };
+    const metaOf = (id, createdAt) => JSON.stringify({ id, createdAt, trigger: 'manual', usedAI: false, model: 'm', agentCount: 1, fileCount: 1 });
+    wb('AGENTS.md', '# 当前');
+    wb('.history/a/AGENTS.md', '# A'); wb('.history/a/meta.json', metaOf('a', '2026-12-17T01:00:00.000Z'));
+    wb('history/b/AGENTS.md', '# B'); wb('history/b/meta.json', metaOf('b', '2026-12-18T01:00:00.000Z'));
+    wb('history/index.json', JSON.stringify([{ id: 'b', createdAt: '2026-12-18T01:00:00.000Z', trigger: 'manual', usedAI: false, model: 'm', agentCount: 1, fileCount: 1 }]));
+    const m3 = layout.migrateMemoryLayout(bh);
+    const bl = history.listVersions(bh);
+    const bakEntries = fs.existsSync(path.join(bh, 'bak')) ? fs.readdirSync(path.join(bh, 'bak')).filter((n) => n.startsWith('legacy-history-')) : [];
+    ok('AC-75 .history 与 history 并存时合并版本、重建索引，旧 .history 保留到 bak/legacy-history-*',
+      m3.ok === true && m3.history === 'merged' && fs.existsSync(path.join(bh, 'history', 'a', 'AGENTS.md')) && fs.existsSync(path.join(bh, 'history', 'b', 'AGENTS.md'))
+      && !fs.existsSync(path.join(bh, '.history')) && bl.length === 2 && bl[0].id === 'b' && bl[1].id === 'a' && bakEntries.length === 1,
+      JSON.stringify({ m3, ids: bl.map((v) => v.id), bakEntries }));
+
+    const mcpSrc = readSrc(root, 'lib/mcp.js');
+    const skillsSrc = readSrc(root, 'lib/skills.js');
+    const mainSrc = readSrc(root, 'main.js');
+    const cfgSrc = readSrc(root, 'lib/config.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    ok('AC-75 MCP 备份改到 bak/mcp/<agentId>，Skills 总文件夹备份改到 bak/skills，main.js 调用迁移，README / 界面文案同步',
+      /path\.join\(memoryDir, 'bak', 'mcp', agentId\)/.test(mcpSrc)
+      && /backupRoot/.test(skillsSrc) && /path\.join\(memoryDir, 'bak', 'skills'\)/.test(skillsSrc)
+      && /layoutLib\.migrateMemoryLayout/.test(mainSrc)
+      && /history\/\s+本地版本快照/.test(cfgSrc) && /bak\/\s+备份文件/.test(cfgSrc)
+      && /history\//.test(htmlSrc) && !/\.history\//.test(htmlSrc));
   }
 
   console.log(`\n全部通过：${passed} 项`);

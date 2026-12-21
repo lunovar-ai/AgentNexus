@@ -3587,6 +3587,10 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       !/data-swipe-del="(session|skill|mcp|history)"/.test(appSrc) && !/data-swipe-del="(session|skill|mcp|history)"/.test(htmlSrc)
       && !/handleSwipeDeleteClick/.test(appSrc) && !/armSwipeConfirm/.test(appSrc) && !/确认删除（移入废纸篓）/.test(appSrc)
       && !/dataset\.confirm !== '1'/.test(appSrc) && !/data-confirm-label="确认删除"/.test(appSrc));
+    ok('AC-80 统一确认弹窗 DOM 位于所有弹窗最后且 z-index 更高（不会被会话记录等弹窗遮住）', 
+      htmlSrc.indexOf('id="modalConfirmTrash"') > htmlSrc.indexOf('id="modalSessions"')
+      && htmlSrc.indexOf('id="modalConfirmTrash"') > htmlSrc.indexOf('id="modalBusy"')
+      && /#modalConfirmTrash\s*\{[^}]*z-index:\s*70/.test(cssSrc));
     ok('AC-80 提示条左滑关闭保留（notice 四个提示条 + swipe.js closeResultNotice）',
       (htmlSrc.match(/data-swipe-del="notice"/g) || []).length === 4 && /function closeResultNotice/.test(appSrc)
       && /\.notice-swipe \.swipe-del/.test(cssSrc));

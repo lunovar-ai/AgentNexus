@@ -494,19 +494,6 @@
 </div>
 
 <!-- Agent 本地会话记录弹窗 -->
-<!-- 全局统一的「移入废纸篓」确认弹窗（FR-84） -->
-<div class="overlay hidden" id="modalConfirmTrash">
-  <div class="modal modal-sm">
-    <h2 id="trashConfirmTitle">移入废纸篓？</h2>
-    <p class="lead" id="trashConfirmDesc"></p>
-    <div class="warn-note">移入系统废纸篓后可在废纸篓中恢复，不会永久删除。</div>
-    <div class="close-row">
-      <button class="btn" id="btnTrashConfirmCancel" type="button">取消</button>
-      <button class="btn danger" id="btnTrashConfirmOk" type="button">移入废纸篓</button>
-    </div>
-  </div>
-</div>
-
 <div class="overlay hidden" id="modalSessions">
   <div class="modal modal-xwide">
     <div class="sess-head">
@@ -842,6 +829,19 @@
     <p class="lead" id="busyLead">正在扫描各 Agent 记忆并调用模型合并，请稍候。</p>
     <div class="progress-list">
       <div class="prog-item active" id="busyProg"><span class="dot"></span><span id="busyText">处理中…</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- 全局统一的「移入废纸篓」确认弹窗（FR-84） -->
+<div class="overlay hidden" id="modalConfirmTrash">
+  <div class="modal modal-sm">
+    <h2 id="trashConfirmTitle">移入废纸篓？</h2>
+    <p class="lead" id="trashConfirmDesc"></p>
+    <div class="warn-note">移入系统废纸篓后可在废纸篓中恢复，不会永久删除。</div>
+    <div class="close-row">
+      <button class="btn" id="btnTrashConfirmCancel" type="button">取消</button>
+      <button class="btn danger" id="btnTrashConfirmOk" type="button">移入废纸篓</button>
     </div>
   </div>
 </div>

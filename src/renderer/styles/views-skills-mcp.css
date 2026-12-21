@@ -20,6 +20,8 @@
 .icon-del:disabled { opacity: .55; cursor: default; }
 .skill-top-right, .tl-top-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .modal-sm { max-width: 440px; }
+/* 统一确认弹窗必须盖在所有业务弹窗之上（会话记录 / Skill / MCP 详情里都可能触发删除） */
+#modalConfirmTrash { z-index: 70; }
 .modal-sm .warn-note { margin-top: 4px; }
 
 

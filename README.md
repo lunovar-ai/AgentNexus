@@ -273,7 +273,7 @@ npm run deploy       # 一键部署到本机安装版：退出旧版 → 构建 
 npm run check:public # 公开仓库检查（SDD / 记忆 / 配置 / 明文 Key / 本机路径不得入库）
 ```
 
-> 测试为纯 Node（不依赖 Electron 与系统命令），CI 在 macOS 上以 Node 22 运行 `npm test` + `npm run check:public`（删除相关断言按 macOS 语义编写），见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
+> 测试为纯 Node（不依赖 Electron 与系统命令），CI 在 Ubuntu 上以 Node 22 运行 `npm test` + `npm run check:public`（删除相关断言按 macOS 语义编写，测试进程内固定默认平台为 darwin），见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
 
 ## 打包
 

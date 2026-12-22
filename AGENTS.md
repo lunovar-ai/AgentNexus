@@ -20,7 +20,7 @@
 - 一键部署：`npm run deploy`（退出旧版 → 构建 → 替换 `/Applications/AgentNexus.app` → 重新启动）
 - 公开仓库检查：`npm run check:public`
 - 开发启动：`npm start`（直接用源码运行，不打包，适合快速预览改动）
-- CI：`.github/workflows/ci.yml`（push / PR 在 macOS + Node 22 上运行 `npm test` + `npm run check:public`，测试为纯 Node，无需 `npm install`；删除相关断言按 macOS 语义 `~/.Trash` 编写）
+- CI：`.github/workflows/ci.yml`（push / PR 在 Ubuntu + Node 22 上运行 `npm test` + `npm run check:public`，测试为纯 Node，无需 `npm install`；删除相关断言按 macOS 语义 `~/.Trash` 编写，`run-tests-v2.js` 在测试进程内把 `process.platform` 固定为 darwin）
 - 发布：`v2.0.0` 起使用 GitHub Releases，发布说明见 `docs/RELEASE_NOTES_v2.0.0.md`
 
 ## 每次更新软件代码后必须一键部署（硬性）

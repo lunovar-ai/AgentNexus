@@ -11,14 +11,14 @@ permissions:
 jobs:
   test:
     name: Tests & public check
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       # 测试为纯 Node（不依赖 Electron 与 node_modules），无需 npm install；
-      # 删除相关断言按 macOS 语义（~/.Trash）编写，因此在 macOS runner 上运行
+      # 删除相关断言按 macOS 语义编写（~/.Trash），run-tests-v2.js 在测试进程内把默认平台固定为 darwin
       - name: Unit tests
         run: npm test
       - name: Public repository check

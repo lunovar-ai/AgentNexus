@@ -1,5 +1,9 @@
 'use strict';
 // v2 单测：版本历史 / 单 Agent 原生记忆 / 公开仓库检查（测试名带 AC 编号）
+// 删除相关断言按 macOS 语义编写（~/.Trash）：在测试进程内把默认平台固定为 darwin，
+// 使 Linux CI 上也能稳定运行（跨平台行为通过显式 platform 参数单独测试）；REAL_PLATFORM 保留真实平台。
+const REAL_PLATFORM = process.platform;
+try { Object.defineProperty(process, 'platform', { value: 'darwin' }); } catch (e) { /* ignore */ }
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -1919,7 +1923,7 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       /pgrep/.test(deploySrc) && /SIGTERM/.test(deploySrc) && /SIGKILL/.test(deploySrc)
       && /\['run', 'build'\]/.test(deploySrc) && /fs\.cpSync\(built, target/.test(deploySrc)
       && /spawn\('open'/.test(deploySrc) && /ELECTRON_RUN_AS_NODE/.test(deploySrc));
-    if (process.platform === 'darwin') {
+    if (REAL_PLATFORM === 'darwin') {
       const r = spawnSync(process.execPath, [deployPath, '--dry-run'], { cwd: root, encoding: 'utf8', timeout: 15000 });
       const out = String(r.stdout || '') + String(r.stderr || '');
       ok('AC-46 --dry-run 正常退出并打印 退出旧版 / 构建 / 替换 / 启动 四步',

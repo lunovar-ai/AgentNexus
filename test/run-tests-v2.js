@@ -3637,6 +3637,12 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
     ok('AC-81 样式与文案：.tl-item 可点击、.tl-sel-badge 徽标、页面说明提示点击卡片选择',
       /\.tl-item\s*\{[^}]*cursor:\s*pointer/.test(cssSrc) && /\.tl-sel-badge/.test(cssSrc)
       && /点击[^<]*版本卡片[^<]*选中两个版本/.test(htmlSrc));
+    ok('AC-81 diff 左右两栏标注「旧版 / 新版」与各自版本时间，滚动时吸顶且与表格两栏对齐',
+      /function historyVersionTitle\(/.test(histSrc)
+      && /class="diff-panes-head"/.test(histSrc) && /旧版/.test(histSrc) && /新版/.test(histSrc)
+      && /diff-pane-head \$\{cls\}/.test(histSrc) && /paneHead\('旧版', 'from', S\.history\.fromId\)/.test(histSrc) && /paneHead\('新版', 'to', S\.history\.toId\)/.test(histSrc) && /historyVersionTitle\(id\)/.test(histSrc)
+      && /\.diff-panes-head\s*\{[^}]*position:\s*sticky[^}]*top:\s*0[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 10px minmax\(0, 1fr\)/.test(cssSrc)
+      && /\.diff-pane-head\s*\{/.test(cssSrc) && /\.diff-panes-gap\s*\{/.test(cssSrc));
   }
 
   console.log('== AC-82 设置 / 向导服务商新增与流行度排序（FR-86） ==');

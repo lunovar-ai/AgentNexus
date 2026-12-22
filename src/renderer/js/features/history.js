@@ -157,6 +157,12 @@ function renderHistory() {
   }).join('');
 }
 
+// 版本标题：时间 · 触发方式（diff 两栏标注与下拉框共用）
+function historyVersionTitle(id) {
+  const v = (S.history.versions || []).find((x) => x.id === id);
+  return v ? `${fmtTime(v.createdAt)} · ${TRIGGER_LABEL[v.trigger] || v.trigger}` : String(id || '');
+}
+
 async function computeDiff() {
   const list = S.history.versions || [];
   const pane = $('#diffPane');
@@ -175,7 +181,13 @@ async function computeDiff() {
   $('#diffStats').textContent = `新增 ${r.stats.add} · 删除 ${r.stats.del} · 修改 ${r.stats.mod} · 相同 ${r.stats.equal}${rows.length > 3000 ? ' · 仅显示前 3000 行' : ''}`;
   if (!shown.length) { $('#diffPane').innerHTML = '<div class="diff-empty">两个版本内容相同</div>'; return; }
   const cell = (t) => (t == null ? '' : (esc(t) || '&nbsp;'));
-  $('#diffPane').innerHTML = `<table class="diff-table"><tbody>${shown.map((row) => {
+  // 左右两栏顶部标注「旧版 / 新版」与各自版本时间（与 diff 表格两栏对齐、滚动吸顶），使用者一眼分清哪边是旧版哪边是新版
+  const paneHead = (role, cls, id) => {
+    const title = historyVersionTitle(id);
+    return `<div class="diff-pane-head ${cls}"><span class="tl-sel-badge ${cls}">${role}</span><span class="diff-pane-meta mono" title="${esc(title)}">${esc(title)}</span></div>`;
+  };
+  const panesHead = `<div class="diff-panes-head">${paneHead('旧版', 'from', S.history.fromId)}<div class="diff-panes-gap" aria-hidden="true"></div>${paneHead('新版', 'to', S.history.toId)}</div>`;
+  $('#diffPane').innerHTML = panesHead + `<table class="diff-table"><tbody>${shown.map((row) => {
     const oldCls = row.oldText == null ? 'empty' : '';
     const newCls = row.newText == null ? 'empty' : '';
     return `<tr class="row-${row.type}"><td class="ln old">${row.oldNo == null ? '' : row.oldNo}</td><td class="txt old ${oldCls}">${cell(row.oldText)}</td><td class="spacer"></td><td class="ln new">${row.newNo == null ? '' : row.newNo}</td><td class="txt new ${newCls}">${cell(row.newText)}</td></tr>`;

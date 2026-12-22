@@ -1,6 +1,6 @@
-# AgentMemoryHub 项目协作约定（给 AI Agent）
+# AgentNexus 项目协作约定（给 AI Agent）
 
-本文件是 AgentMemoryHub 仓库的项目级记忆：在本仓库改代码前先读这里。
+本文件是 AgentNexus（原名 AgentMemoryHub）仓库的项目级记忆：在本仓库改代码前先读这里。
 
 ## 必读文档（本地维护，不入公开仓库）
 
@@ -15,11 +15,13 @@
 
 ## 命令
 
-- 测试：`npm test`（v1 `test/run-tests.js` + v2 `test/run-tests-v2.js`）
-- 构建：`npm run build`（macOS arm64，输出 `dist/AgentMemoryHub-darwin-arm64/AgentMemoryHub.app`）
-- 一键部署：`npm run deploy`（退出旧版 → 构建 → 替换 `/Applications/AgentMemoryHub.app` → 重新启动）
+- 测试：`npm test`（v1 `test/run-tests.js` + v2 `test/run-tests-v2.js`，共 506 项）
+- 构建：`npm run build`（macOS arm64，输出 `dist/AgentNexus-darwin-arm64/AgentNexus.app`）
+- 一键部署：`npm run deploy`（退出旧版 → 构建 → 替换 `/Applications/AgentNexus.app` → 重新启动）
 - 公开仓库检查：`npm run check:public`
 - 开发启动：`npm start`（直接用源码运行，不打包，适合快速预览改动）
+- CI：`.github/workflows/ci.yml`（push / PR 在 Ubuntu + Node 22 上运行 `npm test` + `npm run check:public`，测试为纯 Node，无需 `npm install`）
+- 发布：`v2.0.0` 起使用 GitHub Releases，发布说明见 `docs/RELEASE_NOTES_v2.0.0.md`
 
 ## 每次更新软件代码后必须一键部署（硬性）
 
@@ -29,7 +31,7 @@
 npm run deploy
 ```
 
-脚本 `scripts/deploy-local.js` 会自动完成：退出正在运行的旧版 → `npm run build` → 把 `dist/AgentMemoryHub-darwin-arm64/AgentMemoryHub.app` 替换到 `/Applications/AgentMemoryHub.app` → 重新启动，确保用户实际运行的是最新构建，不再需要手动删除旧程序 / 复制 / 重启。
+脚本 `scripts/deploy-local.js` 会自动完成：退出正在运行的旧版 → `npm run build` → 把 `dist/AgentNexus-darwin-arm64/AgentNexus.app` 替换到 `/Applications/AgentNexus.app` → 重新启动，确保用户实际运行的是最新构建，不再需要手动删除旧程序 / 复制 / 重启。
 
 可选参数：`--no-open`（不自动启动）、`--skip-build`（跳过打包直接用已有产物）、`--dry-run`（只打印步骤）、`--app=<路径>`（自定义安装位置）。
 

@@ -27,7 +27,7 @@ cf6ddd98c963520fae717357c631abac1a124d6a01ab0dd6279e25f6fc37f7e8
 - **不只是记忆**：Skill 管理 + Skill 市场（skills.sh）、MCP 管理 + MCP 市场（官方 Registry）、17 个 Agent 本地会话记录、定时整理与文件变更自动整理、托盘常驻
 - **完全免费、全部功能开放**，MIT 开源；506 项单元测试
 
-完整功能清单见仓库 [docs/FEATURES.md](https://github.com/yejl051105/AgentNexus/blob/main/docs/FEATURES.md)，版本记录见 [CHANGELOG.md](https://github.com/yejl051105/AgentNexus/blob/main/CHANGELOG.md)。
+完整功能清单见仓库 [docs/FEATURES.md](https://github.com/lunovar-ai/AgentNexus/blob/main/docs/FEATURES.md)，版本记录见 [CHANGELOG.md](https://github.com/lunovar-ai/AgentNexus/blob/main/CHANGELOG.md)。
 
 ## 已知限制（请先看）
 
@@ -38,5 +38,5 @@ cf6ddd98c963520fae717357c631abac1a124d6a01ab0dd6279e25f6fc37f7e8
 
 ## 反馈
 
-- Bug 反馈 / 功能建议：[Issues](https://github.com/yejl051105/AgentNexus/issues/new/choose)
+- Bug 反馈 / 功能建议：[Issues](https://github.com/lunovar-ai/AgentNexus/issues/new/choose)
 - 请勿在 Issue 中粘贴真实 API Key、Token 或敏感记忆原文。

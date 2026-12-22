@@ -4,7 +4,7 @@
 
 跨平台桌面应用（原名 AgentMemoryHub）：扫描各 AI Agent 的全局记忆 → 用你自己的 API Key 让模型合并精简成一份「全局记忆（通用版）」→ 一键在所有 Agent 之间切换使用。原各自全局记忆始终保留，随时可切回。
 
-[![CI](https://github.com/yejl051105/AgentNexus/actions/workflows/ci.yml/badge.svg)](https://github.com/yejl051105/AgentNexus/actions/workflows/ci.yml)
+[![CI](https://github.com/lunovar-ai/AgentNexus/actions/workflows/ci.yml/badge.svg)](https://github.com/lunovar-ai/AgentNexus/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20arm64%20%C2%B7%20Windows-lightgrey)](#平台支持说明)
 [![Tests](https://img.shields.io/badge/tests-506%20passing-brightgreen)](#开发与运行)
@@ -22,7 +22,7 @@
 
 | 平台 | 获取方式 | 说明 |
 |---|---|---|
-| macOS（Apple Silicon） | [Releases · v2.0.0](https://github.com/yejl051105/AgentNexus/releases/latest) → `AgentNexus-v2.0.0-macOS-arm64.zip` | 解压后把 `AgentNexus.app` 拖进「应用程序」。**未签名 / 未公证**：首次打开请右键 →「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/AgentNexus.app` |
+| macOS（Apple Silicon） | [Releases · v2.0.0](https://github.com/lunovar-ai/AgentNexus/releases/latest) → `AgentNexus-v2.0.0-macOS-arm64.zip` | 解压后把 `AgentNexus.app` 拖进「应用程序」。**未签名 / 未公证**：首次打开请右键 →「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/AgentNexus.app` |
 | Windows | 暂无预编译包 | 代码层已适配（复制模式 / 回收站），但 **v2.0.0 未在 Windows 实机验证**，详见 [平台支持说明](#平台支持说明)；可按「打包」在 Windows 上自行构建 |
 | 源码运行 | `git clone` → `npm install` → `npm start` | 见 [开发与运行](#开发与运行) |
 
@@ -356,7 +356,7 @@ AgentNexus/
 
 ## 参与贡献
 
-- 发现 Bug 或有功能建议：请用 [Issue 模板](https://github.com/yejl051105/AgentNexus/issues/new/choose) 提交（Bug 反馈请附系统版本、Agent 名称与复现步骤）。
+- 发现 Bug 或有功能建议：请用 [Issue 模板](https://github.com/lunovar-ai/AgentNexus/issues/new/choose) 提交（Bug 反馈请附系统版本、Agent 名称与复现步骤）。
 - 提交代码前请先跑：`npm test`（506 项）与 `npm run check:public`；CI 会在每个 PR 上自动执行同样的检查。
 - 支持新 Agent / 修正路径：改 `src/lib/agents.js`（记忆）、`src/lib/skills.js`（Skill 目录）、`src/lib/mcp.js`（MCP 配置）即可。
 

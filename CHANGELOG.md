@@ -1,6 +1,6 @@
 # 更新日志（Changelog）
 
-本项目遵循语义化版本（SemVer）。每个版本的发布说明见 [GitHub Releases](https://github.com/yejl051105/AgentNexus/releases)，完整功能清单见 [docs/FEATURES.md](docs/FEATURES.md)。
+本项目遵循语义化版本（SemVer）。每个版本的发布说明见 [GitHub Releases](https://github.com/lunovar-ai/AgentNexus/releases)，完整功能清单见 [docs/FEATURES.md](docs/FEATURES.md)。
 
 ## [2.0.0] - 2026-12-22
 

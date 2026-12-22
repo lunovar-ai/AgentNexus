@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests & public check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # 测试为纯 Node（不依赖 Electron 与 node_modules），无需 npm install
+      - name: Unit tests
+        run: npm test
+      - name: Public repository check
+        run: npm run check:public

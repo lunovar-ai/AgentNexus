@@ -14,7 +14,7 @@ const S = {
   master: { tab: 'preview', confirm: false, exists: true, path: '' },
   schedule: null,
   native: { id: null, name: '', path: '', mode: '', confirm: false, tab: 'preview', files: [], currentPath: '', entryPath: '', entryExists: true },
-  history: { versions: [], fromId: null, toId: null, showSide: false, lastDel: null },
+  history: { versions: [], sel: [], fromId: null, toId: null, showSide: false, lastDel: null },
   sessions: { agentId: null, agentName: '', supported: true, list: [], filter: '', note: '', detailId: null, lastDel: null },
   skills: {
     list: [], agents: [], total: 0, sourceTotal: 0, filter: '', agentFilter: '', loading: false,
@@ -34,7 +34,7 @@ const VIEW_META = {
   memory: { title: '记忆管理', sub: '全局记忆扫描、整理与一键切换' },
   skills: { title: 'Skill 管理', sub: '统一管理各 Agent 安装的 Skill' },
   mcp: { title: 'MCP 管理', sub: '统一管理各 Agent 的 MCP 服务器配置' },
-  history: { title: '版本历史', sub: '本地版本快照、左右两屏对比与回滚' },
+  history: { title: '版本历史', sub: '本地版本记录、左右两屏对比与回滚' },
   settings: { title: '设置', sub: 'API Key、服务商、定时整理与应用目录' }
 };
 

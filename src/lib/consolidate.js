@@ -85,7 +85,7 @@ function createConsolidator(deps) {
       const usedAI = true;
       let body, model = null, usage = null;
       try {
-        const r = await d.callAI({ apiKey, baseUrl: cfg.baseUrl, model: cfg.model, scan });
+        const r = await d.callAI({ apiKey, baseUrl: cfg.baseUrl, model: cfg.model, provider: cfg.provider, scan });
         body = r.body; model = r.model; usage = r.usage;
       } catch (e) {
         // FR-33 / EX-5 / EX-16：AI 失败直接返回错误，不写主文件、不产生新版本、不回退本地拼接

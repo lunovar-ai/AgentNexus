@@ -37,8 +37,20 @@
     <div class="field">
       <label>服务商</label>
       <div class="seg" id="providerSeg">
-        <button type="button" data-provider="deepseek">DeepSeek</button>
         <button type="button" data-provider="openai">OpenAI</button>
+        <button type="button" data-provider="gemini">Gemini</button>
+        <button type="button" data-provider="anthropic">Claude</button>
+        <button type="button" data-provider="deepseek">DeepSeek</button>
+        <button type="button" data-provider="xai">Grok</button>
+        <button type="button" data-provider="qwen">通义千问</button>
+        <button type="button" data-provider="mistral">Mistral</button>
+        <button type="button" data-provider="groq">Groq</button>
+        <button type="button" data-provider="openrouter">OpenRouter</button>
+        <button type="button" data-provider="moonshot">Kimi</button>
+        <button type="button" data-provider="zhipu">智谱 GLM</button>
+        <button type="button" data-provider="doubao">豆包</button>
+        <button type="button" data-provider="minimax">MiniMax</button>
+        <button type="button" data-provider="siliconflow">硅基流动</button>
         <button type="button" data-provider="custom">自定义（OpenAI 兼容）</button>
       </div>
     </div>
@@ -360,8 +372,20 @@
     <div class="field">
       <label>服务商</label>
       <div class="seg" id="setProviderSeg">
-        <button type="button" data-provider="deepseek">DeepSeek</button>
         <button type="button" data-provider="openai">OpenAI</button>
+        <button type="button" data-provider="gemini">Gemini</button>
+        <button type="button" data-provider="anthropic">Claude</button>
+        <button type="button" data-provider="deepseek">DeepSeek</button>
+        <button type="button" data-provider="xai">Grok</button>
+        <button type="button" data-provider="qwen">通义千问</button>
+        <button type="button" data-provider="mistral">Mistral</button>
+        <button type="button" data-provider="groq">Groq</button>
+        <button type="button" data-provider="openrouter">OpenRouter</button>
+        <button type="button" data-provider="moonshot">Kimi</button>
+        <button type="button" data-provider="zhipu">智谱 GLM</button>
+        <button type="button" data-provider="doubao">豆包</button>
+        <button type="button" data-provider="minimax">MiniMax</button>
+        <button type="button" data-provider="siliconflow">硅基流动</button>
         <button type="button" data-provider="custom">自定义</button>
       </div>
     </div>
@@ -420,11 +444,11 @@
   <div class="view-head">
     <div>
       <h2>版本历史</h2>
-      <p class="lead">每次整理 / 回滚都会生成一个新版本，全部保存在本机 <span class="mono">bak/</span>（每次写入前自动保存上一版 AGENTS.md，历次版本一直累积），不会上传云端。选择任意两个版本可左右对比（新增绿 / 删除红 / 修改黄）。</p>
+      <p class="lead">每次整理 / 回滚都会生成一个新版本，全部保存在本机 <span class="mono">bak/</span>（每次写入前自动保存上一版 AGENTS.md，历次版本一直累积），不会上传云端。点「版本记录」展开时间线后，点击版本卡片选中两个版本（自动按旧→新对比），右侧立即显示这两个版本的差异（新增绿 / 删除红 / 修改黄）；也可用上方下拉框切换。</p>
     </div>
     <div class="view-head-actions">
       <span class="small" id="historyCount"></span>
-      <button class="btn sm" id="btnHistoryToggle" type="button" title="显示 / 隐藏版本记录列表，默认展示最近两个版本的对比">版本记录（0）</button>
+      <button class="btn sm" id="btnHistoryToggle" type="button" title="显示 / 隐藏版本时间线；点击时间线中的版本卡片可选中两个版本进行对比，默认展示最近两个版本的对比">版本记录（0）</button>
       <button class="btn sm" id="btnHistoryRefresh" type="button">刷新</button>
       <button class="btn sm" id="btnHistoryClose" type="button">返回记忆管理</button>
     </div>

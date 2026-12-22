@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const { scanMemories } = require('../lib/scanner');
 const mergerLib = require('../lib/merger');
-const { PROVIDERS, consolidateWithAI, composeDocument } = mergerLib;
+const { PROVIDERS, PROVIDER_ORDER, consolidateWithAI, composeDocument } = mergerLib;
 const switcher = require('../lib/switcher');
 const cfgLib = require('../lib/config');
 const history = require('../lib/history');
@@ -203,7 +203,8 @@ function registerIpc() {
     documentsDir: DOCS_DIR,
     home: HOME,
     defaultMemoryDir: DEFAULT_MEM_DIR,
-    providers: PROVIDERS
+    providers: PROVIDERS,
+    providerOrder: PROVIDER_ORDER
   }));
 
   ipcMain.handle('config:get', () => {
@@ -298,13 +299,14 @@ function registerIpc() {
     const apiKey = o.apiKey !== undefined ? o.apiKey : getApiKey(cfg);
     const baseUrl = o.baseUrl !== undefined ? o.baseUrl : cfg.baseUrl;
     const model = o.model !== undefined ? o.model : cfg.model;
+    const provider = o.provider !== undefined ? o.provider : cfg.provider;
     // FR-33 / EX-16：只允许 API Key 驱动的 AI 整理，AI 失败直接返回错误、不写盘
     if (!apiKey) {
       return { ok: false, aiFailed: true, error: keyDecryptError ? keyDecryptHint() : '未配置 API Key：请先在设置中填写 API Key 再整理', scan: summarizeScan(scan0) };
     }
     let body, modelUsed = null, usage = null;
     try {
-      const r = await consolidateWithAI({ apiKey, baseUrl, model, scan });
+      const r = await consolidateWithAI({ apiKey, baseUrl, model, scan, provider });
       body = r.body; modelUsed = r.model; usage = r.usage;
     } catch (e) {
       return { ok: false, aiFailed: true, error: (e && e.message) || String(e), scan: summarizeScan(scan0) };

@@ -2,13 +2,12 @@
 // 职责：首次使用向导：API Key 配置、存放位置、扫描整理、切换
 function renderProviderButtons() {
   const provs = (S.info && S.info.providers) || {};
-  const order = ['deepseek', 'qwen', 'moonshot', 'zhipu', 'doubao', 'minimax', 'siliconflow', 'openai', 'custom'];
+  // FR-86：按主进程返回的流行度顺序（PROVIDER_ORDER）排列，最流行的在最上面最左边
+  const order = (S.info && Array.isArray(S.info.providerOrder) && S.info.providerOrder.length)
+    ? S.info.providerOrder
+    : ['openai', 'gemini', 'anthropic', 'deepseek', 'xai', 'qwen', 'mistral', 'groq', 'openrouter', 'moonshot', 'zhipu', 'doubao', 'minimax', 'siliconflow', 'custom'];
   const ids = order.filter((id) => provs[id]).concat(Object.keys(provs).filter((id) => !order.includes(id)));
-  const shortNames = {
-    deepseek: 'DeepSeek', qwen: '通义千问', moonshot: 'Kimi', zhipu: '智谱 GLM',
-    doubao: '豆包', minimax: 'MiniMax', siliconflow: '硅基流动', openai: 'OpenAI', custom: '自定义'
-  };
-  const label = (id) => shortNames[id] || (provs[id] && provs[id].name) || id;
+  const label = (id) => (provs[id] && provs[id].shortName) || (provs[id] && provs[id].name) || id;
   const seg = $('#providerSeg');
   if (seg) {
     seg.innerHTML = ids.map((id) => `<button type="button" data-provider="${esc(id)}">${esc(label(id))}</button>`).join('');

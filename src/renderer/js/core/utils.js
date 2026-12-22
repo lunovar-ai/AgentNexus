@@ -26,6 +26,18 @@ const AGENT_ICON_NAMES = {
   continue: 'Continue', amp: 'Amp', kiro: 'Kiro', warp: 'Warp',
   droid: 'Factory Droid', augment: 'Augment Code', junie: 'Junie', zed: 'Zed'
 };
+// FR-87：MCP 页「支持的 Agent」图标墙按流行度排序（2026-12-22）：最流行的在最上面最左边（9 列网格从左到右、从上到下）
+const AGENT_WALL_ORDER = [
+  'claude', 'codex', 'copilot', 'gemini', 'cursor', 'opencode', 'qwen', 'cline', 'windsurf',
+  'roo', 'kilocode', 'continue', 'workbuddy-ai', 'workbuddy', 'codebuddy', 'trae', 'kiro', 'amp',
+  'grok', 'droid', 'junie', 'zed', 'qoder', 'iflow', 'zcode', 'warp', 'augment'
+];
+// 按流行度顺序排列给定 id 列表；未列出的排在最后并保持原有相对顺序
+function orderedAgentWallIds(keys) {
+  const rank = new Map(AGENT_WALL_ORDER.map((id, i) => [id, i]));
+  const rankOf = (id) => (rank.has(id) ? rank.get(id) : 999);
+  return (keys || []).slice().sort((a, b) => rankOf(a) - rankOf(b));
+}
 function agentIconSrc(id) { return '../../assets/agents/' + (AGENT_ICON_FILES[id] || (id + '.svg')); }
 function agentIconImg(id, name, cls) {
   if (!id || id === 'shared') return '';
@@ -35,7 +47,7 @@ function agentIconImg(id, name, cls) {
 function renderMcpAgentIcons() {
   const el = $('#mcpAgentIcons');
   if (!el) return;
-  el.innerHTML = Object.keys(AGENT_ICON_FILES).map((id) => `<span class="mcp-agent-chip">${agentIconImg(id, AGENT_ICON_NAMES[id])}</span>`).join('');
+  el.innerHTML = orderedAgentWallIds(Object.keys(AGENT_ICON_FILES)).map((id) => `<span class="mcp-agent-chip">${agentIconImg(id, AGENT_ICON_NAMES[id])}</span>`).join('');
 }
 
 let toastTimer = null;

@@ -6,7 +6,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 
 ## 功能
 
-- **首次使用向导**：4 步完成 —— ① 配置 API Key（DeepSeek / 通义千问 / Kimi / 智谱 GLM / 豆包 / MiniMax / 硅基流动 / OpenAI / 任意 OpenAI 兼容接口；模型为**下拉框**，只列官方当前支持并标注推荐的模型）② 选择存放位置（默认用户主目录下的 `~/AgentNexus` 文件夹）③ 扫描并整理（展示检测到的 Agent 与记忆文件清单；**点击任意文件可弹窗查看内容**，也可用系统默认应用打开；只生成预览，**点「下一步」才写入 AGENTS.md**）④ 询问是否切换为全局通用记忆
+- **首次使用向导**：4 步完成 —— ① 配置 API Key（OpenAI / Google Gemini / Anthropic Claude / DeepSeek / xAI Grok / 通义千问 / Mistral / Groq / OpenRouter / Kimi / 智谱 GLM / 豆包 / MiniMax / 硅基流动 / 任意 OpenAI 兼容接口；服务商按钮按流行度排序，最流行的在最上面最左边；模型为**下拉框**，只列官方当前支持并标注推荐的模型）② 选择存放位置（默认用户主目录下的 `~/AgentNexus` 文件夹）③ 扫描并整理（展示检测到的 Agent 与记忆文件清单；**点击任意文件可弹窗查看内容**，也可用系统默认应用打开；只生成预览，**点「下一步」才写入 AGENTS.md**）④ 询问是否切换为全局通用记忆
 - **步骤条可点击任意跳转**：4 个步骤随时可点；但第 4 步「切换启用」必须前 3 步全部完成，否则会弹出提示说明还缺哪一步
 - **界面**：复古像素印刷风（奶油纸底 + 墨紫描边 + 硬投影 + 点阵背景），与像素复古图标统一；全应用悬浮反馈统一为上浮 1px + 硬投影加深；主界面采用左侧导航栏（记忆管理 / Skill 管理 / MCP 管理）；各 Agent 使用官方图标（`assets/agents/`，离线本地资源）：记忆管理卡片、Skill 安装 Agent 行（仅图标，共享目录保留文字，两者之间用细竖线分隔）、Skill 详情来源表与 MCP 图标墙统一使用（共享目录不渲染图标）
 - **自动扫描**：覆盖 27 个全球主流 Agent 的全局记忆路径（见下表），**默认只展示已检测到安装（或已有记忆）的 Agent，用户安装对应 Agent 后自动出现**；跳过空文件与通用记忆本身，自动去重。Codex 的 CLI 与桌面版官方已合并为一个应用、共用 `~/.codex`，这里只保留一个 **Codex** 条目，并在卡片名称旁标注本机安装形态（`CLI + 桌面版` / `仅 CLI` / `仅桌面版`）；Claude Code、GitHub Copilot 同样标注安装形态（各自 CLI 与桌面版共用 `~/.claude` / `~/.copilot`）。已跟随 2026 官方改名：Grok Build 桌面版（原 Cursor）、Grok Build TUI（原 Grok CLI）、Devin Desktop（原 Windsurf）、WorkBuddy Code（原 CodeBuddy）、Antigravity（原 Gemini CLI）、TRAE、Qoder IDE，条目 id 全部不变
@@ -18,7 +18,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 ### v2.0 新增
 
 - **版本历史（本地）**：每次整理 / 回滚 / 手动保存前，都会把上一版 `AGENTS.md` 原样存进 `<memoryDir>/bak/AGENTS-<修改时间>.md`（如 `AGENTS-2026-12-18_203747.md`，文件名即保存时间），不上传云端；根目录只保留当前 `AGENTS.md` 一个主文件。历次版本一直累积、不自动删除，可随时在版本历史中对比或回滚到任意版本；版本时间线每张卡片标题行右侧有紧凑垃圾桶图标按钮（与 Skill / MCP / 会话列表样式统一），点击弹统一确认弹窗「移入废纸篓？」，确认后先移入系统废纸篓、可恢复或打开废纸篓；版本元数据（触发方式 / 模型 / 脱敏统计 / 置顶 / 备注）存于隐藏文件 `.history-index.json`，丢失时按 `bak/` 文件名自动重建。
-- **左右两屏 diff**：任选两个版本对比，行级高亮（新增绿 / 删除红 / 修改黄），两屏行号对齐；可随时「回滚到此版本」（回滚会生成新版本，不删除任何历史）。
+- **左右两屏 diff**：任选两个版本对比，行级高亮（新增绿 / 删除红 / 修改黄），两屏行号对齐；**版本时间线支持鼠标点击选中**——点「版本记录」展开时间线后，点击版本卡片选中 / 取消选中，最多同时选中两个版本（选满后再点新卡片会替换最早选中的那个），选中两条后右侧自动按旧→新显示这两个版本的 diff 对比（卡片显示「旧版」/「新版」徽标）；也可用「设为旧版 / 设为新版」按钮或顶部下拉框切换。可随时「回滚到此版本」（回滚会生成新版本，不删除任何历史）。
 - **敏感信息脱敏**：发往模型前与写入通用版前都会脱敏 —— 手机号（含 +86 与国际号码）、座机、邮箱、身份证（18 位校验位 / 15 位）、银行卡（Luhn 校验）、API Key / Token（`sk-`、`ghp_`、`AKIA`、`Bearer`、私钥块、`password=` 等赋值）、姓名、学校、公司；占位符 `<TYPE_n>`（同一原文复用同一占位符）。**本机路径不脱敏**（供 Agent 执行任务使用）。整理前展示「将脱敏 N 处」清单（类型 / 行号 / 打码预览），完成后展示脱敏报告；`meta.json` 只存类型统计与打码预览，不存原文。支持在设置里自定义敏感姓名 / 正则（`config.redact.customNames` / `customRegex`），命中即自动替换。
 - **API Key 本机加密存储**：API Key 用 AES-256-GCM 加密为 `apiKeyEnc`（`enc:v2:`），加密密钥保存在应用数据目录的 `api-key.key`（权限 0600，仅当前用户可读），不再明文写入 `config.json`；**完全不再访问 macOS 钥匙串 / `safeStorage`**，重建或更新 App 后仍可直接解密，不会再弹出钥匙串授权或「找不到钥匙串」提示。旧版明文 `apiKey` 自动迁移；旧版钥匙串密文 `enc:v1:` 不再读取，升级后在设置里重新输入一次 API Key 即可（之后一直使用本机加密）。界面只显示末 4 位打码。
 - **通用全局记忆：应用内预览 + 实时编辑 + 保存即生效**：记忆管理主卡片只保留「打开记忆文件」一个入口，点击后在软件内弹窗预览 Markdown 排版并可直接切到「编辑」修改 `AGENTS.md` 原文，无需离开软件；保存前自动脱敏并在有敏感内容时二次确认，保存后立即生效并把上一版存进 `bak/`（可在版本历史中对比或回滚）；主文件尚未生成时也可直接切到编辑页创建。
@@ -29,7 +29,7 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
   - **按位置删除（移入废纸篓）+ 列表图标删除**：详情弹窗「移入废纸篓…」可自由勾选要移入的位置 —— 仅共享目录、仅某些 Agent、或全选所有位置；列表卡片右侧的**垃圾桶图标按钮**（全局统一 `.icon-del` 样式）点击后弹统一确认弹窗「移入废纸篓？」，确认后删除该 Skill 的全部安装位置。删除一律移入系统废纸篓（Windows 为回收站，可还原），并在界面提示每个位置被移到了哪里；软链位置只移走软链本身，不影响它指向的目录。
   - **Skill 市场（在线）**：新增「已安装 Skill / Skill 市场」分段页，联网搜索 [skills.sh](https://skills.sh) 开放目录中的全世界的 Skill，**搜索结果默认按安装量 / 下载量从高到低降序排列**；预览 `SKILL.md` 后一键下载安装到全局共享目录（`~/.agents/skills`）或任意指定 Agent；相同内容自动跳过，内容不同先备份到 `.backups/` 再更新；网络异常时给出明确提示且不写任何文件。
   - **一键注册所有 Skill 到全局共享文件夹**：把所有 Skill 的最新版本汇总到 `AGENTS.md` 同级的 `Skills/` 文件夹，并注册到全部 Agent 都能识别的共享 Skill 文件夹 `~/.agents/skills/`（macOS 软链 / Windows 复制）；已存在不同内容时先备份到 `.backups/`（`Skills/.backups/`、`~/.agents/skills/.backups/`）再更新，不删除、不改写各 Agent 原目录。
-- **MCP 管理**：扫描各 Agent 的用户级 MCP 配置（已核对 7 个：Claude Code `~/.claude.json`、Codex `~/.codex/config.toml`、OpenCode `~/.config/opencode/opencode.json`、GitHub Copilot `~/.copilot/mcp-config.json`、WorkBuddy Code / WorkBuddy 国际版 / 国内版 `mcp.json`；另有 Antigravity（`~/.gemini/config/mcp_config.json`，支持 `serverUrl`）/ Qwen / iFlow / Grok Build 桌面版 / Devin Desktop / Kiro / Factory Droid / Junie / Zed / Amp / Zcode / TRAE / Qoder IDE / Grok Build TUI 候选路径，文件存在才扫描），同名服务器合并为一条并展示安装的 Agent 图标行。
+- **MCP 管理**：扫描各 Agent 的用户级 MCP 配置（已核对 7 个：Claude Code `~/.claude.json`、Codex `~/.codex/config.toml`、OpenCode `~/.config/opencode/opencode.json`、GitHub Copilot `~/.copilot/mcp-config.json`、WorkBuddy Code / WorkBuddy 国际版 / 国内版 `mcp.json`；另有 Antigravity（`~/.gemini/config/mcp_config.json`，支持 `serverUrl`）/ Qwen / iFlow / Grok Build 桌面版 / Devin Desktop / Kiro / Factory Droid / Junie / Zed / Amp / Zcode / TRAE / Qoder IDE / Grok Build TUI 候选路径，文件存在才扫描），同名服务器合并为一条并展示安装的 Agent 图标行。页面底部「支持的 Agent」图标墙（9 列 3 行）与写入目标网格按流行度排序，最流行的排在最上面最左边（Claude Code、Codex、GitHub Copilot、Antigravity、Grok Build 桌面版…）。
   - **MCP 市场（在线）**：「已安装 MCP / MCP 市场」分段页，搜索**官方 MCP Registry**（`registry.modelcontextprotocol.io`），按 npm / PyPI 月下载量**降序**展示；点开可查看启动命令、包来源、环境变量（必填 / 密钥 / 默认值）与将写入的配置预览，一键安装到所选 Agent（写 MCP 总库 + 各 Agent 原生格式，相同跳过、不同先备份再更新）。MCP 详情头部只显示「传输方式 · 命令名 · 环境变量 N 项 / 请求头 N 项」，完整命令与变量名悬停可见。
   - **预览 + 实时编辑 + 保存即生效**：详情弹窗支持「预览 / 编辑」分段，预览以等宽代码块展示该 Agent 配置里的原始片段（JSON / TOML），env / headers 值默认打码、可点「显示密钥」；编辑页直接改原文并写回真实配置文件（JSON / TOML 先校验，只替换目标条目、保留其它内容与注释；写前备份到 `<memoryDir>/MCP/.backups/<agentId>/`，失败回滚），可勾选「同时写入全部安装位置」按各 Agent 原生格式同步。
   - **启停（按 Agent 原生字段）**：Codex / OpenCode 写 `enabled: false`，WorkBuddy Code / WorkBuddy / Kiro 写 `disabled: true`；Claude Code、Grok Build 桌面版 等配置格式没有原生启停字段的 Agent 显示「不可启停」并提示，需停用可删除到废纸篓或使用 Agent 自带命令。
@@ -60,21 +60,28 @@ v2.0 起补齐「可审计、可回滚、可自动、可脱敏」：本地版本
 
 > 使用整理功能只需自备所选用模型服务商的 API Key（调用费用由模型服务商收取，与本项目无关）。
 
-## 模型选择（2026-12 官方支持列表）
+## 模型选择（2026-12 官方支持列表，按流行度排序）
 
 | 服务商 | 默认模型 | 其余可选模型 |
 |---|---|---|
-| DeepSeek（默认） | `deepseek-flash` | `deepseek-v4-pro` |
+| OpenAI | `gpt-6.2-sol` | `gpt-6.3-astra`、`gpt-6.1-terra`、`gpt-6-luna` |
+| Google Gemini（OpenAI 兼容端点） | `gemini-helium` | `gemini-4-carbon`、`gemini-4-neon`、`gemini-3.8-flash`、`gemini-3.5-flash-lite` |
+| Anthropic Claude（原生 Messages API） | `claude-sonnet-5-6` | `claude-opus-5-6`、`claude-fable-5-2`、`claude-haiku-5-5` |
+| DeepSeek（应用默认服务商） | `deepseek-flash` | `deepseek-v4-pro` |
+| xAI Grok | `grok-4.7` | `grok-4.20` |
 | 通义千问（阿里云百炼） | `qwen-plus` | `qwen3.8-flash`、`qwen4-max`、`qwen3.8-max`、`qwen-flash`、`qwen-max`、`qwen-long` |
+| Mistral AI | `mistral-large-4-0` | `mistral-5-flash`、`mistral-5-nano` |
+| Groq | `openai/gpt-oss-120b` | `openai/gpt-oss-20b`、`qwen/qwen3.8-27b`、`llama-3.3-70b-versatile`、`llama-3.1-8b-instant` |
+| OpenRouter | `openai/gpt-6.3-astra` | `anthropic/claude-sonnet-5.6`、`anthropic/claude-opus-5.6`、`google/gemini-helium`、`deepseek/deepseek-v4.1-flash-1214`、`mistralai/mistral-5-flash`、`qwen/qwen4-35b-a3b` |
 | Kimi（Moonshot） | `kimi-k3.1-pro` | `kimi-k3` |
 | 智谱 GLM | `glm-5.4` | `glm-5.3-flash`、`glm-5.2`、`glm-5` |
 | 豆包（火山方舟） | `doubao-seed-2-1-turbo-260628` | `doubao-seed-2-1-pro-260915`、`doubao-seed-2-1-lite-260915`、`doubao-seed-evolving` |
 | MiniMax（国内站） | `MiniMax-M3` | `MiniMax-M3.1-Flash`、`MiniMax-M2.5` |
 | 硅基流动 SiliconFlow | `deepseek-ai/DeepSeek-V4-Pro-0813` | `deepseek-ai/DeepSeek-V4-Flash`、`deepseek-ai/DeepSeek-V3.2`、`Qwen/Qwen3.6-27B` |
-| OpenAI | `gpt-6.2-sol` | `gpt-6.3-astra`、`gpt-6.1-terra`、`gpt-6-luna` |
 | 自定义（OpenAI 兼容） | 文本输入模型名 | — |
 
-> 已停用的旧模型名（如 `deepseek-chat` / `deepseek-reasoner` / `gpt-4o-mini` / `qwen-turbo` / `qwen3.5-plus` / `moonshot-v1-*` / `kimi-k2*` / `glm-4*` / `doubao-1-5-*` / `abab*` 等）在读取旧配置时会自动迁移到当前可用模型（见 `lib/merger.js` 的 `migrateModel`）。模型列表集中在 `lib/merger.js` 的 `PROVIDERS`，官方更新后改这里即可。
+> 服务商按钮按全球流行度排列（`lib/merger.js` 的 `PROVIDER_ORDER`，最流行的在最上面最左边，自定义固定最后）；应用默认服务商仍为 DeepSeek。Anthropic Claude 使用原生 Messages API（`x-api-key` + `anthropic-version`），其余服务商走 OpenAI 兼容 `chat/completions`。
+> 已停用的旧模型名（如 `deepseek-chat` / `deepseek-reasoner` / `gpt-4o-mini` / `qwen-turbo` / `qwen3.5-plus` / `moonshot-v1-*` / `kimi-k2*` / `glm-4*` / `doubao-1-5-*` / `abab*` / `gemini-2.5-pro` / `gemini-2.5-flash` / `claude-3*` / `claude-sonnet-4*` / `grok-3*` / `mistral-large-2|3*` 等）在读取旧配置时会自动迁移到当前可用模型（见 `lib/merger.js` 的 `migrateModel`）。模型列表集中在 `lib/merger.js` 的 `PROVIDERS`，官方更新后改这里即可。
 
 ## 默认存放位置（用户主目录 `~/AgentNexus`）
 
@@ -196,7 +203,7 @@ AgentNexus/
 │   ├── diff.js          行级 diff（两屏对齐）
 │   ├── native.js        单 Agent 自带记忆读写（不碰通用版）
 │   ├── consolidate.js   整理编排（脱敏 → AI/本地 → 写版本 → 清待整理标记 + 互斥锁）
-│   ├── master-edit.js   应用内编辑通用全局记忆（脱敏 → 写版本快照 → 原子写主文件）
+│   ├── master-edit.js   应用内编辑通用全局记忆（脱敏 → 写版本记录 → 原子写主文件）
 │   ├── scheduler.js     定时 / 变更调度与设置校验
 │   ├── exit-guard.js    退出提醒文案与动作映射
 │   ├── switcher.js      跨平台切换引擎（软链 / 复制、原位保留）

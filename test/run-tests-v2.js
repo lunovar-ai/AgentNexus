@@ -3596,5 +3596,168 @@ console.log('== AC-14 自动整理免费可用 + 去抖触发 ==');
       && /\.notice-swipe \.swipe-del/.test(cssSrc));
   }
 
+  console.log('== AC-81 版本历史时间线点击选中两条版本对比（FR-85） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const vm = require('vm');
+    const histSrc = readSrc(root, 'src/renderer/js/features/history.js');
+    const bindSrc = readSrc(root, 'src/renderer/js/bindings/module-bindings.js');
+    const stateSrc = readSrc(root, 'src/renderer/js/core/state.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const cssSrc = readSrc(root, 'renderer/styles.css');
+    const sb = {};
+    vm.runInNewContext(histSrc + '\n;globalThis.__out = { TRIGGER_LABEL, nextHistorySelection: typeof nextHistorySelection === "function" ? nextHistorySelection : null, orderHistoryPair: typeof orderHistoryPair === "function" ? orderHistoryPair : null };', sb);
+    const h = sb.__out || {};
+    const n1 = h.nextHistorySelection ? h.nextHistorySelection([], 'a') : null;
+    const n2 = h.nextHistorySelection ? h.nextHistorySelection(['a'], 'b') : null;
+    const n3 = h.nextHistorySelection ? h.nextHistorySelection(['a', 'b'], 'c') : null;
+    const n4 = h.nextHistorySelection ? h.nextHistorySelection(['a', 'b'], 'a') : null;
+    ok('AC-81 nextHistorySelection 选中 / 选满替换最早 / 再点取消',
+      JSON.stringify(n1) === '["a"]' && JSON.stringify(n2) === '["a","b"]' && JSON.stringify(n3) === '["b","c"]' && JSON.stringify(n4) === '["b"]',
+      JSON.stringify({ n1, n2, n3, n4 }));
+    const versions = [{ id: 'newer' }, { id: 'older' }];
+    const p1 = h.orderHistoryPair ? h.orderHistoryPair(versions, ['newer', 'older']) : null;
+    const p2 = h.orderHistoryPair ? h.orderHistoryPair(versions, ['older', 'newer']) : null;
+    const p3 = h.orderHistoryPair ? h.orderHistoryPair(versions, ['older', 'missing']) : null;
+    ok('AC-81 orderHistoryPair 按旧→新排序，不足 / 失效返回 null',
+      p1 && p1.fromId === 'older' && p1.toId === 'newer' && p2 && p2.fromId === 'older' && p2.toId === 'newer' && p3 === null,
+      JSON.stringify({ p1, p2, p3 }));
+    ok('AC-81 渲染层：sel 状态 / 卡片 data-version-id + selected 类 + 旧版新版徽标 / 不足两个提示',
+      /history:\s*\{[^}]*sel:\s*\[\]/.test(stateSrc)
+      && /function toggleHistoryVersion\(/.test(histSrc) && /function applyHistorySelection\(/.test(histSrc)
+      && /data-version-id=/.test(histSrc) && /selected/.test(histSrc)
+      && /旧版/.test(histSrc) && /新版/.test(histSrc) && /已选中/.test(histSrc)
+      && /再点击时间线中的另一个版本|再选一个版本/.test(histSrc)
+      && /role="button"/.test(histSrc) && /aria-pressed/.test(histSrc));
+    ok('AC-81 事件接线：点击 .tl-item 切换选中、键盘 Enter / 空格可选中、下拉框与选中同步',
+      /closest\('\.tl-item'\)/.test(bindSrc) && /toggleHistoryVersion\(/.test(bindSrc)
+      && /keydown/.test(bindSrc) && /data-version-id|\.tl-item/.test(bindSrc)
+      && /#diffFrom'\)\.addEventListener\('change'/.test(bindSrc) && /#diffTo'\)\.addEventListener\('change'/.test(bindSrc)
+      && /#historyList'\)\.addEventListener\('keydown'/.test(bindSrc));
+    ok('AC-81 样式与文案：.tl-item 可点击、.tl-sel-badge 徽标、页面说明提示点击卡片选择',
+      /\.tl-item\s*\{[^}]*cursor:\s*pointer/.test(cssSrc) && /\.tl-sel-badge/.test(cssSrc)
+      && /点击[^<]*版本卡片[^<]*选中两个版本/.test(htmlSrc));
+  }
+
+  console.log('== AC-82 设置 / 向导服务商新增与流行度排序（FR-86） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const merger = require('../src/lib/merger');
+    const { PROVIDERS, PROVIDER_ORDER, callChat } = merger;
+    const newIds = ['gemini', 'anthropic', 'xai', 'mistral', 'groq', 'openrouter'];
+    ok('AC-82 新增 6 家国外服务商预设完整（baseUrl / keyUrl / shortName / models / 默认模型在列表中）',
+      newIds.every((id) => {
+        const p = PROVIDERS[id];
+        return !!p && p.id === id && /^https:\/\//.test(p.baseUrl) && /^https:\/\//.test(p.keyUrl)
+          && !!p.shortName && Array.isArray(p.models) && p.models.length >= 1
+          && p.models.some((m) => m.id === p.model);
+      }),
+      JSON.stringify(newIds.map((id) => ({ id, ok: !!(PROVIDERS[id] && PROVIDERS[id].models && PROVIDERS[id].models.some((m) => m.id === PROVIDERS[id].model)) }))));
+    ok('AC-82 Anthropic 标记原生协议，Gemini 使用 OpenAI 兼容端点，默认服务商仍为 deepseek',
+      (PROVIDERS.anthropic || {}).api === 'anthropic' && (PROVIDERS.gemini || {}).baseUrl === 'https://generativelanguage.googleapis.com/v1beta/openai/'
+      && cfgLib.DEFAULTS.provider === 'deepseek');
+    const keys = Object.keys(PROVIDERS);
+    ok('AC-82 PROVIDER_ORDER 覆盖全部服务商且无重复，最流行在前（openai / gemini / anthropic），自定义最后',
+      Array.isArray(PROVIDER_ORDER) && PROVIDER_ORDER.length === keys.length
+      && keys.every((k) => PROVIDER_ORDER.includes(k))
+      && new Set(PROVIDER_ORDER).size === PROVIDER_ORDER.length
+      && PROVIDER_ORDER.slice(0, 3).join() === 'openai,gemini,anthropic'
+      && PROVIDER_ORDER[PROVIDER_ORDER.length - 1] === 'custom',
+      JSON.stringify(PROVIDER_ORDER));
+
+    const mainSrc = readSrc(root, 'main.js');
+    const consSrc = readSrc(root, 'src/lib/consolidate.js');
+    const wizSrc = readSrc(root, 'src/renderer/js/features/wizard.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    ok('AC-82 接线：app:info 返回 providerOrder；向导 / 设置按 providerOrder 与 shortName 生成按钮；consolidate / main 透传 provider',
+      /providerOrder:\s*PROVIDER_ORDER/.test(mainSrc)
+      && /S\.info\.providerOrder/.test(wizSrc) && /shortName/.test(wizSrc)
+      && !/const order = \['deepseek', 'qwen', 'moonshot'/.test(wizSrc)
+      && /provider:\s*cfg\.provider/.test(consSrc)
+      && /consolidateWithAI\(\{ apiKey, baseUrl, model, scan, provider/.test(mainSrc)
+      && /consolidateWithAI\(\{[^}]*provider[^}]*\}\s*=>|function consolidateWithAI\(\{[^}]*provider/.test(merger.consolidateWithAI.toString()));
+    const segOrder = (segId) => {
+      const m = htmlSrc.match(new RegExp('id="' + segId + '"[\\s\\S]*?</div>'));
+      return m ? (m[0].match(/data-provider="([^"]+)"/g) || []).map((x) => x.slice(15, -1)) : [];
+    };
+    const seg1 = segOrder('providerSeg');
+    const seg2 = segOrder('setProviderSeg');
+    ok('AC-82 静态 HTML 服务商按钮含新服务商且按流行度顺序（openai 在 deepseek 前、custom 在最后）',
+      ['gemini', 'anthropic', 'xai', 'mistral', 'groq', 'openrouter'].every((id) => seg1.includes(id) && seg2.includes(id))
+      && seg1.indexOf('openai') < seg1.indexOf('deepseek') && seg1.indexOf('deepseek') < seg1.indexOf('qwen')
+      && seg1[seg1.length - 1] === 'custom' && seg2[seg2.length - 1] === 'custom',
+      JSON.stringify({ seg1, seg2 }));
+
+    const origFetch = global.fetch;
+    const calls = [];
+    try {
+      global.fetch = async (url, init) => {
+        calls.push({ url: String(url), init: init || {} });
+        if (String(url).includes('/v1/messages')) {
+          return { ok: true, status: 200, text: async () => JSON.stringify({ content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 2 }, model: 'claude-sonnet-5-6' }) };
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: 'compat-ok' } }], model: 'gemini-helium' }) };
+      };
+      const ra = await callChat({ provider: 'anthropic', apiKey: 'k-anth', baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-5-6', messages: [{ role: 'system', content: 'S' }, { role: 'user', content: 'U' }] });
+      const c0 = calls[0] || { url: '', init: {} };
+      const hdr0 = c0.init.headers || {};
+      const body0 = c0.init.body ? JSON.parse(c0.init.body) : {};
+      ok('AC-82 Anthropic 走原生 /v1/messages：x-api-key + anthropic-version、system 顶层、解析 content[].text',
+        ra.content === 'ok' && c0.url === 'https://api.anthropic.com/v1/messages'
+        && hdr0['x-api-key'] === 'k-anth' && !!hdr0['anthropic-version']
+        && body0.system === 'S' && Array.isArray(body0.messages) && body0.messages.length === 1 && body0.messages[0].role === 'user' && body0.messages[0].content === 'U'
+        && !(c0.init.headers || {}).Authorization,
+        JSON.stringify({ ra, url: c0.url, hdr0, body0 }));
+      const rg = await callChat({ provider: 'gemini', apiKey: 'k-gem', baseUrl: (PROVIDERS.gemini || {}).baseUrl || 'https://generativelanguage.googleapis.com/v1beta/openai/', model: 'gemini-helium', messages: [{ role: 'user', content: 'hi' }] });
+      const c1 = calls[1] || { url: '', init: {} };
+      const hdr1 = c1.init.headers || {};
+      ok('AC-82 其他服务商仍走 OpenAI 兼容 /chat/completions（Bearer 鉴权）',
+        rg.content === 'compat-ok' && c1.url === 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
+        && hdr1.Authorization === 'Bearer k-gem',
+        JSON.stringify({ rg, url: c1.url, hdr1 }));
+    } finally {
+      global.fetch = origFetch;
+    }
+  }
+
+  console.log('== AC-83 MCP 底部「支持的 Agent」图标墙按流行度排序（FR-87） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const vm = require('vm');
+    const utilsSrc = readSrc(root, 'src/renderer/js/core/utils.js');
+    const mcpSrc = readSrc(root, 'src/renderer/js/features/mcp.js');
+    const sb = {};
+    vm.runInNewContext(utilsSrc + '\n;globalThis.__out = { AGENT_ICON_FILES, AGENT_WALL_ORDER: typeof AGENT_WALL_ORDER !== "undefined" ? AGENT_WALL_ORDER : null, orderedAgentWallIds: typeof orderedAgentWallIds === "function" ? orderedAgentWallIds : null };', sb);
+    const u = sb.__out || {};
+    const keys = Object.keys(u.AGENT_ICON_FILES || {});
+    const order = u.AGENT_WALL_ORDER || [];
+    ok('AC-83 AGENT_WALL_ORDER 覆盖全部 27 个 Agent 且无重复，最流行在前（claude / codex / copilot / gemini / cursor）',
+      order.length === keys.length && keys.every((k) => order.includes(k)) && new Set(order).size === order.length
+      && order.slice(0, 5).join() === 'claude,codex,copilot,gemini,cursor',
+      JSON.stringify({ order, keys: keys.length }));
+    const got = u.orderedAgentWallIds ? u.orderedAgentWallIds(['zed', 'claude', 'unknown', 'codex']) : null;
+    ok('AC-83 orderedAgentWallIds 按流行度在前，未列出的排最后保持原顺序',
+      JSON.stringify(got) === '["claude","codex","zed","unknown"]', JSON.stringify(got));
+    ok('AC-83 renderMcpAgentIcons 使用 orderedAgentWallIds 渲染；renderMcpTargets 按同一顺序排列',
+      /orderedAgentWallIds\(Object\.keys\(AGENT_ICON_FILES\)\)/.test(utilsSrc)
+      && /orderedAgentWallIds\(/.test(mcpSrc) && /function renderMcpTargets\(/.test(mcpSrc));
+  }
+
+  console.log('== AC-84 去掉「快照」措辞，改为「整理前版本」（FR-88） ==');
+  {
+    const root = path.join(__dirname, '..');
+    const vm = require('vm');
+    const histSrc = readSrc(root, 'src/renderer/js/features/history.js');
+    const appSrc = readSrc(root, 'renderer/app.js');
+    const htmlSrc = readSrc(root, 'renderer/index.html');
+    const stateSrc = readSrc(root, 'src/renderer/js/core/state.js');
+    const sb = {};
+    vm.runInNewContext(histSrc + '\n;globalThis.__out = { TRIGGER_LABEL };', sb);
+    const tl = (sb.__out && sb.__out.TRIGGER_LABEL) || {};
+    ok('AC-84 TRIGGER_LABEL.snapshot 显示为「整理前版本」', tl.snapshot === '整理前版本', JSON.stringify(tl));
+    ok('AC-84 渲染层 JS 与 index.html 不再出现「快照」；版本历史副标题改为「版本记录」',
+      !/快照/.test(appSrc) && !/快照/.test(htmlSrc) && /sub:\s*'本地版本记录/.test(stateSrc));
+  }
+
   console.log(`\n全部通过：${passed} 项`);
 })();

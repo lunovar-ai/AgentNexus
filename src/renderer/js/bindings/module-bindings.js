@@ -11,12 +11,37 @@ function bindV2() {
     const rb = e.target.closest('[data-rollback]');
     if (rb) { await rollbackToVersion(rb.dataset.rollback); return; }
     const sf = e.target.closest('[data-set-from]');
-    if (sf) { S.history.fromId = sf.dataset.setFrom; renderHistory(); await computeDiff(); return; }
+    if (sf) { await setHistoryFrom(sf.dataset.setFrom); return; }
     const st = e.target.closest('[data-set-to]');
-    if (st) { S.history.toId = st.dataset.setTo; renderHistory(); await computeDiff(); return; }
+    if (st) { await setHistoryTo(st.dataset.setTo); return; }
+    // FR-85：点击版本卡片选中 / 取消选中（最多两条版本，选满后替换最早选中的）；卡片内按钮不触发选中切换
+    const item = e.target.closest('.tl-item');
+    if (item && item.dataset.versionId && !e.target.closest('button')) await toggleHistoryVersion(item.dataset.versionId);
   });
-  $('#diffFrom').addEventListener('change', async () => { S.history.fromId = $('#diffFrom').value; renderHistory(); await computeDiff(); });
-  $('#diffTo').addEventListener('change', async () => { S.history.toId = $('#diffTo').value; renderHistory(); await computeDiff(); });
+  $('#historyList').addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const item = e.target.closest('.tl-item');
+    if (!item || !item.dataset.versionId || e.target.closest('button')) return;
+    e.preventDefault();
+    await toggleHistoryVersion(item.dataset.versionId);
+  });
+  // 下拉框与卡片选中状态双向同步：选了一侧后另一侧保留已选中的另一个版本（没有则等用户再选）
+  const onHistorySelectChange = async (which) => {
+    const from = $('#diffFrom').value;
+    const to = $('#diffTo').value;
+    const picked = which === 'from' ? from : to;
+    if (!picked) return;
+    const other = which === 'from'
+      ? (to && to !== from ? to : ((S.history.sel || []).find((x) => x !== picked) || ''))
+      : (from && from !== to ? from : ((S.history.sel || []).find((x) => x !== picked) || ''));
+    S.history.fromId = which === 'from' ? picked : (other || null);
+    S.history.toId = which === 'to' ? picked : (other || null);
+    S.history.sel = [S.history.fromId, S.history.toId].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).slice(0, 2);
+    renderHistory();
+    await computeDiff();
+  };
+  $('#diffFrom').addEventListener('change', () => onHistorySelectChange('from'));
+  $('#diffTo').addEventListener('change', () => onHistorySelectChange('to'));
   // FR-83：版本删除结果提示条（关闭 / 恢复 / 打开废纸篓）
   const historyNotice = $('#historyNotice');
   if (historyNotice) {

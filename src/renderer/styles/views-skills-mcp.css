@@ -189,10 +189,10 @@ pre.mcp-code { background: #1b1430; color: #f4ecd9; border: 2px solid var(--ink)
 
 /* 设置：卡片居中、占满可用宽度 */
 #viewSettings { overflow: auto; }
-.settings-card { width: 100%; max-width: none; flex: 1 1 auto; min-height: 0; margin: 0; padding: 18px 24px; display: flex; flex-direction: column; }
+.settings-card { width: 100%; max-width: none; flex: 1 1 auto; min-height: 0; margin: 0; padding: 14px 24px; display: flex; flex-direction: column; }
 #viewSettings .settings-card .field, #viewSettings .settings-card .close-row { max-width: none; }
-#viewSettings { padding: 18px 24px 18px; }
-#viewSettings .settings-card .field { margin-bottom: 12px; }
+#viewSettings { padding: 12px 24px 12px; }
+#viewSettings .settings-card .field { margin-bottom: 10px; }
 #viewSettings .settings-card .divider { margin: 10px 0; }
 #viewSettings .settings-card .close-row { margin-top: auto; padding-top: 10px; }
 
@@ -214,3 +214,11 @@ pre.mcp-code { background: #1b1430; color: #f4ecd9; border: 2px solid var(--ink)
 #viewHistory .diff-wrap { flex: 1 1 auto; min-height: 0; max-height: none; }
 #viewHistory .tl-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 #viewHistory .tl-actions .btn.sm { padding: 4px 2px; font-size: 10.5px; white-space: nowrap; box-shadow: 1px 1px 0 var(--ink); }
+/* FR-85：时间线卡片点击选中两条版本对比 */
+#viewHistory .tl-item { cursor: pointer; }
+#viewHistory .tl-item:focus-visible { outline: 2px solid var(--purple); outline-offset: 2px; }
+#viewHistory .tl-item.selected { background: var(--purple-soft); box-shadow: 2px 2px 0 var(--ink); }
+.tl-sel-badge { display: inline-flex; align-items: center; padding: 1px 7px; border: 1.5px solid var(--ink); border-radius: 999px; font-size: 10px; font-weight: 800; font-family: var(--font-mono); white-space: nowrap; }
+.tl-sel-badge.from { background: var(--purple); color: #fff6e5; }
+.tl-sel-badge.to { background: var(--teal); color: #fff; }
+.tl-sel-badge.one { background: var(--yellow-soft); color: var(--ink); }

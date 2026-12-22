@@ -380,7 +380,10 @@ function renderMcpTargets(boxId, selected) {
   const box = $('#' + boxId);
   if (!box) return;
   const sel = new Set(selected || []);
-  box.innerHTML = (S.mcp.registry || []).map((a) => {
+  // FR-87：写入目标网格同样按流行度顺序排列（与 MCP 图标墙一致）
+  const byId = new Map((S.mcp.registry || []).map((a) => [a.id, a]));
+  const list = orderedAgentWallIds((S.mcp.registry || []).map((a) => a.id)).map((id) => byId.get(id)).filter(Boolean);
+  box.innerHTML = list.map((a) => {
     const ico = agentIconImg(a.id, a.name);
     return `<label class="market-target" title="${esc(a.name + ' · ' + a.file + (a.verified ? '' : '（候选路径）'))}">
       <input type="checkbox" data-mcp-target="${esc(a.id)}" value="${esc(a.id)}"${sel.has(a.id) ? ' checked' : ''}>

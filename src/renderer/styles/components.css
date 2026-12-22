@@ -57,7 +57,7 @@ a.link:hover { color: var(--ink); }
 .timeline { overflow: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
 .tl-item {
   border: 2px solid var(--ink); border-radius: 11px; background: var(--paper-2);
-  padding: 8px 10px; cursor: default;
+  padding: 8px 10px; cursor: pointer;
   transition: transform var(--hover-ease), box-shadow var(--hover-ease), background var(--hover-ease);
 }
 .tl-item:hover { transform: var(--hover-lift); box-shadow: var(--hover-shadow); background: var(--card); }

@@ -1,5 +1,7 @@
 'use strict';
 // v2 单测：版本历史 / 单 Agent 原生记忆 / 公开仓库检查（测试名带 AC 编号）
+// 部分断言按北京时间（UTC+8）格式化版本时间：在测试进程内固定时区，避免 UTC 环境下失败。
+process.env.TZ = 'Asia/Shanghai';
 // 删除相关断言按 macOS 语义编写（~/.Trash）：在测试进程内把默认平台固定为 darwin，
 // 使 Linux CI 上也能稳定运行（跨平台行为通过显式 platform 参数单独测试）；REAL_PLATFORM 保留真实平台。
 const REAL_PLATFORM = process.platform;

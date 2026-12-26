@@ -16,7 +16,7 @@
 **SHA-256**（`AgentNexus-v2.1.0-macOS-arm64.zip`）：
 
 ```
-__SHA256__
+c8ca59e550b7d125ebd4c5013a6eb99be29a49b525bebb22f5ec90e0b42a2bfe
 ```
 
 ## 亮点

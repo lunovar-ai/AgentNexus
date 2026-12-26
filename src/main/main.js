@@ -1079,15 +1079,26 @@ async function smoke() {
 }
 
 async function shot(outPath, js) {
+  // 截图尺寸可用环境变量覆盖（默认 1040×800 窗口；设置 AMH_SHOT_W / AMH_SHOT_H 时按内容区尺寸建窗）
+  // AMH_SHOT_JSON_OUT：把执行脚本的返回值写成 JSON（供素材采集脚本记录 layout 坐标）
+  const shotW = Number(process.env.AMH_SHOT_W) || 0;
+  const shotH = Number(process.env.AMH_SHOT_H) || 0;
   const win = new BrowserWindow({
-    width: 1040, height: 800, show: false,
+    width: shotW || 1040, height: shotH || 800,
+    ...(shotW && shotH ? { useContentSize: true } : {}),
+    show: false,
     backgroundColor: '#f3ecdd',
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'preload.js'), contextIsolation: true, nodeIntegration: false }
   });
   await win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   await new Promise((r) => setTimeout(r, 1300));
   if (js) {
-    try { await win.webContents.executeJavaScript(js); } catch (e) { console.error('shot js err:', e.message); }
+    try {
+      const out = await win.webContents.executeJavaScript(js);
+      if (process.env.AMH_SHOT_JSON_OUT && out !== undefined) {
+        fs.writeFileSync(process.env.AMH_SHOT_JSON_OUT, typeof out === 'string' ? out : JSON.stringify(out));
+      }
+    } catch (e) { console.error('shot js err:', e.message); }
     await new Promise((r) => setTimeout(r, Number(process.env.AMH_SHOT_WAIT || 900)));
   }
   const img = await win.webContents.capturePage();

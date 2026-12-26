@@ -7,7 +7,7 @@
 [![CI](https://github.com/lunovar-ai/AgentNexus/actions/workflows/ci.yml/badge.svg)](https://github.com/lunovar-ai/AgentNexus/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20arm64%20%C2%B7%20Windows-lightgrey)](#平台支持说明)
-[![Tests](https://img.shields.io/badge/tests-506%20passing-brightgreen)](#开发与运行)
+[![Tests](https://img.shields.io/badge/tests-575%20passing-brightgreen)](#开发与运行)
 
 ![AgentNexus 主界面](docs/screenshots/01-main.png)
 
@@ -22,8 +22,8 @@
 
 | 平台 | 获取方式 | 说明 |
 |---|---|---|
-| macOS（Apple Silicon） | [Releases · v2.0.0](https://github.com/lunovar-ai/AgentNexus/releases/latest) → `AgentNexus-v2.0.0-macOS-arm64.zip` | 解压后把 `AgentNexus.app` 拖进「应用程序」。**未签名 / 未公证**：首次打开请右键 →「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/AgentNexus.app` |
-| Windows | 暂无预编译包 | 代码层已适配（复制模式 / 回收站），但 **v2.0.0 未在 Windows 实机验证**，详见 [平台支持说明](#平台支持说明)；可按「打包」在 Windows 上自行构建 |
+| macOS（Apple Silicon） | [Releases · v2.1.0](https://github.com/lunovar-ai/AgentNexus/releases/latest) → `AgentNexus-v2.1.0-macOS-arm64.zip` | 解压后把 `AgentNexus.app` 拖进「应用程序」。**未签名 / 未公证**：首次打开请右键 →「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/AgentNexus.app` |
+| Windows | 暂无预编译包 | 代码层已适配（复制模式 / 回收站），但 **v2.1.0 未在 Windows 实机验证**，详见 [平台支持说明](#平台支持说明)；可按「打包」在 Windows 上自行构建 |
 | 源码运行 | `git clone` → `npm install` → `npm start` | 见 [开发与运行](#开发与运行) |
 
 > 使用 AI 整理只需自备所选用模型服务商的 API Key（调用费用由模型服务商收取，与本项目无关）。
@@ -171,8 +171,8 @@ flowchart LR
 
 | 平台 | 状态 | 说明 |
 |---|---|---|
-| macOS（Apple Silicon / arm64） | ✅ 已实机验证，提供 v2.0.0 安装包 | 软链模式；未签名 / 未公证，首次打开需右键 →「打开」 |
-| Windows（x64） | ⚠️ 代码层已适配，**v2.0.0 未实机验证** | 复制模式、回收站、路径处理均已实现并有单元测试覆盖，但未在 Windows 真机跑过完整流程；暂不提供预编译包，可按「打包」自行构建，欢迎反馈 Issue |
+| macOS（Apple Silicon / arm64） | ✅ 已实机验证，提供 v2.1.0 安装包 | 软链模式；未签名 / 未公证，首次打开需右键 →「打开」 |
+| Windows（x64） | ⚠️ 代码层已适配，**v2.1.0 未实机验证** | 复制模式、回收站、路径处理均已实现并有单元测试覆盖，但未在 Windows 真机跑过完整流程；暂不提供预编译包，可按「打包」自行构建，欢迎反馈 Issue |
 | Linux | 代码层兼容（软链 / 回收站） | 未提供构建与验证 |
 
 - 27 个 Agent 中，标注「候选」的路径为按公开约定整理、尚未逐一实机核对；目录不存在时不会显示，不影响其他 Agent。
@@ -268,7 +268,7 @@ flowchart LR
 ```bash
 npm install          # 安装 Electron（国内可设 ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/）
 npm start            # 开发预览（直接用源码运行，改动即时可见，无需打包）
-npm test             # 全部单元测试（v1 核心库 + v2 历史/脱敏/密钥/调度/退出/diff/记忆编辑/统一删除样式，共 506 项）
+npm test             # 全部单元测试（v1 核心库 + v2 历史/脱敏/密钥/调度/退出/diff/记忆编辑/统一删除样式 + 排版基线，共 575 项）
 npm run deploy       # 一键部署到本机安装版：退出旧版 → 构建 → 替换 /Applications/AgentNexus.app → 重新启动
 npm run check:public # 公开仓库检查（SDD / 记忆 / 配置 / 明文 Key / 本机路径不得入库）
 ```
@@ -282,7 +282,7 @@ npm run check:public # 公开仓库检查（SDD / 记忆 / 配置 / 明文 Key /
 npm run build
 # 或手动执行
 npx @electron/packager . AgentNexus --platform=darwin --arch=arm64 --icon=assets/icon.icns --out=dist --overwrite --app-bundle-id=com.agentnexus.app --ignore='^/(test|docs|scripts|dist|\.git)'
-# Windows（在 Windows 上执行；v2.0.0 未实机验证，构建后请帮忙反馈结果）
+# Windows（在 Windows 上执行；v2.1.0 未实机验证，构建后请帮忙反馈结果）
 npx @electron/packager . AgentNexus --platform=win32 --arch=x64 --icon=assets/icon.ico --out=dist --overwrite
 ```
 
@@ -308,6 +308,7 @@ AgentNexus/
 │   ├── renderer/
 │   │   ├── index.html          向导 + 主面板 + 各视图 / 弹窗
 │   │   ├── styles/             样式（base / components / wizard / swipe / views-*）
+│   │   ├── fonts/              Inter 可变字体（拉丁子集 woff2 + OFL 许可证）
 │   │   ├── vendor/             marked + DOMPurify（离线本地）
 │   │   └── js/
 │   │       ├── app.js          启动入口
@@ -344,11 +345,11 @@ AgentNexus/
 │   └── deploy-local.js         一键部署（退出旧版 → 构建 → 替换安装版 → 重启）
 ├── docs/
 │   ├── FEATURES.md             完整功能清单
-│   ├── RELEASE_NOTES_v2.0.0.md v2.0.0 发布说明
+│   ├── RELEASE_NOTES_v2.1.0.md v2.1.0 发布说明
 │   └── screenshots/            README 截图
 ├── assets/                     应用图标（png / icns / ico）与 Agent 图标（agents/）
 ├── .github/                    CI 工作流 + Issue 模板
-├── test/                       单元测试（run-tests.js + run-tests-v2.js，506 项）
+├── test/                       单元测试（run-tests.js + run-tests-v2.js + run-tests-typography.js，575 项）
 ├── AGENTS.md                   项目协作约定（给 AI Agent 的仓库说明）
 ├── CHANGELOG.md                版本记录
 └── package.json
@@ -357,7 +358,7 @@ AgentNexus/
 ## 参与贡献
 
 - 发现 Bug 或有功能建议：请用 [Issue 模板](https://github.com/lunovar-ai/AgentNexus/issues/new/choose) 提交（Bug 反馈请附系统版本、Agent 名称与复现步骤）。
-- 提交代码前请先跑：`npm test`（506 项）与 `npm run check:public`；CI 会在每个 PR 上自动执行同样的检查。
+- 提交代码前请先跑：`npm test`（575 项）与 `npm run check:public`；CI 会在每个 PR 上自动执行同样的检查。
 - 支持新 Agent / 修正路径：改 `src/lib/agents.js`（记忆）、`src/lib/skills.js`（Skill 目录）、`src/lib/mcp.js`（MCP 配置）即可。
 
 ## 开源协议

@@ -3,18 +3,18 @@
 .plan-btn { cursor: pointer; transition: transform var(--hover-ease), box-shadow var(--hover-ease); }
 .plan-btn:hover { transform: var(--hover-lift); box-shadow: 2px 2px 0 var(--ink); }
 .sched-freq { padding: 2px; }
-.sched-freq button { padding: 4px 12px; font-size: 12.5px; }
+.sched-freq button { padding: 4px 12px; font-size: var(--fs-sm); }
 
 .plan-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 6px; }
 @media (max-width: 700px) { .plan-grid { grid-template-columns: 1fr; } }
 .plan-card {
-  border: 2px solid var(--ink); border-radius: 14px; padding: 16px 18px; background: var(--paper);
+  border: 2px solid var(--ink); border-radius: 14px; padding: 18px 20px; background: var(--paper);
   display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow-sm);
 }
 .plan-card.pro { background: var(--purple-soft); }
 .plan-card .plan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.plan-card h3 { margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 800; }
-.plan-list { margin: 0; padding-left: 20px; font-size: 12.5px; line-height: 1.75; color: var(--ink-2); flex: 1; }
+.plan-card h3 { margin: 0; font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.015em; line-height: 1.3; }
+.plan-list { margin: 0; padding-left: 20px; font-size: var(--fs-sm); line-height: 1.7; color: var(--ink-2); flex: 1; }
 .plan-list li { margin: 2px 0; }
 .plan-list li::marker { color: var(--teal); }
 .plan-card .btn { align-self: flex-start; }
@@ -22,46 +22,47 @@
 .plan-activate .input { flex: 1; min-width: 160px; }
 
 .agent[data-agent-card] { cursor: pointer; }
-.sess-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.sess-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .sess-head .lead { margin-bottom: 8px; word-break: break-all; user-select: text; }
 .sess-tools { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .sess-tools .input { flex: 1; }
-.sess-list { display: flex; flex-direction: column; gap: 8px; max-height: 54vh; overflow: auto; padding-right: 4px; }
+.sess-list { display: flex; flex-direction: column; gap: 10px; max-height: 54vh; overflow: auto; padding-right: 4px; }
 .sess-item {
-  border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 10px 13px;
+  border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 11px 14px;
   cursor: pointer; transition: transform var(--hover-ease), box-shadow var(--hover-ease), background var(--hover-ease);
 }
 .sess-item:hover { transform: var(--hover-lift); box-shadow: var(--hover-shadow); background: var(--card); }
-.sess-item .sess-title { font-weight: 800; font-size: 13.5px; line-height: 1.45; word-break: break-word; }
-.sess-item .sess-sub { margin-top: 4px; display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); font-weight: 600; }
-.sess-item .sess-sub .mono { font-size: 11px; }
-.sess-empty { padding: 26px 16px; text-align: center; color: var(--muted); font-size: 13px; border: 2px dashed rgba(33, 24, 56, .25); border-radius: 12px; line-height: 1.8; }
-.sess-meta { font-size: 12px; color: var(--ink-2); font-weight: 600; margin-bottom: 10px; word-break: break-all; user-select: text; }
-.sess-messages { display: flex; flex-direction: column; gap: 12px; max-height: 56vh; overflow: auto; padding-right: 4px; }
-.sess-msg { border: 2px solid var(--ink); border-radius: 12px; padding: 10px 14px; background: var(--card); box-shadow: var(--shadow-sm); }
+.sess-item .sess-title { font-weight: 800; font-size: var(--fs-base); line-height: 1.45; letter-spacing: -0.011em; word-break: break-word; }
+.sess-item .sess-sub { margin-top: 4px; display: flex; gap: 10px; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--muted); font-weight: 500; line-height: 1.5; }
+.sess-item .sess-sub .mono { font-size: var(--fs-2xs); }
+.sess-empty { padding: 28px 16px; text-align: center; color: var(--muted); font-size: var(--fs-sm); border: 2px dashed rgba(33, 24, 56, .25); border-radius: 12px; line-height: 1.75; }
+.sess-meta { font-size: var(--fs-xs); color: var(--ink-2); font-weight: 500; line-height: 1.55; margin-bottom: 12px; word-break: break-all; user-select: text; }
+.sess-messages { display: flex; flex-direction: column; gap: 14px; max-height: 56vh; overflow: auto; padding-right: 4px; }
+.sess-msg { border: 2px solid var(--ink); border-radius: 12px; padding: 12px 16px; background: var(--card); box-shadow: var(--shadow-sm); }
 .sess-msg.user { background: var(--teal-soft); }
 .sess-msg.assistant { background: var(--paper); }
-.sess-msg .sess-role { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--font-mono); font-size: 11px; font-weight: 800; letter-spacing: .04em; color: var(--ink-2); margin-bottom: 6px; }
-.sess-msg .sess-md { font-size: 13px; }
+.sess-msg .sess-role { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 800; letter-spacing: .09em; color: var(--ink-2); margin-bottom: 8px; }
+.sess-msg .sess-md { font-size: var(--fs-md); }
 .sess-msg .sess-md pre { max-height: 32vh; }
 
 /* ===================== Task 11：左侧导航 + Skill / MCP 占位界面 ===================== */
 .app-shell { display: flex; min-height: 100vh; align-items: stretch; }
 .sidebar {
   width: 216px; flex: 0 0 216px; background: var(--card); border-right: 2px solid var(--ink);
-  padding: 20px 12px 16px; display: flex; flex-direction: column; gap: 18px;
+  padding: 22px 12px 18px; display: flex; flex-direction: column; gap: 20px;
   position: sticky; top: 0; height: 100vh; overflow: auto;
 }
-.side-brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 12px; border-bottom: 2px dashed rgba(33, 24, 56, .18); }
+/* 品牌区 / 底部区靠留白与导航分开，不画分隔线 */
+.side-brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 6px; }
 .side-brand img { width: 38px; height: 38px; border-radius: 10px; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); background: #2e2352; flex-shrink: 0; }
-.side-name { font-family: var(--font-display); font-weight: 800; font-size: 13.5px; line-height: 1.2; letter-spacing: -.01em; }
-.side-sub { font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+.side-name { font-family: var(--font-display); font-weight: 800; font-size: var(--fs-base); line-height: 1.2; letter-spacing: -0.015em; }
+.side-sub { font-size: var(--fs-2xs); color: var(--muted); font-weight: 600; margin-top: 3px; line-height: 1.35; }
 .side-nav { display: flex; flex-direction: column; gap: 6px; }
 .side-item {
   display: flex; align-items: center; gap: 9px; width: 100%;
   border: 2px solid transparent; background: transparent; color: var(--ink-2);
   border-radius: 11px; padding: 9px 10px; font-family: var(--font-body);
-  font-size: 13px; font-weight: 800; cursor: pointer; text-align: left;
+  font-size: var(--fs-sm); font-weight: 800; line-height: 1.35; cursor: pointer; text-align: left;
   transition: transform var(--hover-ease), background var(--hover-ease), box-shadow var(--hover-ease), color var(--hover-ease);
 }
 .side-item svg { width: 17px; height: 17px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -69,46 +70,46 @@
 .side-item.active { background: var(--ink); color: #fff6e5; border-color: var(--ink); box-shadow: 3px 3px 0 var(--orange); }
 .side-label { flex: 1; }
 .side-soon {
-  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: .04em;
+  font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 700; letter-spacing: .02em;
   background: var(--yellow-soft); color: var(--ink-2); border: 1px solid rgba(33, 24, 56, .35);
-  border-radius: 999px; padding: 1px 5px; white-space: nowrap;
+  border-radius: 999px; padding: 1px 6px; white-space: nowrap;
 }
 .side-item.active .side-soon { background: var(--orange); color: var(--ink); border-color: var(--ink); }
-.side-foot { margin-top: auto; padding: 10px 8px 0; border-top: 2px dashed rgba(33, 24, 56, .18); }
-.side-tip { font-size: 11px; color: var(--muted); font-weight: 600; line-height: 1.5; }
-.side-ver { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); margin-top: 4px; }
+.side-foot { margin-top: auto; padding: 8px 8px 0; }
+.side-tip { font-size: var(--fs-2xs); color: var(--muted); font-weight: 500; line-height: 1.55; }
+.side-ver { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
 .main-col { flex: 1; min-width: 0; }
 .app-shell .wrap { max-width: none; padding: 24px 28px 48px; }
-.page-title h1 { font-family: var(--font-display); font-size: 21px; font-weight: 800; margin: 0; letter-spacing: -.02em; }
-.page-title p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.page-title h1 { font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 800; margin: 0; letter-spacing: -0.025em; line-height: 1.2; text-wrap: balance; }
+.page-title p { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--muted); font-weight: 500; line-height: 1.5; }
 
 .placeholder-hero {
   background: var(--purple-soft); border: 2px solid var(--ink); border-radius: 16px;
-  padding: 20px 22px; box-shadow: var(--shadow-sm); margin-bottom: 14px;
+  padding: 22px 24px; box-shadow: var(--shadow-sm); margin-bottom: 14px;
 }
-.placeholder-hero .ph-tag { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .16em; font-weight: 800; color: var(--purple); margin-bottom: 6px; }
-.placeholder-hero h2 { margin: 0 0 6px; font-family: var(--font-display); font-size: 18px; font-weight: 800; }
-.placeholder-hero p { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.75; }
+.placeholder-hero .ph-tag { font-family: var(--font-mono); font-size: var(--fs-2xs); letter-spacing: .09em; font-weight: 800; color: var(--purple); margin-bottom: 6px; }
+.placeholder-hero h2 { margin: 0 0 6px; font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.015em; line-height: 1.3; text-wrap: balance; }
+.placeholder-hero p { margin: 0; font-size: var(--fs-base); color: var(--ink-2); line-height: 1.65; max-width: var(--measure); }
 .placeholder-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
 .placeholder-card { background: var(--card); border: 2px solid var(--ink); border-radius: 16px; padding: 18px 20px; box-shadow: var(--shadow); }
 .placeholder-tools { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
 .placeholder-empty {
-  border: 2px dashed rgba(33, 24, 56, .25); border-radius: 12px; padding: 28px 16px;
-  text-align: center; color: var(--ink-2); font-size: 13px; font-weight: 700; line-height: 1.8; background: var(--paper);
+  border: 2px dashed rgba(33, 24, 56, .25); border-radius: 12px; padding: 30px 16px;
+  text-align: center; color: var(--ink-2); font-size: var(--fs-sm); font-weight: 700; line-height: 1.75; background: var(--paper);
 }
-.placeholder-empty span { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.placeholder-empty span { display: block; margin-top: 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); }
 
 /* ===================== Task 12：Skill 管理 ===================== */
-.skill-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 14px; }
-.skill-card { padding: 18px 20px; }
+.skill-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; }
+.skill-card { padding: 20px 22px; }
 .skill-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .skill-tools #skillsSearch { flex: 1; min-width: 180px; width: auto; }
-.skill-agent-filter { width: auto; min-width: 150px; max-width: 220px; padding: 8px 30px 8px 12px; font-size: 12.5px; }
-.skill-hint { margin: 8px 0 12px; line-height: 1.6; }
+.skill-agent-filter { width: auto; min-width: 150px; max-width: 220px; padding: 8px 30px 8px 12px; font-size: var(--fs-sm); }
+.skill-hint { margin: 8px 0 14px; line-height: 1.6; }
 .skill-result {
   position: relative;
-  margin: 0 0 12px; padding: 10px 30px 10px 12px; border: 2px solid var(--ink); border-radius: 11px;
-  background: var(--teal-soft); font-size: 12.5px; font-weight: 700; line-height: 1.7; word-break: break-all;
+  margin: 0 0 12px; padding: 10px 32px 10px 14px; border: 2px solid var(--ink); border-radius: 11px;
+  background: var(--teal-soft); font-size: var(--fs-sm); font-weight: 700; line-height: 1.65; word-break: break-all;
 }
 .result-close {
   position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px;
@@ -119,30 +120,30 @@
 .notice-swipe .swipe-del { background: var(--ink-2); }
 .notice-swipe .swipe-del:hover:not(:disabled) { background: var(--ink); }
 .skill-result.err { background: var(--red-soft); border-color: var(--red); color: var(--red); }
-.skill-result .mono { font-size: 11px; font-weight: 600; color: var(--ink-2); }
-.skill-result ul { margin: 4px 0 0; padding-left: 18px; font-weight: 600; }
-.skill-list { display: flex; flex-direction: column; gap: 9px; max-height: 56vh; overflow: auto; padding-right: 4px; }
+.skill-result .mono { font-size: var(--fs-2xs); font-weight: 500; color: var(--ink-2); }
+.skill-result ul { margin: 4px 0 0; padding-left: 18px; font-weight: 500; }
+.skill-list { display: flex; flex-direction: column; gap: 10px; max-height: 56vh; overflow: auto; padding-right: 4px; }
 .skill-item {
-  border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 11px 14px;
+  border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 12px 15px;
   cursor: pointer; transition: transform var(--hover-ease), box-shadow var(--hover-ease), background var(--hover-ease);
 }
 .skill-item:hover { transform: var(--hover-lift); box-shadow: var(--hover-shadow); background: var(--card); }
 .skill-item .skill-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.skill-item .skill-name { font-weight: 800; font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; word-break: break-all; }
-.skill-item .skill-desc { margin-top: 4px; font-size: 12px; color: var(--ink-2); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.skill-item .skill-agents { margin-top: 6px; font-size: 11.5px; color: var(--muted); font-weight: 700; line-height: 1.5; word-break: break-word; }
+.skill-item .skill-name { font-weight: 800; font-size: var(--fs-base); line-height: 1.4; letter-spacing: -0.011em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; word-break: break-all; }
+.skill-item .skill-desc { margin-top: 4px; font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.skill-item .skill-agents { margin-top: 8px; font-size: var(--fs-xs); color: var(--muted); font-weight: 600; line-height: 1.5; word-break: break-word; }
 .skill-latest {
   display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
   border: 1.5px solid var(--ink); background: var(--teal); color: #fff;
-  font-family: var(--font-mono); font-size: 10px; font-weight: 800; vertical-align: middle;
+  font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 800; vertical-align: middle; line-height: 1.4;
 }
-.skill-empty { border: 2px dashed rgba(33, 24, 56, .25); border-radius: 12px; padding: 28px 16px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.8; }
-.skill-installs { border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 8px 12px; margin-bottom: 10px; font-size: 12px; max-height: 22vh; overflow: auto; }
-.skill-installs .si-row { display: flex; gap: 10px; align-items: baseline; padding: 5px 0; border-bottom: 1px dashed rgba(33, 24, 56, .16); }
-.skill-installs .si-row:last-child { border-bottom: none; }
+.skill-empty { border: 2px dashed rgba(33, 24, 56, .25); border-radius: 12px; padding: 30px 16px; text-align: center; color: var(--muted); font-size: var(--fs-sm); line-height: 1.75; }
+.skill-installs { border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); padding: 8px 14px; margin-bottom: 12px; font-size: var(--fs-xs); max-height: 22vh; overflow: auto; }
+/* 安装位置行：组内 4px 留白，不画虚线分隔 */
+.skill-installs .si-row { display: flex; gap: 10px; align-items: baseline; padding: 5px 0; }
 .skill-installs .si-agent { font-weight: 800; white-space: nowrap; }
-.skill-installs .si-path { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); word-break: break-all; user-select: text; flex: 1; }
-.skill-installs .si-type { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.skill-installs .si-path { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ink-2); word-break: break-all; user-select: text; flex: 1; }
+.skill-installs .si-type { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--muted); white-space: nowrap; }
 .modal .md-body.skill-md { min-height: 200px; max-height: 38vh; overflow: auto; }
 .sess-head .badge { white-space: nowrap; flex-shrink: 0; }
 
@@ -156,10 +157,10 @@
   width: 22px; height: 22px; padding: 2px; box-sizing: border-box; object-fit: contain;
   background: var(--card); border: 1.5px solid rgba(33, 24, 56, .22); border-radius: 6px;
 }
-.skill-shared-tag { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+.skill-shared-tag { font-size: var(--fs-xs); color: var(--muted); font-weight: 700; }
 .si-row .si-agent { display: inline-flex; align-items: center; gap: 5px; }
 .si-row .si-agent .agent-ico { width: 16px; height: 16px; }
-.mcp-agent-label { font-size: 12px; font-weight: 700; color: var(--ink-2); margin-bottom: 8px; }
+.mcp-agent-label { font-size: var(--fs-xs); font-weight: 700; color: var(--ink-2); margin-bottom: 8px; }
 .mcp-agent-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .mcp-agent-chip {
   display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px;
@@ -170,22 +171,22 @@
 /* ===================== Task 16：原始记忆文件切换条 / 共享目录分隔线 ===================== */
 .native-files {
   display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
-  margin: 0 0 8px; padding: 6px 9px; border: 2px dashed rgba(33, 24, 56, .22); border-radius: 11px;
+  margin: 0 0 10px; padding: 6px 9px; border: 2px dashed rgba(33, 24, 56, .22); border-radius: 11px;
   background: var(--paper);
 }
-.native-files-label { font-size: 11.5px; font-weight: 800; color: var(--ink-2); margin-right: 2px; white-space: nowrap; }
+.native-files-label { font-size: var(--fs-xs); font-weight: 800; color: var(--ink-2); margin-right: 2px; white-space: nowrap; }
 .native-file-btn {
   display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
   border: 1.5px solid rgba(33, 24, 56, .3); background: var(--card); color: var(--ink-2);
-  border-radius: 9px; padding: 3px 8px; font-family: var(--font-body); font-size: 12px; font-weight: 700;
+  border-radius: 9px; padding: 3px 8px; font-family: var(--font-body); font-size: var(--fs-xs); font-weight: 700; line-height: 1.45;
   cursor: pointer; transition: transform var(--hover-ease), box-shadow var(--hover-ease), background var(--hover-ease);
 }
 .native-file-btn:hover { transform: translate(-1px, -1px); box-shadow: 2px 2px 0 var(--ink); }
 .native-file-btn.active { background: var(--ink); color: #fff6e5; border-color: var(--ink); box-shadow: 2px 2px 0 var(--orange); }
-.native-file-name { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; opacity: .72; }
+.native-file-name { font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600; opacity: .72; }
 .native-missing {
-  margin: 0 0 10px; padding: 9px 12px; border: 2px solid var(--ink); border-radius: 11px;
-  background: var(--yellow-soft); font-size: 12.5px; font-weight: 700; line-height: 1.65;
+  margin: 0 0 10px; padding: 10px 13px; border: 2px solid var(--ink); border-radius: 11px;
+  background: var(--yellow-soft); font-size: var(--fs-sm); font-weight: 700; line-height: 1.65;
 }
 .skill-agents-sep {
   display: inline-block; width: 1px; height: 13px; margin: 0 4px;

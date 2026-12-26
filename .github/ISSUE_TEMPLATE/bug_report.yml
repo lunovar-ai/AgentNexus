@@ -11,7 +11,7 @@ body:
     id: version
     attributes:
       label: AgentNexus 版本
-      placeholder: 如 v2.0.0（左下角可见）
+      placeholder: 如 v2.1.0（左下角可见）
     validations:
       required: true
   - type: dropdown

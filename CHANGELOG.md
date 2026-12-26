@@ -2,6 +2,25 @@
 
 本项目遵循语义化版本（SemVer）。每个版本的发布说明见 [GitHub Releases](https://github.com/lunovar-ai/AgentNexus/releases)，完整功能清单见 [docs/FEATURES.md](docs/FEATURES.md)。
 
+## [2.1.0] - 2026-12-26
+
+文字排版系统升级：按《前端字体排版设计》重排全应用文字，界面更清楚、更好读；功能、数据格式与 IPC 均不变。
+
+### 排版
+- **Inter 可变字体**：内置 Inter 拉丁子集（woff2，48 KB，SIL OFL 许可），中文回退 PingFang SC；正文用可变字重 450，macOS 版面灰度更轻
+- **字号体系**：小字按 1px 一档（11 / 12 / 13 / 14 / 15px），大标题只留 4 档（17 / 20 / 24 / 30px），全应用不再有半像素字号
+- **行高与字距**：行高一律写字号倍数（正文 1.6、长文 1.68、大标题 1.15–1.3）；大标题字距 -0.03em、正文 -0.011em、全大写小标签 +0.09em
+- **版心**：说明段落与 Markdown 正文限宽 40ic（约 40 个汉字），长文更好读
+- **断行**：标题 `text-wrap: balance` 两行等长，正文 `text-wrap: pretty` 减少孤字；数字与单位用 `&nbsp;` 不拆行
+- **等宽数字**：统计数字、时间、版本号、diff、表格统一 `tabular-nums`；行内代码缩小到 0.875em
+- **中西文自动间距**：`text-autospace: normal` 渐进增强
+- **去分隔线**：卡片操作区、设置分块、侧栏品牌 / 底部、Markdown 标题、版本历史侧栏与 diff 工具栏改用留白分组
+- **标题上宽下窄**：Markdown 标题与字段标签收紧下方、放宽上方，层级一眼可辨
+
+### 工程
+- 新增独立排版基线测试 `test/run-tests-typography.js`（AC-86，31 项），`npm test` 共 575 项
+- 刷新 README 6 张界面截图
+
 ## [2.0.0] - 2026-12-22
 
 首个公开版本（原名 AgentMemoryHub）。
